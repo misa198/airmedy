@@ -104,9 +104,7 @@ final class AppBootstrap {
             build: (info?["CFBundleVersion"] as? String).flatMap { Int($0) } ?? 0,
             syncProtocols: MobileSyncProtocol.supportedVersions,
             minimumPeerBuild: MobileSyncProtocol.minimumMobileBuild))
-        let pairingKeys = FilePairingKeyStore(
-            dataDirectory: dataDirectory, repository: store,
-            legacyService: url == nil ? (Bundle.main.bundleIdentifier ?? "misa198.Airmedy") + ".pairing" : nil)
+        let pairingKeys = FilePairingKeyStore(dataDirectory: dataDirectory)
         let mobileSync = MobileLibrarySyncService(
             repository: store, pairing: store, keys: pairingKeys, crypto: crypto, broker: broker, server: NWSyncHTTPServer(),
             files: NativeMobileSyncFiles(files: files, artwork: artworkCache, artworkDirectory: artworkDirectory),
@@ -117,6 +115,7 @@ final class AppBootstrap {
         self.mobileSync = mobileSync
         pairing = PairingService(repository: store, keys: pairingKeys, crypto: crypto, broker: broker,
                                  advertiser: DNSServicePairingAdvertiser(), network: SystemNetworkAddresses(),
+                                 networkEvents: SystemLocalNetworkEvents(),
                                  hostName: { Host.current().localizedName },
                                  onDeviceOffline: { await mobileSync.cancelIfActive(deviceID: $0) },
                                  report: { syncLog.error($0, detail: $1) })

@@ -8,13 +8,16 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.CancellationException
 import java.util.Base64
+import me.misa198.airmedy.pairing.DesktopRouteStore
 import me.misa198.airmedy.pairing.MobileIdentity
 import me.misa198.airmedy.pairing.MobilePairingUseCase
 import me.misa198.airmedy.pairing.PairingBindingStore
@@ -48,29 +51,253 @@ class SyncViewModelTest {
     }
 
     @Test
-    fun discoversOnlyWhileTheVisibleSyncScreenIsOfflineAndConnectsMatchingEndpoint() = runTest {
+    fun foregroundTriesVerifiedRouteAndDiscoversUntilASessionConnects() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
-        val bindings = FakeBindings(PairedDesktop(DesktopId, "Studio Mac", ByteArray(32)))
+        val desktop = PairedDesktop(DesktopId, "Studio Mac", ByteArray(32), "192.168.1.20", 1883)
+        val routes = FakeRoutes(DesktopId to PairingEndpoint("192.168.1.30", 1883))
         val session = FakeSyncSession()
         val discovery = FakeDiscovery()
-        val viewModel = SyncViewModel(useCase(bindings), session, discovery)
-        advanceUntilIdle()
+        SyncViewModel(useCase(FakeBindings(desktop)), session, discovery, routes = routes)
+        settle()
 
-        viewModel.onSyncScreenVisible()
-        advanceUntilIdle()
-        assertEquals(listOf(DesktopId), discovery.startedDesktopIds)
+        // The last accepted route wins over the QR route; mDNS runs alongside it.
+        assertEquals(listOf(FakeSyncSession.Connect(PairingEndpoint("192.168.1.30", 1883), false)), session.connects)
+        assertEquals(1, discovery.active)
 
-        discovery.emit(PairingEndpoint("192.168.1.20", 1883))
-        advanceUntilIdle()
-        assertEquals(PairingEndpoint("192.168.1.20", 1883), session.connects.single().endpoint)
+        discovery.emit(PairingEndpoint("192.168.1.40", 1883))
+        runCurrent()
+        assertEquals(FakeSyncSession.Connect(PairingEndpoint("192.168.1.40", 1883), true), session.connects.last())
+
+        session.setEndpoint(PairingEndpoint("192.168.1.40", 1883))
+        session.setConnected(true)
+        runCurrent()
+        assertEquals(0, discovery.active)
+        assertEquals(1, session.stopReconnectCalls)
+        assertEquals(PairingEndpoint("192.168.1.40", 1883), routes.lastVerifiedRoute(DesktopId))
+    }
+
+    @Test
+    fun discoveryIsBoundedAndStopsWhenTheAppIsHidden() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val discovery = FakeDiscovery()
+        val viewModel = SyncViewModel(useCase(FakeBindings(PairedDesktop(DesktopId, "Studio Mac", ByteArray(32)))), FakeSyncSession(), discovery)
+        settle()
+        assertEquals(1, discovery.active)
+
+        advanceTimeBy(SyncViewModel.DiscoveryWindowMillis + 1)
+        runCurrent()
+        assertEquals(0, discovery.active)
+
+        viewModel.onAppForeground()
+        settle()
+        assertEquals(1, discovery.active)
+        viewModel.onAppBackground()
+        runCurrent()
+        assertEquals(0, discovery.active)
+
+        // Hidden apps ignore network changes and late discoveries.
+        val starts = discovery.startedDesktopIds.size
+        viewModel.onNetworkAvailable()
+        settle()
+        assertEquals(starts, discovery.startedDesktopIds.size)
+    }
+
+    @Test
+    fun foregroundAndNetworkBurstsCoalesceIntoOneAttempt() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val session = FakeSyncSession()
+        val viewModel = SyncViewModel(
+            useCase(FakeBindings(PairedDesktop(DesktopId, "Studio Mac", ByteArray(32), "192.168.1.20", 1883))),
+            session,
+            FakeDiscovery(),
+        )
+        settle()
+        val attempts = session.connects.size
+
+        viewModel.onAppForeground()
+        viewModel.onNetworkAvailable()
+        viewModel.onNetworkAvailable()
+        settle()
+        assertEquals(attempts + 1, session.connects.size)
+    }
+
+    @Test
+    fun lostSessionReconnectsWhileVisible() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val session = FakeSyncSession()
+        val discovery = FakeDiscovery()
+        SyncViewModel(
+            useCase(FakeBindings(PairedDesktop(DesktopId, "Studio Mac", ByteArray(32), "192.168.1.20", 1883))),
+            session,
+            discovery,
+        )
+        settle()
+        session.setConnected(true)
+        runCurrent()
+        val attempts = session.connects.size
+
+        session.setConnected(false)
+        settle()
+        assertEquals(attempts + 1, session.connects.size)
+        assertEquals(1, discovery.active)
+    }
+
+    @Test
+    fun backgroundSessionClosesAfterTheIdleTimeoutAndStaysClosedUntilForeground() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val session = FakeSyncSession()
+        val viewModel = connectedViewModel(session)
+
+        viewModel.onAppBackground()
+        advanceTimeBy(SyncViewModel.BackgroundIdleMillis - 1)
+        runCurrent()
+        assertEquals(0, session.disconnectCalls)
+        advanceTimeBy(2)
+        runCurrent()
+        assertEquals(1, session.disconnectCalls)
+
+        // Losing the session in the background does not start reconnecting.
+        val attempts = session.connects.size
+        settle()
+        assertEquals(attempts, session.connects.size)
+
+        viewModel.onAppForeground()
+        settle()
+        assertEquals(attempts + 1, session.connects.size)
+    }
+
+    @Test
+    fun returningToTheForegroundCancelsTheIdleTimeout() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val session = FakeSyncSession()
+        val viewModel = connectedViewModel(session)
+
+        viewModel.onAppBackground()
+        advanceTimeBy(SyncViewModel.BackgroundIdleMillis / 2)
+        viewModel.onAppForeground()
+        advanceTimeBy(SyncViewModel.BackgroundIdleMillis)
+        runCurrent()
+        assertEquals(0, session.disconnectCalls)
+    }
+
+    @Test
+    fun planPreparationHoldsTheSessionAndItsEndRestartsTheFullTimeout() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val session = FakeSyncSession()
+        val hold = MutableStateFlow(false)
+        val viewModel = connectedViewModel(session, hold)
+
+        viewModel.onAppBackground()
+        advanceTimeBy(SyncViewModel.BackgroundIdleMillis - 1_000)
+        hold.value = true
+        advanceTimeBy(SyncViewModel.BackgroundIdleMillis * 3)
+        runCurrent()
+        assertEquals(0, session.disconnectCalls)
+
+        // Preparation failed or ended: the background timeout starts over in full.
+        hold.value = false
+        advanceTimeBy(SyncViewModel.BackgroundIdleMillis - 1)
+        runCurrent()
+        assertEquals(0, session.disconnectCalls)
+        advanceTimeBy(2)
+        runCurrent()
+        assertEquals(1, session.disconnectCalls)
+    }
+
+    @Test
+    fun reconciliationHoldsTheBackgroundSession() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val session = FakeSyncSession()
+        val finish = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val viewModel = connectedViewModel(session, onReconciliation = { finish.await() })
+
+        viewModel.onAppBackground()
+        session.emitReconciliation("request")
+        advanceTimeBy(SyncViewModel.BackgroundIdleMillis * 2)
+        runCurrent()
+        assertEquals(0, session.disconnectCalls)
+
+        finish.complete(Unit)
+        runCurrent()
+        advanceTimeBy(SyncViewModel.BackgroundIdleMillis + 1)
+        runCurrent()
+        assertEquals(1, session.disconnectCalls)
+    }
+
+    @Test
+    fun forwardsAbortNoticesOnlyWithLocalNetworkAccess() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val session = FakeSyncSession()
+        val aborts = mutableListOf<String>()
+        val viewModel = SyncViewModel(
+            useCase(FakeBindings(PairedDesktop(DesktopId, "Studio Mac", ByteArray(32)))), session, FakeDiscovery(),
+            onSyncAborted = { aborts += it },
+        )
+        settle()
+        session.emitAbort("abort")
+        runCurrent()
+        assertEquals(listOf("abort"), aborts)
+
+        viewModel.setLocalNetworkAccess(LocalNetworkAccess.Required)
+        session.emitAbort("ignored")
+        runCurrent()
+        assertEquals(listOf("abort"), aborts)
+    }
+
+    @Test
+    fun losingTheDefaultNetworkClosesTheSessionAndReconnects() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val session = FakeSyncSession()
+        val discovery = FakeDiscovery()
+        val viewModel = SyncViewModel(
+            useCase(FakeBindings(PairedDesktop(DesktopId, "Studio Mac", ByteArray(32), "192.168.1.20", 1883))),
+            session, discovery,
+        )
+        settle()
+        // Nothing to close while offline.
+        viewModel.onNetworkLost()
+        assertEquals(0, session.disconnectCalls)
 
         session.setConnected(true)
-        advanceUntilIdle()
-        assertEquals(1, session.stopReconnectCalls)
+        runCurrent()
+        val attempts = session.connects.size
+        viewModel.onNetworkLost()
+        runCurrent()
+        assertEquals(1, session.disconnectCalls)
+        settle()
+        assertEquals(attempts + 1, session.connects.size)
+        assertEquals(1, discovery.active)
+    }
 
-        viewModel.onSyncScreenHidden()
-        advanceUntilIdle()
-        assertEquals(0, discovery.active)
+    @Test
+    fun networkLossLeavesAForegroundTransferSessionAlone() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val session = FakeSyncSession(connected = true)
+        val viewModel = SyncViewModel(
+            useCase(FakeBindings(PairedDesktop(DesktopId, "Studio Mac", ByteArray(32)))), session, FakeDiscovery(),
+            isForegroundSyncRunning = { true },
+        )
+        settle()
+        viewModel.onNetworkLost()
+        assertEquals(0, session.disconnectCalls)
+    }
+
+    private fun kotlinx.coroutines.test.TestScope.connectedViewModel(
+        session: FakeSyncSession,
+        hold: Flow<Boolean> = MutableStateFlow(false),
+        onReconciliation: suspend (String) -> Unit = {},
+    ): SyncViewModel {
+        val viewModel = SyncViewModel(
+            useCase(FakeBindings(PairedDesktop(DesktopId, "Studio Mac", ByteArray(32), "192.168.1.20", 1883))),
+            session, FakeDiscovery(),
+            onPlaylistReconciliationRequest = onReconciliation,
+            syncHold = hold,
+        )
+        settle()
+        session.setEndpoint(PairingEndpoint("192.168.1.20", 1883))
+        session.setConnected(true)
+        runCurrent()
+        return viewModel
     }
 
     @Test
@@ -79,6 +306,7 @@ class SyncViewModelTest {
         val noDesktopDiscovery = FakeDiscovery()
         val noDesktop = SyncViewModel(useCase(FakeBindings(null)), FakeSyncSession(), noDesktopDiscovery)
         advanceUntilIdle()
+        noDesktop.onAppForeground()
         noDesktop.onSyncScreenVisible()
         advanceUntilIdle()
         assertEquals(emptyList<String>(), noDesktopDiscovery.startedDesktopIds)
@@ -108,7 +336,7 @@ class SyncViewModelTest {
         advanceUntilIdle()
 
         assertEquals(false, session.connects.single().reconnect)
-        viewModel.onSyncScreenHidden()
+        viewModel.onAppBackground()
     }
 
     @Test
@@ -233,7 +461,7 @@ class SyncViewModelTest {
         viewModel.setLocalNetworkAccess(LocalNetworkAccess.Granted)
         advanceUntilIdle()
         assertEquals(PairingEndpoint("192.168.1.20", 1883), session.connects.single().endpoint)
-        assertEquals(1, discovery.active)
+        assertEquals(listOf(DesktopId), discovery.startedDesktopIds)
         session.emitRequest("request")
         session.emitReconciliation("request")
         advanceUntilIdle()
@@ -266,6 +494,7 @@ class SyncViewModelTest {
         session.emitReconciliation("request")
         advanceUntilIdle()
         val priorDisconnects = session.disconnectCalls
+        val priorConnects = session.connects.size
 
         viewModel.setLocalNetworkAccess(LocalNetworkAccess.Settings)
         advanceUntilIdle()
@@ -281,7 +510,7 @@ class SyncViewModelTest {
         AndroidSyncRuntime.idle()
         discovery.emit(PairingEndpoint("192.168.1.22", 1883))
         advanceUntilIdle()
-        assertEquals(1, session.connects.size)
+        assertEquals(priorConnects, session.connects.size)
     }
 
     @Test
@@ -400,6 +629,17 @@ class SyncViewModelTest {
         override suspend fun clear() { events?.add("clear"); state.value = null }
     }
 
+    private fun kotlinx.coroutines.test.TestScope.settle() {
+        advanceTimeBy(SyncViewModel.ReconnectDebounceMillis + 1)
+        runCurrent()
+    }
+
+    private class FakeRoutes(vararg initial: Pair<String, PairingEndpoint>) : DesktopRouteStore {
+        private val routes = mutableMapOf(*initial)
+        override suspend fun lastVerifiedRoute(desktopId: String) = routes[desktopId]
+        override suspend fun saveVerifiedRoute(desktopId: String, endpoint: PairingEndpoint) { routes[desktopId] = endpoint }
+    }
+
     private class FakeDiscovery : TrustedDesktopDiscovery {
         private val found = MutableSharedFlow<PairingEndpoint>()
         override val endpoints: Flow<PairingEndpoint> = found
@@ -422,6 +662,9 @@ class SyncViewModelTest {
         override val syncRequests: Flow<String> = requests
         private val reconciliationRequests = MutableSharedFlow<String>()
         override val playlistReconciliationRequests: Flow<String> = reconciliationRequests
+        private val aborts = MutableSharedFlow<String>()
+        override val syncAborts: Flow<String> = aborts
+        suspend fun emitAbort(value: String) { aborts.emit(value) }
         data class Connect(val endpoint: PairingEndpoint, val reconnect: Boolean)
         val connects = mutableListOf<Connect>()
         var stopReconnectCalls = 0

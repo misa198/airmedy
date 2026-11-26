@@ -159,7 +159,6 @@ internal data class SettingsDestinationModel(
     val onPairingQrScanned: (String) -> Boolean = { false },
     val onUnpair: () -> Unit = {},
     val onSyncScreenVisible: () -> Unit = {},
-    val onSyncScreenHidden: () -> Unit = {},
     val lastFmStatus: LastFmStatus = LastFmStatus(),
     val onLastFmConnect: () -> Unit = {},
     val onLastFmDisconnect: () -> Unit = {},

@@ -81,7 +81,7 @@
     <string name="sync_last_synced">Última sincronização: %1$s</string>
     <string name="sync_never_synced">Nunca sincronizado</string>
     <string name="sync_paired_device_description">Este telemóvel só pode estar ligado a um computador de cada vez. Revogue-o antes de emparelhar um novo.</string>
-    <string name="sync_ready_to_connect_description">Pronto para ligar. Inicie a transmissão no Airmedy no seu computador; este ecrã ligar-se-á automaticamente.</string>
+    <string name="sync_ready_to_connect_description">Pronto para ligar. Mantenha o Airmedy aberto no seu computador, na mesma rede; este dispositivo volta a ligar-se automaticamente.</string>
     <string name="sync_incompatible_update_app">Atualize o Airmedy neste telefone para sincronizar com este computador. O pareamento é mantido.</string>
     <string name="sync_incompatible_update_desktop">Atualize o Airmedy Desktop para sincronizar com este telefone. O pareamento é mantido.</string>
     <string name="sync_revoke">Revogar</string>

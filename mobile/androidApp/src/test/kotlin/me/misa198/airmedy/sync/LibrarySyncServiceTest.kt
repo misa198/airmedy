@@ -147,6 +147,7 @@ class LibrarySyncServiceTest {
         override val incompatibility: StateFlow<SyncIncompatibility?> = MutableStateFlow(null)
         override val syncRequests: Flow<String> = MutableSharedFlow()
         override val playlistReconciliationRequests: Flow<String> = MutableSharedFlow()
+        override val syncAborts: Flow<String> = MutableSharedFlow()
         var disconnectCalls = 0
 
         override fun connect(desktop: PairedDesktop, endpoint: PairingEndpoint, mobileId: String, reconnect: Boolean) = Unit

@@ -63,13 +63,23 @@ Sync Settings and pairs (waiting for Local Network permission if needed), and th
 scanner can paste it from the clipboard. Both paths use the same QR parser.
 If the active playback track is absent from an activated library snapshot,
 Android stops playback and clears its queue.
-Android makes one opportunistic MQTT connection using
-the QR-verified route when the app starts, without background retries. Its
+Android reconnects to the paired desktop only while the app is visible. On app
+start or return to the foreground, when the default network becomes available or
+changes, after a lost session and when Sync Settings opens, it waits briefly for
+the burst to settle, then tries the last route on which the desktop accepted a
+session (else the QR route) once, without background retries. In parallel it
+browses for the desktop's `_airmedy-pair._tcp` record for at most 15 seconds and
+connects to a matching discovered route. Discovery and retries stop once a
+session connects or the app is hidden. The MQTT keep-alive is 15 seconds, and
+while visible Android closes the session as soon as its default network is lost
+or replaced, then reconnects. An open session survives 5 minutes in the
+background, then closes to stop keep-alive wakeups. It stays open without that
+limit while a foreground sync runs, a playlist reconciliation is handled or the
+desktop prepares a plan. When the hold ends, for example after a signed
+`library.sync.aborted` notice, the full timeout starts again.
+The verified route is stored apart from the QR route and cleared on Unpair. The
 connection state drives the desktop Online/Offline badge and provides the
-transport boundary for library sync messages. When an already trusted desktop is
-Offline, Android browses for its short-lived mDNS broadcast only while Sync
-Settings is visible; a discovered route is transient and never replaces the
-QR-verified saved endpoint. See the [macOS pairing contract](../catalog/mobile-sync/README.md#pairing)
+transport boundary for library sync messages. See the [macOS pairing contract](../catalog/mobile-sync/README.md#pairing)
 for trust, wire messages and revocation.
 
 Each activated library snapshot also carries `library_analysis_enabled`. It is

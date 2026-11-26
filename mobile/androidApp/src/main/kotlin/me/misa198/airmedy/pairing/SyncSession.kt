@@ -14,6 +14,8 @@ interface SyncSession {
     val syncRequests: Flow<String>
     /** Playlist reconciliation is deliberately separate from asset-download requests. */
     val playlistReconciliationRequests: Flow<String>
+    /** Signed `library.sync.aborted` notices: the desktop stopped preparing a plan. */
+    val syncAborts: Flow<String>
 
     /** Reconnects only while [reconnect] remains enabled for this in-memory route. */
     fun connect(desktop: PairedDesktop, endpoint: PairingEndpoint, mobileId: String, reconnect: Boolean)

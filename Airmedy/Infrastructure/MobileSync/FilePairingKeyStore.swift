@@ -1,17 +1,11 @@
 import Darwin
 import Foundation
-import Security
 
 nonisolated struct FilePairingKeyStore: PairingKeyStore {
-    private static let legacyReadLock = NSLock()
     private let directory: URL
-    private let repository: any PairingRepository
-    private let legacyService: String?
 
-    init(dataDirectory: URL, repository: any PairingRepository, legacyService: String? = nil) {
+    init(dataDirectory: URL) {
         directory = dataDirectory.appendingPathComponent("mobile-pairing", isDirectory: true)
-        self.repository = repository
-        self.legacyService = legacyService
     }
 
     private var keyURL: URL { directory.appendingPathComponent("desktop-ed25519") }
@@ -22,17 +16,7 @@ nonisolated struct FilePairingKeyStore: PairingKeyStore {
             guard key.count == 32 else { throw PairingError.keyMismatch }
             return key
         } catch CocoaError.fileReadNoSuchFile {
-            // A clean installation never queries the legacy Keychain item.
-            guard let legacyService, let identity = try await repository.pairingIdentity(),
-                  let key = try Self.readLegacyKey(service: legacyService),
-                  try CryptoKitSyncCrypto().publicKey(for: key) == identity.publicKey else { return nil }
-            do {
-                try write(key)
-            } catch CocoaError.fileWriteFileExists {
-                let saved = try Data(contentsOf: keyURL)
-                guard saved == key else { throw PairingError.keyMismatch }
-            }
-            return key
+            return nil
         }
     }
 
@@ -55,33 +39,5 @@ nonisolated struct FilePairingKeyStore: PairingKeyStore {
             if code == EEXIST { throw CocoaError(.fileWriteFileExists) }
             throw NSError(domain: NSPOSIXErrorDomain, code: Int(code))
         }
-    }
-
-    private static func readLegacyKey(service: String) throws -> Data? {
-        legacyReadLock.lock()
-        defer { legacyReadLock.unlock() }
-        // Old releases used the file-based Keychain, whose SecItem shim can ignore per-query UI options.
-        var previous = DarwinBoolean(false)
-        var status = SecKeychainGetUserInteractionAllowed(&previous)
-        guard status == errSecSuccess else { throw NSError(domain: NSOSStatusErrorDomain, code: Int(status)) }
-        status = SecKeychainSetUserInteractionAllowed(false)
-        guard status == errSecSuccess else { throw NSError(domain: NSOSStatusErrorDomain, code: Int(status)) }
-        defer { SecKeychainSetUserInteractionAllowed(previous.boolValue) }
-
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: "desktop-ed25519",
-            kSecReturnData as String: true,
-            kSecMatchLimit as String: kSecMatchLimitOne,
-        ]
-        var result: CFTypeRef?
-        status = SecItemCopyMatching(query as CFDictionary, &result)
-        if status == errSecItemNotFound || status == errSecInteractionNotAllowed || status == errSecAuthFailed {
-            return nil
-        }
-        guard status == errSecSuccess else { throw NSError(domain: NSOSStatusErrorDomain, code: Int(status)) }
-        guard let key = result as? Data, key.count == 32 else { throw PairingError.keyMismatch }
-        return key
     }
 }

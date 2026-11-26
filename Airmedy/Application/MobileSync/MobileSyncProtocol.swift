@@ -16,6 +16,10 @@ nonisolated enum MobileSyncProtocol {
     static func requestTopic(desktopID: String, mobileID: String) -> String {
         "airmedy/library-sync/v1/\(desktopID)/\(mobileID)/request"
     }
+    /// Ends the mobile's wait for a plan when preparation fails or is cancelled after reconciliation.
+    static func abortTopic(desktopID: String, mobileID: String) -> String {
+        "airmedy/library-sync/v1/\(desktopID)/\(mobileID)/aborted"
+    }
     static func receiptFilter(desktopID: String) -> String { "airmedy/library-sync/v1/\(desktopID)/+/receipt" }
     static func reconciliationRequestTopic(desktopID: String, mobileID: String) -> String {
         "airmedy/playlist-sync/v1/\(desktopID)/\(mobileID)/request"
@@ -30,6 +34,17 @@ nonisolated enum MobileSyncProtocol {
                  ("desktop_id", .string(desktopID)), ("mobile_id", .string(mobileID)),
                  ("manifest_url", .string(manifestURL)), ("manifest_hash", .string(manifestHash)),
                  ("issued_at", .int(issuedAt)), ("signature", .string(signature))])
+    }
+
+    enum AbortReason: String, Sendable { case failed, cancelled }
+
+    /// Signed like `library.sync.request`: the signature covers this encoding with an empty `signature`.
+    static func syncAborted(desktopID: String, mobileID: String, reason: AbortReason, issuedAt: Int64,
+                            signature: String) -> SyncJSON {
+        .object([("version", .int(version)), ("type", .string("library.sync.aborted")),
+                 ("desktop_id", .string(desktopID)), ("mobile_id", .string(mobileID)),
+                 ("reason", .string(reason.rawValue)), ("issued_at", .int(issuedAt)),
+                 ("signature", .string(signature))])
     }
 
     struct Receipt: Sendable, Equatable {

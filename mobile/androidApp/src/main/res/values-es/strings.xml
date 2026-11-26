@@ -81,7 +81,7 @@
     <string name="sync_last_synced">Última sincronización: %1$s</string>
     <string name="sync_never_synced">Aún no sincronizado</string>
     <string name="sync_paired_device_description">Este teléfono solo puede conectarse a un escritorio a la vez. Desvincúlalo antes de emparejar uno nuevo.</string>
-    <string name="sync_ready_to_connect_description">Listo para conectar. Inicia la transmisión en Airmedy en tu escritorio; esta pantalla se conectará automáticamente.</string>
+    <string name="sync_ready_to_connect_description">Listo para conectar. Mantén Airmedy abierto en tu escritorio en la misma red; este dispositivo se volverá a conectar automáticamente.</string>
     <string name="sync_incompatible_update_app">Actualiza Airmedy en este teléfono para sincronizar con este escritorio. La vinculación se mantiene.</string>
     <string name="sync_incompatible_update_desktop">Actualiza Airmedy Desktop para sincronizar con este teléfono. La vinculación se mantiene.</string>
     <string name="sync_revoke">Desvincular</string>

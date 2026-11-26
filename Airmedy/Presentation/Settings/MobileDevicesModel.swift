@@ -61,8 +61,6 @@ final class MobileDevicesModel {
     }
 
     func retry() { perform { try await $0.pairing.retry() } }
-    func startBroadcast() { perform { try await $0.pairing.startBroadcast() } }
-    func stopBroadcast() { perform { await $0.pairing.stopBroadcast() } }
 
     func revoke(_ deviceID: String) {
         guard revoking == nil, !isSyncing(deviceID) else { return }

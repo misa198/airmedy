@@ -44,8 +44,8 @@ struct MobileDevicesSettingsView: View {
                     SettingsSection("settings.mobile_pairing.scan_title", symbol: "wifi") {
                         PairingScanCard(model: model)
                     }
-                    SettingsSection("common.mobile_pairing_broadcast.title", symbol: "dot.radiowaves.left.and.right") {
-                        PlaybackSettingCard { broadcastCard }
+                    SettingsSection("settings.mobile_pairing.discovery.title", symbol: "dot.radiowaves.left.and.right") {
+                        PlaybackSettingCard { discoveryCard }
                     }
                 } else if model.loaded {
                     SettingsSection("settings.mobile_pairing.connection_title", symbol: "wifi.exclamationmark") {
@@ -61,35 +61,34 @@ struct MobileDevicesSettingsView: View {
         .accessibilityIdentifier("settings.mobile_devices")
     }
 
-    private var broadcastCard: some View {
+    private var discoveryCard: some View {
         HStack(spacing: 16) {
-            TimelineView(.periodic(from: .now, by: 1)) { context in
-                let remaining = max(0, Int((model.status.broadcastUntil?.timeIntervalSince(context.date) ?? 0).rounded(.up)))
-                VStack(alignment: .leading, spacing: 8) {
-                    if model.status.isBroadcasting {
-                        Text("common.mobile_pairing_broadcast.broadcasting_desc \(remaining)")
-                        Label("common.mobile_pairing_broadcast.broadcasting", systemImage: "circle.fill")
-                            .labelStyle(BroadcastLabelStyle())
-                            .foregroundStyle(palette.text)
-                    } else {
-                        Text("common.mobile_pairing_broadcast.description")
-                    }
+            VStack(alignment: .leading, spacing: 8) {
+                switch model.status.discovery {
+                case .active:
+                    Label("settings.mobile_pairing.discovery.active", systemImage: "circle.fill")
+                        .labelStyle(DiscoveryLabelStyle())
+                        .foregroundStyle(palette.text)
+                    Text("settings.mobile_pairing.discovery.active_desc")
+                case .suspended:
+                    Text("settings.mobile_pairing.discovery.suspended")
+                case .unavailable, .inactive:
+                    Text("settings.mobile_pairing.discovery.unavailable")
                 }
-                .font(.system(size: 12))
-                .foregroundStyle(palette.muted)
-                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            Button {
-                model.status.isBroadcasting ? model.stopBroadcast() : model.startBroadcast()
-            } label: {
-                Label(model.status.isBroadcasting ? "common.mobile_pairing_broadcast.stop" : "common.mobile_pairing_broadcast.start",
-                      systemImage: model.status.isBroadcasting ? "xmark" : "dot.radiowaves.left.and.right")
+            .font(.system(size: 12))
+            .foregroundStyle(palette.muted)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if model.status.discovery == .unavailable {
+                Button("settings.mobile_pairing.retry") { model.retry() }
+                    .buttonStyle(SettingsActionStyle(primary: true, weight: .regular))
+                    .disabled(model.actionPending)
+                    .accessibilityIdentifier("settings.mobile_pairing.discovery.retry")
             }
-            .buttonStyle(SettingsActionStyle(primary: !model.status.isBroadcasting, weight: .regular))
-            .disabled(model.actionPending)
-            .accessibilityIdentifier("settings.mobile_pairing.broadcast")
         }
         .padding(20)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("settings.mobile_pairing.discovery")
     }
 
     private var unavailableCard: some View {
@@ -285,10 +284,12 @@ private struct PairingScanCard: View {
     }
 }
 
-private struct BroadcastLabelStyle: LabelStyle {
+private struct DiscoveryLabelStyle: LabelStyle {
+    @Environment(\.themePalette) private var palette
+
     func makeBody(configuration: Configuration) -> some View {
         HStack(spacing: 6) {
-            configuration.icon.font(.system(size: 6)).foregroundStyle(Color.accentColor).symbolEffect(.pulse)
+            configuration.icon.font(.system(size: 6)).foregroundStyle(palette.online)
             configuration.title
         }
     }
