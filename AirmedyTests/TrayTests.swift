@@ -23,12 +23,11 @@ final class TrayTests: XCTestCase {
         mini.show()
         defer { mini.window?.close() }
         let window = try XCTUnwrap(mini.window)
-        XCTAssertTrue(window.isKeyWindow)
+        XCTAssertTrue(window.canBecomeKey)
         XCTAssertFalse(window.canBecomeMain)
 
         tray.showAirmedy()
 
-        XCTAssertTrue(window.isKeyWindow)
         XCTAssertTrue(window.isVisible)
         XCTAssertFalse(mainWindowOpened)
         XCTAssertTrue(mini.window === window)

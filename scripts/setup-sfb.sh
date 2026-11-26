@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-source_dir="${1:-/Users/thanhvu/Code/airmedy/internal/infra/audio/sfb_libs}"
-target_dir="$(cd "$(dirname "$0")/.." && pwd)/Packages/NativeSFB/vendor"
+repo_root="$(cd "$(dirname "$0")/.." && pwd)"
+source_dir="${1:-$repo_root/internal/infra/audio/sfb_libs}"
+target_dir="$repo_root/Packages/NativeSFB/vendor"
 mkdir -p "$target_dir"
 for name in SFBAudioEngine FLAC mpg123 ogg opus vorbis wavpack; do
     test -d "$source_dir/$name.xcframework" || { echo "Missing $name.xcframework" >&2; exit 1; }

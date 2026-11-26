@@ -514,7 +514,7 @@ final class NativeLibraryImportTests: XCTestCase {
         let files = NativeLibraryFiles()
         let folder = try await files.select(music)
         let scan = try await files.withAccess(folder) { try await files.scan(folder) }
-        XCTAssertEqual(scan.files.map(\.path), [song.path])
+        XCTAssertEqual(scan.files.map(\.path), [song.resolvingSymlinksInPath().path])
         let store = SQLiteStore()
         let database = directory.appendingPathComponent("library.sqlite")
         try await store.open(url: database)
@@ -551,6 +551,8 @@ final class NativeLibraryImportTests: XCTestCase {
         await resumed.sync()
         await resumed.waitForSync()
         let reconciled = try await store.state()
+        let resumedSnapshot = await resumed.currentSnapshot()
+        XCTAssertEqual(resumedSnapshot.failed, 0, "\(resumedSnapshot)")
         XCTAssertEqual(reconciled.count, 0)
         await resumed.shutdown()
         await store.close()

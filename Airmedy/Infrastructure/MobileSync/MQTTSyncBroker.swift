@@ -31,6 +31,7 @@ actor MQTTSyncBroker: SyncBroker {
         let connection: NWConnection
         var buffer = Data()
         var clientID: String?
+        var closing = false
         var keepAlive: TimeInterval = 0
         var lastSeen = Date()
         var subscriptions: [String: UInt8] = [:]
@@ -179,7 +180,7 @@ actor MQTTSyncBroker: SyncBroker {
         do {
             while let packet = try nextPacket(id) {
                 try handle(packet, from: id)
-                guard clients[id] != nil else { return }
+                guard let client = clients[id], !client.closing else { return }
             }
         } catch {
             close(id)
@@ -252,8 +253,7 @@ actor MQTTSyncBroker: SyncBroker {
         let flags = try reader.byte()
         let keepAlive = try reader.u16()
         guard name == "MQTT", level == 4 else {
-            send(id, Data([0x20, 0x02, 0x00, 0x01]))
-            close(id)
+            refuse(id, code: 0x01)
             return
         }
         guard flags & 0x01 == 0 else { throw ProtocolViolation() }
@@ -262,16 +262,14 @@ actor MQTTSyncBroker: SyncBroker {
         let userName = flags & 0x80 != 0 ? try reader.string() : nil
         if flags & 0x40 != 0 { _ = try reader.binary() }
         guard !clientID.isEmpty, clientID.utf8.count <= 256 else {
-            send(id, Data([0x20, 0x02, 0x00, 0x02]))
-            close(id)
+            refuse(id, code: 0x02)
             return
         }
         // Refused before taking over a live session, so an outdated app never evicts a working one.
         let deviceID = syncDeviceID(clientID)
         let peer = deviceID == nil ? nil : MobileSyncHello.decode(userName)
         if let deviceID, let refusal = MobileSyncPeerVersion.incompatibility(desktop: local, mobile: peer) {
-            send(id, Data([0x20, 0x02, 0x00, refusal == .mobileOutdated ? 0x01 : 0x03]))
-            close(id)
+            refuse(id, code: refusal == .mobileOutdated ? 0x01 : 0x03)
             onConnection?(deviceID, .refused(refusal, appVersion: peer?.appVersion))
             return
         }
@@ -321,6 +319,16 @@ actor MQTTSyncBroker: SyncBroker {
 
     private func send(_ id: UUID, _ data: Data) {
         clients[id]?.connection.send(content: data, completion: .contentProcessed { _ in })
+    }
+
+    private func refuse(_ id: UUID, code: UInt8) {
+        guard let connection = clients[id]?.connection else { return }
+        clients[id]?.closing = true
+        connection.send(content: Data([0x20, 0x02, 0x00, code]),
+                        contentContext: .finalMessage, isComplete: true,
+                        completion: .contentProcessed { [weak self] _ in
+            Task { await self?.close(id) }
+        })
     }
 
     // MARK: ACL

@@ -66,7 +66,11 @@ final class ArtworkPaletteTests: XCTestCase {
         XCTAssertLessThan(TrayBarColors.luminance(readable), TrayBarColors.luminance(background))
         // A readable accent is kept as is.
         let red = try XCTUnwrap(TrayBarColors.color(hex: "#B91C1C"))
-        XCTAssertEqual(TrayBarColors.readable(red, foreground: foreground, background: background), red)
+        let kept = try XCTUnwrap(TrayBarColors.readable(red, foreground: foreground, background: background).usingColorSpace(.sRGB))
+        XCTAssertEqual(kept.redComponent, red.redComponent, accuracy: 0.001)
+        XCTAssertEqual(kept.greenComponent, red.greenComponent, accuracy: 0.001)
+        XCTAssertEqual(kept.blueComponent, red.blueComponent, accuracy: 0.001)
+        XCTAssertEqual(kept.alphaComponent, red.alphaComponent, accuracy: 0.001)
         XCTAssertNil(TrayBarColors.color(hex: "red"))
     }
 

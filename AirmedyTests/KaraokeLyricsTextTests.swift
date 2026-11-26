@@ -176,15 +176,25 @@ final class KaraokeLyricsTextTests: XCTestCase {
             let inactive = try bitmap(Text(verbatim: text)
                 .foregroundStyle(color ?? .white)
                 .opacity(color == nil ? 0.4 : 1))
-            for y in 0..<start.pixelsHigh {
-                for x in 0..<start.pixelsWide {
-                    let actual = try XCTUnwrap(start.colorAt(x: x, y: y)?.usingColorSpace(.sRGB))
-                    let expected = try XCTUnwrap(inactive.colorAt(x: x, y: y)?.usingColorSpace(.sRGB))
-                    XCTAssertEqual(actual.redComponent, expected.redComponent, accuracy: 0.02)
-                    XCTAssertEqual(actual.greenComponent, expected.greenComponent, accuracy: 0.02)
-                    XCTAssertEqual(actual.blueComponent, expected.blueComponent, accuracy: 0.02)
+            XCTAssertEqual(start.pixelsWide, inactive.pixelsWide)
+            XCTAssertEqual(start.pixelsHigh, inactive.pixelsHigh)
+            // The renderer's compositing layer can rasterize antialiased edges differently from plain Text.
+            func glyphColor(_ image: NSBitmapImageRep) throws -> NSColor {
+                var brightest = NSColor(srgbRed: 0, green: 0, blue: 0, alpha: 1)
+                for y in 0..<image.pixelsHigh {
+                    for x in 0..<image.pixelsWide {
+                        let pixel = try XCTUnwrap(image.colorAt(x: x, y: y)?.usingColorSpace(.sRGB))
+                        if pixel.blueComponent > brightest.blueComponent { brightest = pixel }
+                    }
                 }
+                return brightest
             }
+            let actual = try glyphColor(start)
+            let expected = try glyphColor(inactive)
+            XCTAssertGreaterThan(expected.blueComponent, 0)
+            XCTAssertEqual(actual.redComponent, expected.redComponent, accuracy: 0.02)
+            XCTAssertEqual(actual.greenComponent, expected.greenComponent, accuracy: 0.02)
+            XCTAssertEqual(actual.blueComponent, expected.blueComponent, accuracy: 0.02)
         }
     }
 
