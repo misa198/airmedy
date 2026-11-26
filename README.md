@@ -56,6 +56,8 @@ The proposed layer folders in the guides are created as features are implemented
 - See the [database contract](catalog/database/README.md) for the storage location, migration rules, and recovery behavior.
 - See the [Library contract](catalog/library/README.md) and [metadata contract](catalog/metadata/README.md) for behavior, native dependencies, verification and remaining gaps.
 
+To connect Last.fm, open **Settings → Integrations → Scrobbling** and select **Connect**. Local builds need `APIKey` and `APISecret` string values in the git-ignored `Airmedy/Resources/LastFmSecrets.plist`, bundled as an app resource. See the [Last.fm catalog](catalog/lastfm/README.md) for session and submission behavior.
+
 ---
 
 ## Mobile

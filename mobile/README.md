@@ -69,8 +69,8 @@ connection state drives the desktop Online/Offline badge and provides the
 transport boundary for library sync messages. When an already trusted desktop is
 Offline, Android browses for its short-lived mDNS broadcast only while Sync
 Settings is visible; a discovered route is transient and never replaces the
-QR-verified saved endpoint. See the repository pairing catalog for the wire
-contract.
+QR-verified saved endpoint. See the [macOS pairing contract](../catalog/mobile-sync/README.md#pairing)
+for trust, wire messages and revocation.
 
 Each activated library snapshot also carries `library_analysis_enabled`. It is
 the Android source of truth for Mood Radio: existing analysis documents never

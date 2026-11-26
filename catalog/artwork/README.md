@@ -1,0 +1,179 @@
+# Artwork
+
+Airmedy selects artwork keys for library items and playlists, caches the image
+bytes and thumbnails on disk, and derives playback colors from the current
+cover. SQLite owns the persisted references. `DiskArtworkCache` owns the files,
+while playback and library views own their display state.
+
+## Ownership and data flow
+
+[AppBootstrap](../../Airmedy/App/AppBootstrap.swift) places the shared
+`artwork/` directory beside the [native database](../database/README.md#location-and-directory-move).
+`LibraryService` saves imported pictures and serves image reads.
+`PlaylistService` uses the same cache for custom covers. `ArtworkPaletteReader`
+reads originals from that directory for playback and custom playlist colors.
+
+```mermaid
+flowchart LR
+    Tags["TagLibMetadataExtractor"] -->|Embedded bytes| Library["LibraryService"]
+    Files["NativeLibraryFiles"] -->|Artist image bytes| Library
+    Library -->|Save and read| Cache["DiskArtworkCache"]
+    Playlists["PlaylistService"] -->|Import custom cover| Cache
+    Library -->|Track, album and artist keys| Store["SQLiteStore"]
+    Playlists -->|Custom cover key| Store
+    Store -->|Active keys| Cache
+    Views["Library cells and PlaybackModel"] -->|Key and size| Library
+    Cache -->|Thumbnail bytes| Library
+    Library -->|Thumbnail bytes| Views
+    Disk["artwork/"] <-->|Originals and variants| Cache
+    Disk -->|Original bytes| Palette["ArtworkPaletteReader"]
+    Palette -->|ThemeColors| Playback["PlaybackService"]
+    Palette -->|Custom cover colors| Playlists
+```
+
+## Selecting an artwork key
+
+**Tracks and albums.** During a scan, [TagLibMetadataExtractor](../../Airmedy/Infrastructure/Library/TagLibMetadataExtractor.swift)
+reads the first embedded picture. [LibraryService](../../Airmedy/Application/Library/LibraryService.swift)
+saves it and passes the same key for the track and album to
+[SQLiteStore](../../Airmedy/Infrastructure/SQLite/SQLiteStore.swift). An artwork
+save error is reported against the file and metadata import continues.
+Cancellation stops the import work. When the incoming track has an empty key
+and the album already exists, SQLite copies the album's stored key to the
+track during persistence. For example, if the first song has a valid embedded
+cover and the next song on that album has none, the next song inherits the
+stored key. [Recently Added](../../Airmedy/Infrastructure/SQLite/SQLitePlayback.swift)
+also uses the album key at read time when a track's key is empty. See
+[Explicit metadata editing](../metadata/README.md#explicit-metadata-editing)
+for changing the embedded picture on disk.
+
+**Artists.** [NativeLibraryFiles](../../Airmedy/Infrastructure/Library/NativeLibraryFiles.swift)
+looks for `artist.jpg`, `artist.jpeg`, then `artist.png` in a scanned directory,
+matching names case-insensitively. SQLite records the local key when the
+directory identifies one album artist. If there are no candidates from tracks,
+it looks up the normalized directory name. For example, a valid `Artist.PNG`
+in a directory with one album artist supplies that artist's local key. A
+directory with two album artists leaves the stored references as they were.
+Artist [details](../../Airmedy/Infrastructure/SQLite/SQLiteEntityDetails.swift)
+and [search](../../Airmedy/Infrastructure/SQLite/SQLiteSearch.swift) select the
+first nonempty key in manual, local, online order.
+
+**Playlists.** [PlaylistCoverRequest](../../Airmedy/Presentation/Playlists/PlaylistsView.swift)
+prefers a custom key. With no custom key, it looks at up to four preview
+tracks in order. Four distinct nonempty keys make a mosaic. Otherwise the
+first nonempty key supplies the cover, or the card shows its symbol when
+there is no key. For example, preview keys `[A, A, B, C]` yield a single cover
+from `A`. A custom key whose image cannot be loaded leaves the placeholder
+visible. [PlaylistService](../../Airmedy/Application/Playlists/PlaylistService.swift)
+registers a new JPEG or PNG cover after the cache saves it and publishes the
+change after registration. An invalid replacement leaves the current key
+in place. Removing the custom cover clears the reference and restores preview
+selection.
+
+## Disk cache and cleanup
+
+[DiskArtworkCache](../../Airmedy/Infrastructure/Library/DiskArtworkCache.swift)
+uses the lowercase SHA-256 of the original bytes as the filename stem.
+Identical bytes share one key. A valid original key has 64 hex characters and
+a `.jpg`, `.png`, or `.webp` extension. The cache validates image type and
+dimensions on save and caps image data at 32 MiB.
+
+| File | Example for a 1000 × 800 PNG with hash `H` |
+| --- | --- |
+| `H.png` | Original bytes |
+| `H_sm.jpg` | 64 × approximately 51 px JPEG, used by album rows |
+| `H_md.jpg` | 500 × 400 px JPEG, used by artwork cards |
+
+Variants preserve aspect ratio and never upscale. If the medium variant is
+missing, a read rebuilds it from the original and attempts to write it back.
+The read still returns the generated JPEG if that write fails. If both the
+requested variant and original are missing, the read returns no image.
+
+Library scans and folder removal trigger a sweep using SQLite's active keys
+for tracks, albums, artists, playlists, and unexpired mobile playlist cover
+staging. For example, removing a custom playlist cover leaves its files
+eligible for the next sweep. If a track still uses that same key, the original
+and both variants survive. The cache skips a sweep while a cover import is
+registering its key, or if an import advances the cover revision while the
+sweep awaits the database snapshot. This lets a later sweep use the committed
+reference.
+
+## Palette and playback fallback
+
+[ArtworkPaletteReader](../../Airmedy/Infrastructure/Library/ArtworkPalette.swift)
+samples the cached original off the caller's actor and skips pixels below
+50% alpha. The dominant color comes from the largest cluster, the vibrant color
+favors colorful clusters with enough coverage, and muted comes from the
+strongest remaining cluster or the backdrop. The backdrop averages a separate
+24-pixel-long-side sample. For example, the solid red fixture in the palette
+tests produces colors close to the input red. A fully transparent cover
+produces the extractor's fixed fallback palette.
+
+[PlaybackService](../../Airmedy/Application/Playback/PlaybackService.swift)
+keeps the colors while the current artwork key stays the same. On a new key,
+it clears the colors, cancels the old task, and publishes a result only if
+the request is still current. If A's extraction completes after B becomes
+current, A's colors are discarded. An empty key or unreadable original
+leaves the snapshot without artwork colors, so the
+[fullscreen background](../../Airmedy/Presentation/Playback/FullscreenPlayerView.swift)
+uses its base surface. Its Living setting can add a mesh or blurred
+background driven by the decoded cover.
+
+[PlaybackModel](../../Airmedy/Presentation/Playback/PlaybackModel.swift) loads
+the medium and small images separately from the palette. For a nonempty new
+key, it holds the previous images until the reads finish and then applies
+only the current request. If the new cover is missing, the fullscreen cover
+shows a music-note placeholder once the read finishes. An empty key clears
+both images immediately.
+
+## Reusing an AppKit album cell
+
+[AlbumListCell](../../Airmedy/Presentation/Library/AlbumListCell.swift)
+cancels outstanding work on reuse or detachment from its window. It configures
+`LibraryCellArtwork`, also used by
+[RecentlyAddedGridCell](../../Airmedy/Presentation/Library/RecentlyAddedGridCell.swift),
+with the artwork key and thumbnail size. A changed key clears the displayed
+image before the loader checks the decoded image cache or fetches from disk.
+The loader checks cancellation after reading and decoding, then checks the
+key before caching or applying the result. Cells using the same artwork key
+can keep the image because the key identifies the bytes.
+
+```mermaid
+sequenceDiagram
+    participant Table as AppKit table
+    participant Cell as AlbumListCell
+    participant Loader as LibraryCellArtwork
+    participant Library as LibraryService
+    Note over Cell,Library: Album A thumbnail read is pending
+    Table->>Cell: Reuse cell for album B
+    Cell->>Loader: Cancel outstanding load
+    Cell->>Loader: Load B's small artwork
+    Loader-->>Cell: Clear image and show placeholder
+    alt B is in the decoded image cache
+        Loader-->>Cell: Show B immediately
+        Library-->>Loader: A's read completes
+        Note over Loader: A's task is cancelled
+    else B needs a disk read
+        Loader->>Library: Read B's small variant
+        Library-->>Loader: A's read completes
+        Note over Loader: A's task is cancelled
+        Library-->>Loader: B's read completes
+        alt B decodes and the request is still current
+            Loader-->>Cell: Show B
+        else B is missing or fails to decode
+            Note over Cell: Placeholder stays visible
+        end
+    end
+```
+
+## Verification
+
+- [LibraryTests](../../AirmedyTests/LibraryTests.swift) covers embedded picture
+  extraction, artist assignment, variant sizes, regeneration, and orphan cleanup.
+- [PlaylistTests](../../AirmedyTests/PlaylistTests.swift) covers preview keys,
+  cover registration during cleanup, cancellation, and failed replacement.
+- [ArtworkPaletteTests](../../AirmedyTests/ArtworkPaletteTests.swift) covers
+  color extraction, missing or invalid keys, and late playback palette results.
+- To check AppKit reuse, scroll between albums with distinct covers and albums
+  with missing covers while thumbnails are loading. A reused row should show
+  its own cover or placeholder, even when the previous read finishes later.
