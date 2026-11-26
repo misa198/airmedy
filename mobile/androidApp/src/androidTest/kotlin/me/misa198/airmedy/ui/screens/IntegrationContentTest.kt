@@ -1,16 +1,25 @@
 package me.misa198.airmedy.ui.screens
 
 import android.graphics.Bitmap
+import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
 import me.misa198.airmedy.lastfm.LastFmStatus
+import me.misa198.airmedy.lyrics.LyricsFormat
+import me.misa198.airmedy.lyrics.LyricsPluginPreferences
+import me.misa198.airmedy.lyrics.LyricsPluginSettingsAction
+import me.misa198.airmedy.lyrics.LyricsPluginSettingsState
 import me.misa198.airmedy.lyrics.LyricsSettings
 import me.misa198.airmedy.lyrics.LyricsSource
 import me.misa198.airmedy.settings.ThemeMode
@@ -77,8 +86,6 @@ class IntegrationContentTest {
                 LyricsContent(
                     settings = LyricsSettings(),
                     onSourceChanged = { source = it },
-                    onLrclibChanged = {},
-                    onKugouChanged = {},
                     onRomanizationEnabledChanged = {},
                     onGlowChanged = {},
                 )
@@ -98,8 +105,6 @@ class IntegrationContentTest {
                 LyricsContent(
                     settings = LyricsSettings(),
                     onSourceChanged = {},
-                    onLrclibChanged = {},
-                    onKugouChanged = {},
                     onRomanizationEnabledChanged = { enabled = it },
                     onGlowChanged = {},
                 )
@@ -112,14 +117,12 @@ class IntegrationContentTest {
 
     @Test
     fun glowSettingReportsItsNewValue() {
-        var enabled = true
+        var enabled = false
         composeTestRule.setContent {
             AirmedyTheme(themeMode = ThemeMode.Dark) {
                 LyricsContent(
                     settings = LyricsSettings(),
                     onSourceChanged = {},
-                    onLrclibChanged = {},
-                    onKugouChanged = {},
                     onRomanizationEnabledChanged = {},
                     onGlowChanged = { enabled = it },
                 )
@@ -127,6 +130,99 @@ class IntegrationContentTest {
         }
 
         composeTestRule.onNodeWithText("Lyrics glow").performClick()
-        org.junit.Assert.assertFalse(enabled)
+        assertTrue(enabled)
+    }
+
+    @Test
+    fun pluginCardsExposeSeparateProviderAndFormatSwitches() {
+        var installRequested = false
+        val actions = showPluginCards(onInstall = { installRequested = true })
+
+        composeTestRule.onNodeWithText("Providers").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Formats").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Install plugin").performClick()
+        composeTestRule.onNodeWithContentDescription("LRCLIB").assertIsOn().performClick()
+        composeTestRule.onNodeWithContentDescription("TTML").assertIsOn().performClick()
+
+        composeTestRule.runOnIdle {
+            assertTrue(installRequested)
+            assertEquals(
+                listOf(
+                    LyricsPluginSettingsAction.ToggleProvider("lrclib", false),
+                    LyricsPluginSettingsAction.ToggleFormat(LyricsFormat.TTML, false),
+                ),
+                actions,
+            )
+        }
+    }
+
+    @Test
+    fun formatDragLocksHorizontalMovementAndStaysInFormatCard() {
+        val actions = showPluginCards()
+        val handle = composeTestRule.onNodeWithContentDescription("Reorder TTML")
+        val initial = handle.fetchSemanticsNode().boundsInRoot
+        val finalSlot = composeTestRule.onNodeWithContentDescription("Reorder Plain text").fetchSemanticsNode().boundsInRoot
+        val provider = composeTestRule.onNodeWithContentDescription("Reorder LRCLIB")
+        val providerBounds = provider.fetchSemanticsNode().boundsInRoot
+        val moveDown = finalSlot.center.y - initial.center.y
+
+        handle.performTouchInput {
+            down(center)
+            moveBy(Offset(-width.toFloat(), 0f))
+            up()
+        }
+        composeTestRule.runOnIdle { assertTrue(actions.isEmpty()) }
+        handle.performTouchInput {
+            down(center)
+            moveBy(Offset(0f, moveDown))
+            moveBy(Offset(-width.toFloat(), height.toFloat()))
+        }
+        val dragged = handle.fetchSemanticsNode().boundsInRoot
+        assertEquals(initial.left, dragged.left, 1f)
+        assertEquals(finalSlot.bottom, dragged.bottom, 2f)
+        assertEquals(providerBounds, provider.fetchSemanticsNode().boundsInRoot)
+        handle.performTouchInput { up() }
+        composeTestRule.runOnIdle {
+            assertEquals(listOf(LyricsPluginSettingsAction.MoveFormat(LyricsFormat.TTML, 2)), actions)
+        }
+    }
+
+    @Test
+    fun cancelRestoresProviderOrderWithoutSaving() {
+        val actions = showPluginCards()
+        val handle = composeTestRule.onNodeWithContentDescription("Reorder lrc.red")
+        val middle = composeTestRule.onNodeWithContentDescription("Reorder LRCLIB")
+        val initial = handle.fetchSemanticsNode().boundsInRoot
+        val middleBounds = middle.fetchSemanticsNode().boundsInRoot
+        val step = middleBounds.center.y - initial.center.y
+
+        handle.performTouchInput {
+            down(center)
+            moveBy(Offset(0f, step * 1.3f))
+        }
+        assertTrue(middle.fetchSemanticsNode().boundsInRoot.top < middleBounds.top)
+        handle.performTouchInput { cancel() }
+        assertEquals(initial, handle.fetchSemanticsNode().boundsInRoot)
+        assertEquals(middleBounds, middle.fetchSemanticsNode().boundsInRoot)
+        composeTestRule.runOnIdle { assertTrue(actions.isEmpty()) }
+    }
+
+    private fun showPluginCards(onInstall: () -> Unit = {}): MutableList<LyricsPluginSettingsAction> {
+        val actions = mutableListOf<LyricsPluginSettingsAction>()
+        composeTestRule.setContent {
+            AirmedyTheme(themeMode = ThemeMode.Dark) {
+                Column {
+                    LyricsPluginCards(
+                        LyricsPluginSettingsState(
+                            preferences = LyricsPluginPreferences(),
+                            providerNames = mapOf("lrc-red" to "lrc.red", "lrclib" to "LRCLIB"),
+                        ),
+                        actions::add,
+                        onInstall,
+                    )
+                }
+            }
+        }
+        return actions
     }
 }

@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.IBinder
+import android.os.PowerManager
 import android.os.storage.StorageManager
 import android.util.Log
 import java.io.File
@@ -23,12 +24,16 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import me.misa198.airmedy.MainActivity
 import me.misa198.airmedy.R
 import me.misa198.airmedy.hasLocalNetworkAccess
@@ -57,6 +62,11 @@ internal object AndroidSyncRuntime {
     private lateinit var store: AndroidLibrarySyncStore
     private lateinit var appContext: Context
     private var handoffSession: SyncSession? = null
+    private val _awaitingPlanSession = MutableStateFlow<SyncSession?>(null)
+    /** The UI session a waiting service watches; null ends the wait. */
+    internal val awaitingPlanSession: StateFlow<SyncSession?> = _awaitingPlanSession
+    /** True while the service is already foreground and waiting for the desktop's plan. */
+    @Volatile internal var serviceAwaitingPlan = false
     private val _state = MutableStateFlow<AndroidSyncState>(AndroidSyncState.Idle)
     val state: StateFlow<AndroidSyncState> = _state
 
@@ -79,8 +89,37 @@ internal object AndroidSyncRuntime {
             .putExtra(LibrarySyncService.RequestExtra, payload)
             .putExtra(LibrarySyncService.HostExtra, endpoint.host)
             .putExtra(LibrarySyncService.PortExtra, endpoint.port)
-        appContext.startForegroundService(intent)
+        // A waiting service already runs in the foreground, so a plain start keeps it there even when
+        // the screen is off and a new background foreground-service start would be refused.
+        val delivered = serviceAwaitingPlan && runCatching { appContext.startService(intent) }
+            .onFailure { Log.w(LogTag, "Could not hand the plan to the waiting sync service", it) }
+            .isSuccess
+        if (!delivered) runCatching { appContext.startForegroundService(intent) }.onFailure { error ->
+            Log.e(LogTag, "Android refused to start the library sync service", error)
+            handoffSession = null
+            failed(appContext.getString(R.string.sync_error_transport))
+        }
     }
+
+    /**
+     * Keeps the process and CPU awake while the desktop reconciles and prepares a plan, so turning
+     * the screen off does not freeze the MQTT session that will receive it. Call while the app is
+     * visible (a playlist reconciliation request opens every desktop Sync); otherwise Android
+     * refuses the start and sync falls back to needing the screen on.
+     */
+    fun awaitPlan(context: Context, mqttSession: SyncSession) {
+        if (!context.hasLocalNetworkAccess() || state.value is AndroidSyncState.Running) return
+        initialize(context)
+        _awaitingPlanSession.value = mqttSession
+        val intent = Intent(appContext, LibrarySyncService::class.java).setAction(LibrarySyncService.ActionAwaitPlan)
+        runCatching { appContext.startForegroundService(intent) }.onFailure { error ->
+            _awaitingPlanSession.value = null
+            Log.w(LogTag, "Cannot keep sync alive while the desktop prepares; the screen must stay on", error)
+        }
+    }
+
+    /** Ends a wait that no plan can follow, such as a failed reconciliation. */
+    fun stopAwaitingPlan() { _awaitingPlanSession.value = null }
 
     fun running(planId: String? = null, completed: Int = 0, total: Int = 0) { _state.value = AndroidSyncState.Running(planId, completed, total) }
     fun failed(message: String, requiredBytes: Long? = null, availableBytes: Long? = null) {
@@ -94,19 +133,62 @@ internal object AndroidSyncRuntime {
     fun tracks(): Flow<List<LibraryTrack>> = if (::appContext.isInitialized) store.tracks else flowOf(emptyList())
     internal fun syncStore(): AndroidLibrarySyncStore = store
     internal fun takeMqttSession(): SyncSession? = handoffSession.also { handoffSession = null }
+    private const val LogTag = "AirmedySyncRuntime"
+}
+
+internal enum class SyncServiceWork { AwaitPlan, Sync }
+
+/**
+ * Decides which start owns [LibrarySyncService]. Android stops a started service only for its latest
+ * start ID, so a wait that arrives during a transfer joins it instead of cancelling it, and work
+ * that a newer start superseded never stops the service.
+ */
+internal class SyncServiceOwnership {
+    private var generation = 0L
+    private var latestStartId = 0
+    private var active: SyncServiceWork? = null
+
+    /** Returns the generation of new work, or null when a wait joins a running transfer. */
+    @Synchronized
+    fun begin(work: SyncServiceWork, startId: Int): Long? {
+        latestStartId = startId
+        if (work == SyncServiceWork.AwaitPlan && active == SyncServiceWork.Sync) return null
+        active = work
+        return ++generation
+    }
+
+    /** Returns the start ID to stop with, or null when newer work owns the service. */
+    @Synchronized
+    fun finish(generation: Long): Int? {
+        if (generation != this.generation || active == null) return null
+        active = null
+        return latestStartId
+    }
+
+    /** Invalidates all running work; returns what was active. */
+    @Synchronized
+    fun abandon(): SyncServiceWork? = active.also { generation++; active = null }
 }
 
 class LibrarySyncService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val syncMutex = Mutex()
+    private val ownership = SyncServiceOwnership()
     private var syncJob: Job? = null
     private var session: SyncSession? = null
+    private var wakeLock: PowerManager.WakeLock? = null
+    @Volatile private var foregroundNotification: Notification? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (!hasLocalNetworkAccess()) {
             AndroidSyncRuntime.takeMqttSession()?.disconnect()
+            AndroidSyncRuntime.stopAwaitingPlan()
             AndroidSyncRuntime.failed(getString(R.string.sync_local_network_description))
             stopSelf(startId)
+            return START_NOT_STICKY
+        }
+        if (intent?.action == ActionAwaitPlan) {
+            awaitPlan(startId)
             return START_NOT_STICKY
         }
         val payload = intent?.getStringExtra(RequestExtra) ?: return START_NOT_STICKY
@@ -116,37 +198,91 @@ class LibrarySyncService : Service() {
         Log.i(LogTag, "Starting foreground library sync service (host=$host, port=$port)")
         AndroidSyncRuntime.initialize(applicationContext)
         showForeground(getString(R.string.sync_notification_connecting), indeterminate = true)
+        // Take ownership before ending the wait, so the finishing wait cannot stop the service.
+        val generation = checkNotNull(ownership.begin(SyncServiceWork.Sync, startId))
+        AndroidSyncRuntime.serviceAwaitingPlan = false
+        AndroidSyncRuntime.stopAwaitingPlan()
         val previous = syncJob
         previous?.cancel()
         syncJob = scope.launch {
             previous?.join()
-            syncMutex.withLock { runSync(payload, PairingEndpoint(host, port), startId) }
+            holdWakeLock(SyncWakeLockTimeoutMs)
+            syncMutex.withLock { runSync(payload, PairingEndpoint(host, port), generation) }
         }
         return START_NOT_STICKY
+    }
+
+    /**
+     * Holds the foreground state and a CPU wake lock while the desktop prepares a plan. The wait
+     * ends when the plan arrives (superseding it), the session drops, reconciliation fails, or
+     * [AwaitPlanTimeoutMs] elapses; the desktop cancels preparation itself once the session drops.
+     */
+    private fun awaitPlan(startId: Int) {
+        val generation = ownership.begin(SyncServiceWork.AwaitPlan, startId)
+        if (generation == null) {
+            // A transfer already owns the service; repost its notification to satisfy this start.
+            foregroundNotification?.let { startForeground(NotificationId, it, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC) }
+            return
+        }
+        // Every startForegroundService start must reach startForeground, even one that stops at once.
+        showForeground(getString(R.string.sync_notification_waiting), indeterminate = true)
+        val session = AndroidSyncRuntime.awaitingPlanSession.value
+        if (session == null || !session.isConnected.value) {
+            finish(generation)
+            return
+        }
+        Log.i(LogTag, "Keeping sync alive while the desktop prepares a plan")
+        AndroidSyncRuntime.serviceAwaitingPlan = true
+        val previous = syncJob
+        previous?.cancel()
+        syncJob = scope.launch {
+            previous?.join()
+            holdWakeLock(AwaitPlanTimeoutMs)
+            try {
+                val ended = withTimeoutOrNull(AwaitPlanTimeoutMs) {
+                    merge(
+                        AndroidSyncRuntime.awaitingPlanSession.filter { it !== session }.map { "wait ended" },
+                        session.isConnected.filter { !it }.map { "session disconnected" },
+                    ).first()
+                } ?: "timed out"
+                Log.i(LogTag, "Stopped waiting for a desktop plan: $ended")
+            } finally {
+                finish(generation)
+            }
+        }
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onTimeout(startId: Int, fgsType: Int) {
         Log.e(LogTag, "Background data sync timed out")
-        AndroidSyncRuntime.failed(getString(R.string.sync_error_background_timeout))
+        if (ownership.abandon() == SyncServiceWork.Sync) {
+            AndroidSyncRuntime.failed(getString(R.string.sync_error_background_timeout))
+        }
+        AndroidSyncRuntime.stopAwaitingPlan()
         syncJob?.cancel()
-        finishSync(startId)
+        AndroidSyncRuntime.serviceAwaitingPlan = false
+        releaseWakeLock()
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
     }
 
     override fun onDestroy() {
         Log.i(LogTag, "LibrarySyncService destroyed")
         scope.cancel()
         session?.disconnect()
+        AndroidSyncRuntime.serviceAwaitingPlan = false
+        AndroidSyncRuntime.stopAwaitingPlan()
+        releaseWakeLock()
         super.onDestroy()
     }
 
-    private suspend fun runSync(payload: String, endpoint: PairingEndpoint, startId: Int) {
+    private suspend fun runSync(payload: String, endpoint: PairingEndpoint, generation: Long) {
         val preferences = PairingPreferences(applicationContext)
         val desktop = preferences.current() ?: run {
             Log.e(LogTag, "No paired desktop found in preferences")
             AndroidSyncRuntime.failed(getString(R.string.sync_error_transport))
-            finishSync(startId); return
+            finish(generation); return
         }
         val mobileId = preferences.identity().id
         Log.i(LogTag, "Running library sync for desktop=${desktop.desktopId} mobile=$mobileId endpoint=${endpoint.host}:${endpoint.port}")
@@ -209,13 +345,15 @@ class LibrarySyncService : Service() {
             Log.d(LogTag, "Cleaning up sync MQTT session & stopping service")
             releaseMqttSession(mqtt, wasHandedOff = handedOffSession != null)
             session = null
-            finishSync(startId)
+            finish(generation)
         }
     }
 
     private fun showForeground(text: String, indeterminate: Boolean, progressPercent: Int? = null) {
         createChannel()
-        startForeground(NotificationId, notification(text, indeterminate, progressPercent, ongoing = true), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        val notification = notification(text, indeterminate, progressPercent, ongoing = true)
+        foregroundNotification = notification
+        startForeground(NotificationId, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
     }
 
     private suspend fun clearPlaybackIfCurrentTrackWasRemoved() {
@@ -248,14 +386,42 @@ class LibrarySyncService : Service() {
         (getSystemService(NotificationManager::class.java)).createNotificationChannel(NotificationChannel(ChannelId, getString(R.string.sync_notification_channel), NotificationManager.IMPORTANCE_LOW))
     }
 
-    private fun finishSync(startId: Int) {
+    /** Stops the service when [generation] is still its current work. */
+    private fun finish(generation: Long) {
+        val startId = ownership.finish(generation) ?: return
+        AndroidSyncRuntime.serviceAwaitingPlan = false
+        releaseWakeLock()
+        stopService(startId)
+    }
+
+    private fun stopService(startId: Int) {
         if (stopSelfResult(startId)) stopForeground(STOP_FOREGROUND_REMOVE)
+    }
+
+    /** Keeps the CPU running with the screen off so MQTT keep-alives and transfers continue. */
+    @Synchronized
+    private fun holdWakeLock(timeoutMs: Long) {
+        val lock = wakeLock ?: getSystemService(PowerManager::class.java)
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, WakeLockTag)
+            .apply { setReferenceCounted(false) }
+            .also { wakeLock = it }
+        lock.acquire(timeoutMs)
+    }
+
+    @Synchronized
+    private fun releaseWakeLock() {
+        wakeLock?.takeIf { it.isHeld }?.release()
     }
 
     companion object {
         const val RequestExtra = "library_sync_request"
         const val HostExtra = "library_sync_host"
         const val PortExtra = "library_sync_port"
+        const val ActionAwaitPlan = "me.misa198.airmedy.sync.AWAIT_PLAN"
+        private const val AwaitPlanTimeoutMs = 10 * 60 * 1000L
+        /** Upper bound only; the lock is released when the transfer ends. */
+        private const val SyncWakeLockTimeoutMs = 6 * 60 * 60 * 1000L
+        private const val WakeLockTag = "Airmedy:LibrarySync"
         private const val ChannelId = "library-sync"
         private const val NotificationId = 2101
         private const val LogTag = "AirmedyLibrarySync"

@@ -5,6 +5,8 @@ import me.misa198.airmedy.lyrics.RomanizationUiState
 import android.net.Uri
 import androidx.compose.ui.graphics.Color
 import me.misa198.airmedy.lastfm.LastFmStatus
+import me.misa198.airmedy.lyrics.LyricsPluginSettingsAction
+import me.misa198.airmedy.lyrics.LyricsPluginSettingsState
 import me.misa198.airmedy.lyrics.LyricsSettings
 import me.misa198.airmedy.lyrics.LyricsSource
 import me.misa198.airmedy.lyrics.LyricsSearchResult
@@ -163,8 +165,9 @@ internal data class SettingsDestinationModel(
     val onLastFmDisconnect: () -> Unit = {},
     val lyricsSettings: LyricsSettings = LyricsSettings(),
     val onLyricsSourceChanged: (LyricsSource) -> Unit = {},
-    val onLrclibChanged: (Boolean) -> Unit = {},
-    val onKugouChanged: (Boolean) -> Unit = {},
+    val lyricsPluginSettings: LyricsPluginSettingsState = LyricsPluginSettingsState(),
+    val onLyricsPluginAction: (LyricsPluginSettingsAction) -> Unit = {},
+    val onInstallLyricsPlugin: () -> Unit = {},
     val onRomanizationEnabledChanged: (Boolean) -> Unit = {},
     val onLyricsGlowChanged: (Boolean) -> Unit = {},
     val crossfadeSeconds: Int = 0,

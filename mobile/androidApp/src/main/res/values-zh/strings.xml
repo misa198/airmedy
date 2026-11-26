@@ -82,6 +82,8 @@
     <string name="sync_never_synced">从未同步过</string>
     <string name="sync_paired_device_description">此手机一次只能连接一台电脑。在配对新电脑之前，请先解除绑定。</string>
     <string name="sync_ready_to_connect_description">准备连接。在电脑上的 Airmedy 中启动广播，此界面将自动连接。</string>
+    <string name="sync_incompatible_update_app">请更新此手机上的 Airmedy 以与此桌面端同步。配对会保留。</string>
+    <string name="sync_incompatible_update_desktop">请更新 Airmedy Desktop 以与此手机同步。配对会保留。</string>
     <string name="sync_revoke">解除绑定</string>
     <string name="sync_help">了解如何连接</string>
     <string name="sync_waiting_title">等待桌面端确认</string>
@@ -90,6 +92,7 @@
     <string name="sync_scan_description">请将镜头对准 Airmedy 桌面端显示的配对二维码。</string>
     <string name="sync_scan_hint">请将二维码置于取景框内。</string>
     <string name="sync_select_qr_image">选择二维码图片</string>
+    <string name="sync_paste_link">粘贴配对链接</string>
     <string name="sync_revoke_confirm_title">断开与此电脑的连接？</string>
     <string name="sync_revoke_confirm_description">此操作将移除该手机上的连接。在桌面端解除之前，电脑将保持授权状态。</string>
     <string name="sync_error_already_paired">在配对新设备前，请先断开与当前电脑的连接。</string>
@@ -102,6 +105,7 @@
     <string name="sync_notification_channel">媒体库同步</string>
     <string name="sync_notification_title">正在同步 Airmedy 媒体库</string>
     <string name="sync_notification_connecting">正在连接桌面端…</string>
+    <string name="sync_notification_waiting">正在等待桌面端准备资料库…</string>
     <string name="sync_notification_progress">正在同步 %1$d%%</string>
     <string name="sync_notification_complete">媒体库同步完成</string>
     <string name="sync_notification_failed">媒体库同步需要注意</string>
@@ -386,8 +390,18 @@
     <string name="lyrics_data_sources">数据源</string>
     <string name="lyrics_preferred_source">首选来源</string>
     <string name="lyrics_romanization">启用罗马化</string>
-    <string name="lyrics_display">显示</string>
     <string name="lyrics_glow">歌词辉光</string>
+    <string name="lyrics_plugin_providers">提供方</string>
+    <string name="lyrics_plugin_formats">格式</string>
+    <string name="lyrics_format_plain_text">纯文本</string>
+    <string name="lyrics_plugin_reorder">调整 %1$s 的顺序</string>
+    <string name="lyrics_plugin_move_up">上移</string>
+    <string name="lyrics_plugin_move_down">下移</string>
+    <string name="lyrics_plugins_load_error">无法加载歌词插件。</string>
+    <string name="lyrics_plugins_save_error">无法保存歌词插件设置。</string>
+    <string name="lyrics_plugins_retry">重试</string>
+    <string name="lyrics_plugins_install">安装插件</string>
+    <string name="lyrics_plugins_install_error">无法安装歌词插件。请检查 ZIP 文件。</string>
     <string name="lyrics_source_desktop">桌面同步</string>
     <string name="lyrics_source_auto_fetch">自动获取</string>
     <string name="lyrics_info_action">歌词信息</string>

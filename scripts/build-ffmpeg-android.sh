@@ -8,6 +8,7 @@ set -euo pipefail
 
 FFMPEG_VERSION="9.0.2"
 FFMPEG_URL="https://ffmpeg.org/releases/ffmpeg-${FFMPEG_VERSION}.tar.gz"
+FFMPEG_SHA256="84960df915059e8754fef2cd7c9afeb614062b1b5458ec471eecee619ee04e98"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 ANDROID_DIR="${REPO_ROOT}/mobile/androidApp"
@@ -27,13 +28,20 @@ API=31
 # supported without maintaining a fragile allow-list. Programs, encoders,
 # muxers, filters, devices and network protocols remain excluded.
 
-download_source() {
-    mkdir -p "${BUILD_DIR}/src"
-    if [[ ! -f "${BUILD_DIR}/ffmpeg.tar.gz" ]]; then
-        echo "==> Downloading FFmpeg ${FFMPEG_VERSION}..."
-        curl --fail --location --retry 3 "${FFMPEG_URL}" -o "${BUILD_DIR}/ffmpeg.tar.gz"
+download_source() (
+    local archive="${BUILD_DIR}/ffmpeg.tar.gz" download
+    mkdir -p "${BUILD_DIR}"
+    if [[ -f "${archive}" ]] && shasum -a 256 --check --status <<<"${FFMPEG_SHA256}  ${archive}"; then
+        return
     fi
-}
+
+    echo "==> Downloading FFmpeg ${FFMPEG_VERSION}..."
+    download="$(mktemp "${archive}.XXXXXX")"
+    trap 'rm -f "${download}"' EXIT
+    curl --fail --location --retry 3 "${FFMPEG_URL}" -o "${download}"
+    shasum -a 256 --check <<<"${FFMPEG_SHA256}  ${download}"
+    mv -f "${download}" "${archive}"
+)
 
 build_arch() {
     local ABI="$1" ARCH TRIPLE

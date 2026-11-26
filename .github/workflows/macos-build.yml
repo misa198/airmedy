@@ -1,0 +1,78 @@
+name: macOS Build
+run-name: "macOS Build · ${{ github.ref_name }} · Run ${{ github.run_number }}"
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'Airmedy/**'
+      - 'Airmedy.xcodeproj/**'
+      - 'AppIcon.icon/**'
+      - 'Packages/**'
+      - 'scripts/build-*.sh'
+      - 'scripts/fetch-*.sh'
+      - 'scripts/setup-sfb.sh'
+      - '.github/actions/setup-macos/**'
+      - '.github/workflows/macos-build.yml'
+  workflow_dispatch:
+  workflow_call:
+
+concurrency:
+  group: ${{ github.workflow }}-build-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: xcode-27
+    env:
+      AIRMEDY_SPARKLE_PUBLIC_KEY: ${{ vars.AIRMEDY_SPARKLE_PUBLIC_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-macos
+
+      - name: Build and archive both macOS architectures
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/macos-v* ]]; then
+            : "${AIRMEDY_SPARKLE_PUBLIC_KEY:?Set the Sparkle public key in Actions variables}"
+          fi
+          for arch in arm64 x86_64; do
+            derived="$RUNNER_TEMP/macos-derived-$arch"
+            bash scripts/build-macos.sh "$derived" "$arch"
+            app="$derived/Build/Products/Release/Airmedy.app"
+            test "$(lipo -archs "$app/Contents/MacOS/Airmedy")" = "$arch"
+            codesign --verify --deep --strict --all-architectures "$app"
+            stage="$RUNNER_TEMP/macos-build-artifact-$arch"
+            mkdir -p "$stage"
+            ditto "$app" "$stage/Airmedy.app"
+            cp "$derived/SourcePackages/artifacts/sparkle/Sparkle/LICENSE" "$stage/Sparkle License.txt"
+            ditto -c -k --sequesterRsrc "$stage" "$RUNNER_TEMP/Airmedy-macOS-$arch.zip"
+          done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Airmedy-macOS-arm64
+          path: ${{ runner.temp }}/Airmedy-macOS-arm64.zip
+          if-no-files-found: error
+          overwrite: true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Airmedy-macOS-x86_64
+          path: ${{ runner.temp }}/Airmedy-macOS-x86_64.zip
+          if-no-files-found: error
+          overwrite: true
+
+      - uses: actions/upload-artifact@v4
+        if: startsWith(github.ref, 'refs/tags/macos-v')
+        with:
+          name: macos-sparkle-signer
+          path: ${{ runner.temp }}/macos-derived-arm64/SourcePackages/artifacts/sparkle/Sparkle/bin/sign_update
+          if-no-files-found: error
+          overwrite: true

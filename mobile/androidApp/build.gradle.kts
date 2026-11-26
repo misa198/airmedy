@@ -81,7 +81,20 @@ val romanizationAssets = tasks.register<Sync>("romanizationAssets") {
     into(layout.buildDirectory.dir("generated/romanizationAssets/romanization"))
 }
 
-tasks.named("preBuild") { dependsOn(subsetMaterialSymbolsFont, romanizationAssets) }
+val lyricsPluginAssets = tasks.register<Sync>("lyricsPluginAssets") {
+    from(rootProject.file("../Airmedy/Resources/LyricsPlugins.bundle"))
+    include("*/plugin.json", "*/main.lua")
+    into(layout.buildDirectory.dir("generated/lyricsPluginAssets/lyrics-plugins"))
+}
+
+tasks.named("preBuild") { dependsOn(subsetMaterialSymbolsFont, romanizationAssets, lyricsPluginAssets) }
+
+tasks.withType<Test>().configureEach {
+    systemProperty("airmedy.lyrics.bundle", rootProject.file("../Airmedy/Resources/LyricsPlugins.bundle").absolutePath)
+    providers.gradleProperty("lyricsHostLibrary").orNull?.let {
+        systemProperty("airmedy.lyrics.hostLibrary", rootProject.file(it).absolutePath)
+    }
+}
 
 kotlin {
     compilerOptions {
@@ -136,6 +149,7 @@ dependencies {
 
 android {
     sourceSets.getByName("main").assets.directories.add(layout.buildDirectory.dir("generated/romanizationAssets").get().asFile.path)
+    sourceSets.getByName("main").assets.directories.add(layout.buildDirectory.dir("generated/lyricsPluginAssets").get().asFile.path)
     namespace = "me.misa198.airmedy"
     compileSdk = libs.versions.android.compileSdk.get().toInt()
     ndkVersion = "30.0.16248370"
@@ -171,11 +185,11 @@ android {
     productFlavors {
         create("dev") {
             dimension = "environment"
-            applicationId = "me.misa198.airmedy.dev"
+            applicationId = "me.misa198.airmedy.app.dev"
         }
         create("prod") {
             dimension = "environment"
-            applicationId = "me.misa198.airmedy"
+            applicationId = "me.misa198.airmedy.app"
         }
     }
     packaging {

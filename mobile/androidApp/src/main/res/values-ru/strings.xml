@@ -82,6 +82,8 @@
     <string name="sync_never_synced">Еще не синхронизировано</string>
     <string name="sync_paired_device_description">Этот телефон может быть подключен только к одному компьютеру. Отключите его перед привязкой нового.</string>
     <string name="sync_ready_to_connect_description">Готово к подключению. Запустите трансляцию в Airmedy на компьютере, и экран подключится автоматически.</string>
+    <string name="sync_incompatible_update_app">Обновите Airmedy на этом телефоне для синхронизации с компьютером. Сопряжение сохранится.</string>
+    <string name="sync_incompatible_update_desktop">Обновите Airmedy Desktop для синхронизации с этим телефоном. Сопряжение сохранится.</string>
     <string name="sync_revoke">Отозвать</string>
     <string name="sync_help">Узнайте, как подключиться</string>
     <string name="sync_waiting_title">Ожидание подтверждения на компьютере</string>
@@ -90,6 +92,7 @@
     <string name="sync_scan_description">Наведите камеру на QR-код сопряжения в приложении Airmedy на компьютере.</string>
     <string name="sync_scan_hint">Поместите QR-код в рамку.</string>
     <string name="sync_select_qr_image">Выбрать изображение QR</string>
+    <string name="sync_paste_link">Вставить ссылку для сопряжения</string>
     <string name="sync_revoke_confirm_title">Отключить этот компьютер?</string>
     <string name="sync_revoke_confirm_description">Это удалит подключение с телефона. Компьютер останется авторизованным, пока вы не отмените это на нем.</string>
     <string name="sync_error_already_paired">Отключите текущий компьютер перед привязкой другого.</string>
@@ -102,6 +105,7 @@
     <string name="sync_notification_channel">Синхронизация медиатеки</string>
     <string name="sync_notification_title">Синхронизация медиатеки Airmedy</string>
     <string name="sync_notification_connecting">Подключение к компьютеру…</string>
+    <string name="sync_notification_waiting">Ожидание, пока компьютер подготовит медиатеку…</string>
     <string name="sync_notification_progress">Синхронизация: %1$d%%</string>
     <string name="sync_notification_complete">Синхронизация медиатеки завершена</string>
     <string name="sync_notification_failed">Синхронизация медиатеки требует внимания</string>
@@ -410,8 +414,18 @@
     <string name="lyrics_data_sources">Источники данных</string>
     <string name="lyrics_preferred_source">Предпочтительный источник</string>
     <string name="lyrics_romanization">Включить романизацию</string>
-    <string name="lyrics_display">Отображение</string>
     <string name="lyrics_glow">Свечение текста песни</string>
+    <string name="lyrics_plugin_providers">Поставщики</string>
+    <string name="lyrics_plugin_formats">Форматы</string>
+    <string name="lyrics_format_plain_text">Обычный текст</string>
+    <string name="lyrics_plugin_reorder">Переместить %1$s</string>
+    <string name="lyrics_plugin_move_up">Переместить вверх</string>
+    <string name="lyrics_plugin_move_down">Переместить вниз</string>
+    <string name="lyrics_plugins_load_error">Не удалось загрузить плагины текстов песен.</string>
+    <string name="lyrics_plugins_save_error">Не удалось сохранить настройки плагинов текстов песен.</string>
+    <string name="lyrics_plugins_retry">Повторить</string>
+    <string name="lyrics_plugins_install">Установить плагин</string>
+    <string name="lyrics_plugins_install_error">Не удалось установить плагин текстов песен. Проверьте ZIP-файл.</string>
     <string name="lyrics_source_desktop">Синхронизация с компьютером</string>
     <string name="lyrics_source_auto_fetch">Загружать автоматически</string>
     <string name="lyrics_info_action">Информация о текстах</string>

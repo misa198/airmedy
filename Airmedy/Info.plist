@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>SUFeedURL</key>
+	<string>https://raw.githubusercontent.com/misa198/airmedy/master/releases/appcast.xml</string>
+	<key>SUPublicEDKey</key>
+	<string>$(AIRMEDY_SPARKLE_PUBLIC_KEY)</string>
+	<key>SUEnableAutomaticChecks</key>
+	<true/>
+	<key>SUVerifyUpdateBeforeExtraction</key>
+	<true/>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Airmedy pairs with the Airmedy mobile app and syncs your library to it over this network.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_airmedy-pair._tcp</string>
+	</array>
+	<key>LSMultipleInstancesProhibited</key>
+	<true/>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>misa198.Airmedy.auth</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>airmedy</string>
+			</array>
+		</dict>
+	</array>
+</dict>
+</plist>

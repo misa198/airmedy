@@ -4,6 +4,7 @@ import android.util.Log
 import com.hivemq.client.mqtt.MqttClient
 import com.hivemq.client.mqtt.datatypes.MqttQos
 import com.hivemq.client.mqtt.mqtt3.Mqtt3AsyncClient
+import com.hivemq.client.mqtt.mqtt3.exceptions.Mqtt3ConnAckException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -17,16 +18,24 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import me.misa198.airmedy.pairing.PairingEndpoint
 import me.misa198.airmedy.pairing.PairedDesktop
+import me.misa198.airmedy.BuildConfig
+import me.misa198.airmedy.sync.SyncCompatibility
+import me.misa198.airmedy.sync.SyncIncompatibility
 
 /**
  * Long-lived mobile MQTT session. It is intentionally transport-only: future
  * sync features can add topic subscriptions and publishing here without making
  * UI state or pairing validation depend on HiveMQ APIs.
  */
-class HiveMqSyncSession : SyncSession {
+class HiveMqSyncSession(
+    /** Declares this build to the desktop, which refuses an incompatible session at CONNECT. */
+    private val hello: String = SyncCompatibility.hello(BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE),
+) : SyncSession {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val _isConnected = MutableStateFlow(false)
     override val isConnected: StateFlow<Boolean> = _isConnected
+    private val _incompatibility = MutableStateFlow<SyncIncompatibility?>(null)
+    override val incompatibility: StateFlow<SyncIncompatibility?> = _incompatibility
     private val _connectedEndpoint = MutableStateFlow<PairingEndpoint?>(null)
     override val connectedEndpoint: StateFlow<PairingEndpoint?> = _connectedEndpoint
     private val _syncRequests = MutableSharedFlow<String>(extraBufferCapacity = 8)
@@ -58,10 +67,24 @@ class HiveMqSyncSession : SyncSession {
                 .buildAsync()
             client = mqttClient
             while (isActive) {
-                val connectResult = runCatching { mqttClient.connectWith().cleanSession(true).send().await() }
-                if (connectResult.isFailure) {
-                    Log.w(LogTag, "MQTT connect failed: ${connectResult.exceptionOrNull()?.message}")
+                val connectResult = runCatching {
+                    mqttClient.connectWith().cleanSession(true)
+                        .simpleAuth().username(hello).applySimpleAuth()
+                        .send().await()
                 }
+                connectResult.exceptionOrNull()?.let { error ->
+                    Log.w(LogTag, "MQTT connect failed: ${error.message}")
+                    val refusal = generateSequence(error) { it.cause }
+                        .filterIsInstance<Mqtt3ConnAckException>().firstOrNull()
+                        ?.let { SyncCompatibility.refusal(it.mqttMessage.returnCode.code) }
+                    if (refusal != null) {
+                        // Retrying cannot succeed until one app updates; the pairing stays intact.
+                        Log.w(LogTag, "Desktop refused an incompatible sync session: $refusal")
+                        _incompatibility.value = refusal
+                        return@launch
+                    }
+                }
+                if (mqttClient.state.isConnected) _incompatibility.value = null
                 _isConnected.value = mqttClient.state.isConnected
                 _connectedEndpoint.value = if (mqttClient.state.isConnected) endpoint else null
                 if (mqttClient.state.isConnected) {
@@ -134,6 +157,7 @@ class HiveMqSyncSession : SyncSession {
         val mqttClient = client
         client = null
         _isConnected.value = false
+        _incompatibility.value = null
         _connectedEndpoint.value = null
         if (mqttClient != null) {
             scope.launch { runCatching { mqttClient.disconnect().await() } }

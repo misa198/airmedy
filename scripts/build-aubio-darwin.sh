@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Build a minimal aubio static library for macOS (arm64 + x86_64).
-# Output: internal/infra/audio/aubio_libs/darwin/{arm64,amd64}/libaubio.a
-#         internal/infra/audio/aubio_libs/include/aubio/  (shared headers)
+# Output: Packages/NativeAnalysis/.build/aubio/darwin/{arm64,amd64}/libaubio.a
+#         Packages/NativeAnalysis/.build/aubio/include/aubio/  (shared headers)
 #
-# Used only by the in-process audio-analysis pipeline for tempo (BPM) detection
+# Used only by NativeAnalysis for tempo (BPM) detection
 # via aubio_tempo. FFmpeg decodes the file; the decoded PCM is fed to aubio.
 # Built against vendored FFTW3F so tempo/onset can avoid aubio's bundled Ooura
 # FFT fallback.
@@ -25,11 +25,11 @@ AUBIO_URL="https://files.pythonhosted.org/packages/cd/80/302d89240603e5347c7f802
 AUBIO_SHA256="df1244f6c4cf5bea382c8c2d35aa43bc31f4cf631fe325ae3992c219546a4202"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
-OUT_BASE="${REPO_ROOT}/internal/infra/audio/aubio_libs/darwin"
-INCLUDE_OUT="${REPO_ROOT}/internal/infra/audio/aubio_libs/include"
-FFTW3_BASE="${REPO_ROOT}/internal/infra/audio/fftw3_libs/darwin"
-FFTW3_INCLUDE="${REPO_ROOT}/internal/infra/audio/fftw3_libs/include"
-FFTW3_PKGCONFIG_BASE="${REPO_ROOT}/internal/infra/audio/fftw3_libs/pkgconfig/darwin"
+OUT_BASE="${REPO_ROOT}/Packages/NativeAnalysis/.build/aubio/darwin"
+INCLUDE_OUT="${REPO_ROOT}/Packages/NativeAnalysis/.build/aubio/include"
+FFTW3_BASE="${REPO_ROOT}/Packages/NativeAnalysis/.build/fftw3/darwin"
+FFTW3_INCLUDE="${REPO_ROOT}/Packages/NativeAnalysis/.build/fftw3/include"
+FFTW3_PKGCONFIG_BASE="${REPO_ROOT}/Packages/NativeAnalysis/.build/fftw3/pkgconfig/darwin"
 BUILD_DIR="${TMPDIR:-/tmp}/aubio-build-airmedy-darwin"
 MIN_MACOS="14.0"
 

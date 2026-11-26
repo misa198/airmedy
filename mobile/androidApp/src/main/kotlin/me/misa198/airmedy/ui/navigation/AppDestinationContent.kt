@@ -244,8 +244,6 @@ internal fun AppDestinationContent(
     val onLastFmConnect = settings.onLastFmConnect
     val onLastFmDisconnect = settings.onLastFmDisconnect
     val lyricsSettings = settings.lyricsSettings
-    val onLrclibChanged = settings.onLrclibChanged
-    val onKugouChanged = settings.onKugouChanged
     val onRomanizationEnabledChanged = settings.onRomanizationEnabledChanged
     val onLyricsGlowChanged = settings.onLyricsGlowChanged
     val onLyricsSourceChanged = settings.onLyricsSourceChanged
@@ -467,7 +465,16 @@ internal fun AppDestinationContent(
                                 onDisconnect = onLastFmDisconnect,
                                 modifier = settingsPageModifier,
                             )
-                            AppStackPage.SettingsLyrics -> LyricsContent(lyricsSettings, onLyricsSourceChanged, onLrclibChanged, onKugouChanged, onRomanizationEnabledChanged, onLyricsGlowChanged, settingsPageModifier)
+                            AppStackPage.SettingsLyrics -> LyricsContent(
+                                lyricsSettings,
+                                onLyricsSourceChanged,
+                                onRomanizationEnabledChanged,
+                                onLyricsGlowChanged,
+                                settingsPageModifier,
+                                settings.lyricsPluginSettings,
+                                settings.onLyricsPluginAction,
+                                settings.onInstallLyricsPlugin,
+                            )
                             AppStackPage.SettingsAbout -> AboutContent(
                                 modifier = settingsPageModifier,
                                 onOpenExternalUrl = { url ->

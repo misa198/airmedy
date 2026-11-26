@@ -1,0 +1,187 @@
+import Foundation
+import Synchronization
+
+/// Cancellation and deadline for one plugin call, shared by the Lua thread, the instruction
+/// hook and an in-flight HTTP request.
+nonisolated final class LuaCallControl: Sendable {
+    private struct State {
+        var cancelled = false
+        var onCancel: (@Sendable () -> Void)?
+    }
+
+    let deadline: ContinuousClock.Instant
+    private let state = Mutex(State())
+
+    init(deadline: ContinuousClock.Instant) { self.deadline = deadline }
+
+    var isCancelled: Bool { state.withLock { $0.cancelled } }
+    var isExpired: Bool { ContinuousClock.now >= deadline }
+    var shouldStop: Bool { isCancelled || isExpired }
+
+    func cancel() {
+        let handler = state.withLock { state -> (@Sendable () -> Void)? in
+            state.cancelled = true
+            defer { state.onCancel = nil }
+            return state.onCancel
+        }
+        handler?()
+    }
+
+    /// Runs `handler` on cancellation, immediately if already cancelled. Nil clears it.
+    func setCancelHandler(_ handler: (@Sendable () -> Void)?) {
+        let runNow = state.withLock { state -> Bool in
+            if state.cancelled { return true }
+            state.onCancel = handler
+            return false
+        }
+        if runNow { handler?() }
+    }
+}
+
+/// Exact-host allowlist for plugin requests and every redirect (desktop `LuaProvider.checkURL`).
+nonisolated struct LyricsPluginURLPolicy: Sendable {
+    let allowedHosts: [String]
+
+    func check(_ url: URL) throws {
+        guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              components.scheme == "https" || components.scheme == "http" else {
+            throw LyricsPluginError("unsupported HTTP scheme")
+        }
+        guard components.user == nil, components.password == nil, components.port == nil else {
+            throw LyricsPluginError("HTTP credentials or port forbidden")
+        }
+        let host = components.host ?? ""
+        guard allowedHosts.contains(host) else { throw LyricsPluginError("HTTP host \"\(host)\" forbidden") }
+    }
+}
+
+/// Blocking GET used from a plugin's Lua thread.
+nonisolated protocol LyricsPluginHTTP: Sendable {
+    func get(_ url: URL, headers: [String: String], policy: LyricsPluginURLPolicy,
+             control: LuaCallControl) throws -> (status: Int, body: Data)
+}
+
+/// Plugin transport: 10-second total timeout, at most four redirects that each pass the policy,
+/// and a 1 MiB response cap. HTTPS uses an ephemeral `URLSession` (no cookies or cache) under App
+/// Transport Security; plain HTTP to a declared host uses `PlainHTTPPluginClient`, so ATS stays
+/// on for the rest of the app. Redirects are followed here so either hop may change scheme.
+nonisolated struct URLSessionLyricsPluginHTTP: LyricsPluginHTTP {
+    static let maxResponseBytes = 1 << 20
+    static let maxRedirects = 4
+    static let redirectStatuses: Set<Int> = [301, 302, 303, 307, 308]
+
+    var timeout: TimeInterval = 10
+    var plainHTTP = PlainHTTPPluginClient()
+
+    func get(_ url: URL, headers: [String: String], policy: LyricsPluginURLPolicy,
+             control: LuaCallControl) throws -> (status: Int, body: Data) {
+        let deadline = ContinuousClock.now + .milliseconds(Int(timeout * 1000))
+        var current = url
+        var redirects = 0
+        while true {
+            try policy.check(current)
+            if control.isCancelled { throw CancellationError() }
+            let response = current.scheme == "http"
+                ? try plainHTTP.get(current, headers: headers, deadline: deadline, limit: Self.maxResponseBytes, control: control)
+                : try secureGet(current, headers: headers, deadline: deadline, control: control)
+            guard Self.redirectStatuses.contains(response.status), let location = response.location else {
+                return (response.status, response.body)
+            }
+            // Desktop CheckRedirect refuses once five requests were made.
+            redirects += 1
+            guard redirects <= Self.maxRedirects else { throw LyricsPluginError("too many redirects") }
+            guard let next = URL(string: location, relativeTo: current)?.absoluteURL else {
+                throw LyricsPluginError("invalid redirect location")
+            }
+            current = next
+        }
+    }
+
+    /// One HTTPS request; redirects are returned to `get` instead of being followed.
+    private func secureGet(_ url: URL, headers: [String: String], deadline: ContinuousClock.Instant,
+                           control: LuaCallControl) throws -> PlainHTTPPluginClient.Response {
+        let remaining = deadline - ContinuousClock.now
+        let seconds = Double(remaining.components.seconds) + Double(remaining.components.attoseconds) / 1e18
+        guard seconds > 0 else { throw LyricsPluginError("HTTP request timed out") }
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.timeoutIntervalForResource = seconds
+        configuration.timeoutIntervalForRequest = seconds
+        configuration.httpShouldSetCookies = false
+        configuration.httpCookieAcceptPolicy = .never
+        configuration.urlCache = nil
+        configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
+        let delegate = RequestDelegate(limit: Self.maxResponseBytes)
+        let session = URLSession(configuration: configuration, delegate: delegate, delegateQueue: nil)
+        defer { session.invalidateAndCancel() }
+        var request = URLRequest(url: url)
+        request.httpMethod = "GET"
+        request.setValue("Airmedy/1.0", forHTTPHeaderField: "User-Agent")
+        for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
+        let task = session.dataTask(with: request)
+        control.setCancelHandler { task.cancel() }
+        defer { control.setCancelHandler(nil) }
+        task.resume()
+        if delegate.done.wait(timeout: .now() + seconds + 1) == .timedOut {
+            task.cancel()
+            throw LyricsPluginError("HTTP request timed out")
+        }
+        if control.isCancelled { throw CancellationError() }
+        return try delegate.result()
+    }
+
+    private final class RequestDelegate: NSObject, URLSessionDataDelegate, Sendable {
+        private struct State {
+            var status = 0
+            var location: String?
+            var body = Data()
+            var failure: Error?
+        }
+
+        let done = DispatchSemaphore(value: 0)
+        private let limit: Int
+        private let state = Mutex(State())
+
+        init(limit: Int) { self.limit = limit }
+
+        func result() throws -> PlainHTTPPluginClient.Response {
+            try state.withLock { state in
+                if let failure = state.failure { throw failure }
+                return PlainHTTPPluginClient.Response(status: state.status, location: state.location, body: state.body)
+            }
+        }
+
+        private func fail(_ error: Error, task: URLSessionTask) {
+            state.withLock { if $0.failure == nil { $0.failure = error } }
+            task.cancel()
+        }
+
+        /// Hands the redirect response back so `get` can check and follow it across schemes.
+        func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                        newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
+            completionHandler(nil)
+        }
+
+        func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
+                        completionHandler: @escaping @Sendable (URLSession.ResponseDisposition) -> Void) {
+            let http = response as? HTTPURLResponse
+            state.withLock {
+                $0.status = http?.statusCode ?? 0
+                $0.location = http?.value(forHTTPHeaderField: "Location")
+            }
+            completionHandler(.allow)
+        }
+
+        func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+            let exceeded = state.withLock { state -> Bool in
+                state.body.append(data)
+                return state.body.count > limit
+            }
+            if exceeded { fail(LyricsPluginError("HTTP response too large"), task: dataTask) }
+        }
+
+        func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+            if let error { state.withLock { if $0.failure == nil { $0.failure = error } } }
+            done.signal()
+        }
+    }
+}

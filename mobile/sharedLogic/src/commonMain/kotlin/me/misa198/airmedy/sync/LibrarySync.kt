@@ -16,7 +16,7 @@ import me.misa198.airmedy.pairing.MobileIdentity
 import me.misa198.airmedy.pairing.PairingIdentityProvider
 import me.misa198.airmedy.pairing.PairedDesktop
 
-private const val ProtocolVersion = 1
+internal const val ProtocolVersion = 1
 private const val RequestType = "library.sync.request"
 private const val ReceiptType = "library.sync.receipt"
 private const val ClockSkewMillis = 5 * 60 * 1000L

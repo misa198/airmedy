@@ -1,6 +1,5 @@
 package me.misa198.airmedy.lyrics
 
-import android.util.Base64
 import android.util.Log
 import java.net.HttpURLConnection
 import java.net.URL
@@ -46,7 +45,6 @@ internal class AndroidLyricsService(
     private val library: AndroidLibrarySyncStore,
     private val providers: List<LyricsProvider> = listOf(
         LrclibLyricsProvider(),
-        KugouLyricsProvider()
     ),
 ) {
     suspend fun fetch(trackId: String, settings: LyricsSettings) {
@@ -164,90 +162,6 @@ internal class LrclibLyricsProvider : LyricsProvider() {
     }
 }
 
-internal class KugouLyricsProvider : LyricsProvider() {
-    override fun enabled(settings: LyricsSettings) = settings.kugou
-    override suspend fun fetch(track: LyricsTrack): FetchedLyric? {
-        var title = normalizeLyricsText(removeFeaturedLyricsTitle(track.title));
-        var artist = normalizeLyricsText(track.artist)
-        repeat(3) { attempt ->
-            val candidates = kugouSearch("$artist - $title", track.duration * 1000)
-            val best = bestLyricsCandidate(candidates.map {
-                LyricsCandidate(
-                    it.song,
-                    it.singer,
-                    it.duration / 1000.0,
-                    it.score
-                )
-            }, title, artist, track.duration)
-            candidates.firstOrNull { best != null && it.song == best.title && it.singer == best.artist && it.duration / 1000.0 == best.durationSeconds }
-                ?.let { candidate ->
-                    kugouDownload(
-                        candidate.id,
-                        candidate.accesskey
-                    )?.let { content ->
-                        return FetchedLyric(
-                            content,
-                            if (SyncedLrc.containsMatchIn(content)) "kugou-synced" else "kugou-plain"
-                        )
-                    }
-                }
-            if (attempt == 0) {
-                title = Brackets.replace(title, ""); artist = Brackets.replace(artist, "")
-            } else if (attempt == 1) {
-                val old = title; title = artist; artist = old
-            }
-        }
-        return null
-    }
-
-    override suspend fun search(title: String, artist: String, duration: Int): List<LyricsSearchResult> = coroutineScope {
-        kugouSearch("$artist - $title", duration * 1000).take(5).map { candidate ->
-            async {
-                kugouDownload(candidate.id, candidate.accesskey)?.takeIf(String::isNotBlank)?.let { content ->
-                    LyricsSearchResult(
-                        provider = "kugou",
-                        trackName = title,
-                        artistName = artist,
-                        duration = candidate.duration / 1000,
-                        content = decodeLyricsHtml(content),
-                        source = if (SyncedLrc.containsMatchIn(content)) "kugou-synced" else "kugou-plain",
-                    )
-                }
-            }
-        }.awaitAll().filterNotNull()
-    }
-
-    private suspend fun kugouSearch(keyword: String, duration: Int): List<KugouCandidate> = request(
-        "http://krcs.kugou.com/search",
-        mapOf(
-            "ver" to "1",
-            "man" to "yes",
-            "client" to "mobi",
-            "keyword" to keyword,
-            "duration" to duration.toString(),
-            "hash" to "",
-            "album_audio_id" to ""
-        )
-    )
-        ?.let { ProviderJson.decodeFromString(KugouSearch.serializer(), it).candidates }
-        ?: emptyList()
-
-    private suspend fun kugouDownload(id: String, key: String): String? = request(
-        "https://lyrics.kugou.com/download",
-        mapOf(
-            "ver" to "1",
-            "client" to "pc",
-            "id" to id,
-            "accesskey" to key,
-            "fmt" to "lrc",
-            "charset" to "utf8"
-        )
-    )
-        ?.let { ProviderJson.decodeFromString(KugouDownload.serializer(), it).content }
-        ?.let { Base64.decode(it, Base64.DEFAULT).toString(Charsets.UTF_8) }
-
-}
-
 private suspend fun request(base: String, params: Map<String, String>): String? =
     withContext(Dispatchers.IO) {
         val query = params.entries.joinToString("&") {
@@ -271,8 +185,6 @@ private suspend fun request(base: String, params: Map<String, String>): String? 
         }
     }
 
-private val Brackets = Regex("[(（【〔\\[{｛][^)）】〕\\]}｝]*[)）】〕\\]}｝]")
-private val SyncedLrc = Regex("(?m)^\\[\\d{2}:\\d{2}\\.\\d+]")
 private val HtmlEntity = Regex("&(#(?:x[0-9a-fA-F]+|\\d+)|amp|apos|lt|gt|quot|nbsp);")
 private val ListSerializer =
     kotlinx.serialization.builtins.ListSerializer(LrclibCandidate.serializer())
@@ -312,18 +224,3 @@ internal data class LrclibCandidate(
     val syncedLyrics: String = "",
     val plainLyrics: String = ""
 )
-
-@Serializable
-private data class KugouSearch(val candidates: List<KugouCandidate> = emptyList())
-@Serializable
-private data class KugouCandidate(
-    val id: String,
-    val accesskey: String,
-    val singer: String = "",
-    val song: String = "",
-    val duration: Int = 0,
-    val score: Int = 0
-)
-
-@Serializable
-private data class KugouDownload(val content: String = "")

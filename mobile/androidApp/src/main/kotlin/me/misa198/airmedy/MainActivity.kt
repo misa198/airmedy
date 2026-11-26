@@ -78,6 +78,9 @@ import me.misa198.airmedy.lastfm.AndroidLastFmRuntime
 import me.misa198.airmedy.lastfm.LastFmService
 import me.misa198.airmedy.lastfm.isLastFmAuthCallback
 import me.misa198.airmedy.lyrics.AndroidLyricsService
+import me.misa198.airmedy.lyrics.LyricsPluginSettingsAction
+import me.misa198.airmedy.lyrics.LyricsPluginSettingsViewModel
+import me.misa198.airmedy.lyrics.readLyricsPluginArchive
 import me.misa198.airmedy.lyrics.LyricsPreferences
 import kotlin.math.roundToInt
 import me.misa198.airmedy.ui.screens.LibraryTracksViewModel
@@ -99,6 +102,13 @@ import me.misa198.airmedy.ui.screens.InsightViewModel
 private data class ManualLyricsOverride(val trackId: String, val content: String)
 
 class MainActivity : ComponentActivity() {
+    private val lyricsPluginPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val context = applicationContext
+            lyricsPluginSettingsViewModel.install { readLyricsPluginArchive(context, uri) }
+        }
+    }
+
     private val localNetworkPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
         syncViewModel.setLocalNetworkAccess(currentLocalNetworkAccess())
     }
@@ -116,6 +126,9 @@ class MainActivity : ComponentActivity() {
         RomanizationViewModel.Factory(
             AndroidRomanizationEngine { applicationContext.assets.open(it) },
         )
+    }
+    private val lyricsPluginSettingsViewModel: LyricsPluginSettingsViewModel by viewModels {
+        LyricsPluginSettingsViewModel.factory((application as AirmedyApplication).lyricsPlugins)
     }
     private val reconciliationMutex = Mutex()
     private lateinit var lastFm: LastFmService
@@ -143,6 +156,9 @@ class MainActivity : ComponentActivity() {
                 if (!hasLocalNetworkAccess()) return@withLock
                 preferences.current()?.let { desktop ->
                     AndroidSyncRuntime.initialize(applicationContext)
+                    // Reconciliation opens every desktop Sync; keep this session alive with the screen
+                    // off until the library plan it prepares arrives.
+                    AndroidSyncRuntime.awaitPlan(applicationContext, syncSession)
                     val coordinator = PlaylistReconciliationCoordinator(
                         identityProvider = preferences,
                         clock = PlaylistReconciliationClock { System.currentTimeMillis() },
@@ -164,7 +180,8 @@ class MainActivity : ComponentActivity() {
                                 outcome.results.filter { it.status == PlaylistMutationStatus.SCOPE_CONFLICT }.map { it.mutationId },
                             )
                         }
-                        else -> Unit
+                        // The desktop abandons Sync without a reconciliation result; no plan will follow.
+                        else -> AndroidSyncRuntime.stopAwaitingPlan()
                     }
                 }
                 }
@@ -262,6 +279,7 @@ class MainActivity : ComponentActivity() {
         AndroidSyncRuntime.initialize(applicationContext)
         lastFm = AndroidLastFmRuntime.initialize(applicationContext, AndroidSyncRuntime.syncStore())
         handleLastFmIntent(intent)
+        if (savedInstanceState == null) handlePairingIntent(intent)
         AndroidPlaybackRuntime.initialize(applicationContext, AndroidSyncRuntime.syncStore())
         // Start the service once per app process so it can rebuild the last
         // private playback session before Compose observes its StateFlows.
@@ -296,6 +314,12 @@ class MainActivity : ComponentActivity() {
             val syncUiState by syncViewModel.uiState.collectAsStateWithLifecycle()
             val activePage = uiState.currentPage
             val activeDestination = uiState.selectedDestination
+            val pluginSettings by lyricsPluginSettingsViewModel.uiState.collectAsStateWithLifecycle()
+            LaunchedEffect(activePage) {
+                if (activePage == AppStackPage.SettingsLyrics) {
+                    lyricsPluginSettingsViewModel.dispatch(LyricsPluginSettingsAction.Reload)
+                }
+            }
             val allTracks by AndroidSyncRuntime.syncStore().tracks.collectAsStateWithLifecycle(initialValue = emptyList())
             val moodRadioEligibleTrackIds by AndroidSyncRuntime.syncStore().moodRadioEligibleTrackIds.collectAsStateWithLifecycle(initialValue = emptySet())
             val allPlaylists by AndroidSyncRuntime.syncStore().playlists.collectAsStateWithLifecycle(initialValue = emptyList())
@@ -547,8 +571,11 @@ class MainActivity : ComponentActivity() {
                     onLastFmDisconnect = { preferenceScope.launch { lastFm.disconnect() } },
                     lyricsSettings = lyricsSettings,
                     onLyricsSourceChanged = { source -> preferenceScope.launch { lyricsPreferences.setPreferredSource(source) } },
-                    onLrclibChanged = { enabled -> preferenceScope.launch { lyricsPreferences.setLrclib(enabled) } },
-                    onKugouChanged = { enabled -> preferenceScope.launch { lyricsPreferences.setKugou(enabled) } },
+                    lyricsPluginSettings = pluginSettings,
+                    onLyricsPluginAction = lyricsPluginSettingsViewModel::dispatch,
+                    onInstallLyricsPlugin = {
+                        lyricsPluginPicker.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream"))
+                    },
                     onRomanizationEnabledChanged = { enabled -> preferenceScope.launch { lyricsPreferences.setRomanizationEnabled(enabled) } },
                     onLyricsGlowChanged = { enabled -> preferenceScope.launch { lyricsPreferences.setGlowEnabled(enabled) } },
                     crossfadeSeconds = crossfadeSettings.seconds,
@@ -660,6 +687,16 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         handleLastFmIntent(intent)
+        handlePairingIntent(intent)
+    }
+
+    /** A pairing link copied from Airmedy Desktop is an alternative to scanning its QR code. */
+    private fun handlePairingIntent(intent: Intent?) {
+        val uri = intent?.data ?: return
+        if (uri.scheme != "airmedy" || uri.host != "pair") return
+        intent.data = null
+        viewModel.dispatch(AppIntent.ShowPageFromRoot(AppStackPage.SettingsSync))
+        syncViewModel.openPairingLink(uri.toString())
     }
 
     private fun handleLastFmIntent(intent: Intent?) {

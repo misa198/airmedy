@@ -82,6 +82,8 @@
     <string name="sync_never_synced">아직 동기화되지 않음</string>
     <string name="sync_paired_device_description">이 휴대전화는 한 번에 하나의 데스크톱에만 연결할 수 있습니다. 새 데스크톱을 페어링하기 전에 먼저 연결을 해제하세요.</string>
     <string name="sync_ready_to_connect_description">연결 준비가 완료되었습니다. 데스크톱의 Airmedy에서 브로드캐스트를 시작하면 이 화면에서 자동으로 연결됩니다.</string>
+    <string name="sync_incompatible_update_app">이 데스크톱과 동기화하려면 이 휴대폰의 Airmedy를 업데이트하세요. 페어링은 유지됩니다.</string>
+    <string name="sync_incompatible_update_desktop">이 휴대폰과 동기화하려면 Airmedy Desktop을 업데이트하세요. 페어링은 유지됩니다.</string>
     <string name="sync_revoke">연결 해제</string>
     <string name="sync_help">연결 방법 알아보기</string>
     <string name="sync_waiting_title">데스크톱 승인 대기 중</string>
@@ -90,6 +92,7 @@
     <string name="sync_scan_description">Airmedy Desktop에 표시된 페어링 QR 코드를 카메라로 비춰주세요.</string>
     <string name="sync_scan_hint">QR 코드를 사각형 프레임 안에 맞춰주세요.</string>
     <string name="sync_select_qr_image">QR 이미지 선택</string>
+    <string name="sync_paste_link">페어링 링크 붙여넣기</string>
     <string name="sync_revoke_confirm_title">이 데스크톱의 연결을 해제할까요?</string>
     <string name="sync_revoke_confirm_description">이 휴대전화에서 연결이 삭제됩니다. 데스크톱에서 해제하기 전까지 데스크톱 권한은 유지됩니다.</string>
     <string name="sync_error_already_paired">다른 데스크톱과 페어링하기 전에 현재 연결된 데스크톱을 해제하세요.</string>
@@ -102,6 +105,7 @@
     <string name="sync_notification_channel">라이브러리 동기화</string>
     <string name="sync_notification_title">Airmedy 라이브러리 동기화 중</string>
     <string name="sync_notification_connecting">데스크톱에 연결 중…</string>
+    <string name="sync_notification_waiting">데스크톱에서 라이브러리를 준비하는 중…</string>
     <string name="sync_notification_progress">동기화 중 %1$d%%</string>
     <string name="sync_notification_complete">라이브러리 동기화 완료</string>
     <string name="sync_notification_failed">라이브러리 동기화에 확인이 필요합니다</string>
@@ -386,8 +390,18 @@
     <string name="lyrics_data_sources">데이터 소스</string>
     <string name="lyrics_preferred_source">우선 소스</string>
     <string name="lyrics_romanization">로마자 표기 사용</string>
-    <string name="lyrics_display">표시</string>
     <string name="lyrics_glow">가사 빛 효과</string>
+    <string name="lyrics_plugin_providers">제공자</string>
+    <string name="lyrics_plugin_formats">형식</string>
+    <string name="lyrics_format_plain_text">일반 텍스트</string>
+    <string name="lyrics_plugin_reorder">%1$s 순서 변경</string>
+    <string name="lyrics_plugin_move_up">위로 이동</string>
+    <string name="lyrics_plugin_move_down">아래로 이동</string>
+    <string name="lyrics_plugins_load_error">가사 플러그인을 불러올 수 없습니다.</string>
+    <string name="lyrics_plugins_save_error">가사 플러그인 설정을 저장할 수 없습니다.</string>
+    <string name="lyrics_plugins_retry">다시 시도</string>
+    <string name="lyrics_plugins_install">플러그인 설치</string>
+    <string name="lyrics_plugins_install_error">가사 플러그인을 설치할 수 없습니다. ZIP 파일을 확인하세요.</string>
     <string name="lyrics_source_desktop">데스크톱 동기화</string>
     <string name="lyrics_source_auto_fetch">자동 가져오기</string>
     <string name="lyrics_info_action">가사 정보</string>

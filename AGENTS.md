@@ -1,369 +1,81 @@
-# Airmedy Project Mandates
-
-## Tech Stack
+# Airmedy — Agent Instructions
 
-| Layer | Technology |
-|---|---|
-| Desktop framework | Wails v3 (Go + Vue 3) |
-| Monorepo | pnpm workspaces + Turbo |
-| DI | Uber FX |
-| Frontend state | Pinia 3 |
-| i18n | vue-i18n |
-| UI components | Radix Vue, TailwindCSS v4 (`@airmedy/ui`) |
-| Database | SQLite (sqlx + golang-migrate) |
-| Search | Bleve v2 |
-| File watching | fsnotify |
-| Audio (macOS) | SFBAudioEngine (cgo) |
-| Audio (Win/Linux) | miniaudio (C) |
-| Metadata | TagLib + FFmpeg fallback |
-| Logging | log/slog + lumberjack |
+## Project scope
 
----
+Airmedy is a macOS music player and library manager built with Swift and SwiftUI. The [mobile companion](mobile) is maintained in this repository. Follow its [agent instructions](mobile/AGENTS.md) when working in that subtree and verify interoperability when changing shared protocols.
 
-## Mobile App (Kotlin Multiplatform)
+Use the app's implementation, tests, and documented contracts to understand current behavior. Preserve established domain vocabulary, identities, and user-visible behavior unless the task changes them.
 
-The desktop rules below apply to the Wails/Go/Vue application. Before changing
-anything under [`mobile/`](mobile/), read [`mobile/AGENTS.md`](mobile/AGENTS.md).
-It defines the Android-first KMP architecture and overrides desktop-specific UI,
-testing, and platform instructions for that subtree. General repository rules
-(research, conventional commits, and preserving unrelated changes) still apply.
+## Working in the repository
 
----
+| Area                            | Where to start                                                                                                                             |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| App setup and lifecycle         | [AirmedyApp](Airmedy/AirmedyApp.swift), [AppBootstrap](Airmedy/App/AppBootstrap.swift), and [AppLifecycle](Airmedy/App/AppLifecycle.swift) |
+| Feature behavior and UI         | [Domain](Airmedy/Domain), [Application](Airmedy/Application), and [Presentation](Airmedy/Presentation)                                     |
+| Persistence and native adapters | [Infrastructure](Airmedy/Infrastructure) and local Swift [packages](Packages)                                                              |
+| Localization and themes         | [String catalog](Airmedy/Resources/Localizable.xcstrings) and [shared theme](Airmedy/Presentation/Shared/Theme)                            |
+| Test targets and fixtures       | [AirmedyTests](AirmedyTests), [AirmedyUITests](AirmedyUITests), and [library fixtures](AirmedyTests/LibraryFixtures.bundle)                |
+| CI and distribution             | [macOS CI](.github/workflows/macos-ci.yml), [dependency setup](.github/actions/setup-macos/action.yml), and [release metadata](releases)   |
 
-## 1. Performance
+Use the shared [Airmedy scheme](Airmedy.xcodeproj/xcshareddata/xcschemes/Airmedy.xcscheme) in [Airmedy.xcodeproj](Airmedy.xcodeproj). For a fresh checkout, prepare TagLib, Lua, analysis libraries, and SFBAudioEngine before resolving Swift packages. Follow the setup steps in the [verification guide](.agents/skills/airmedy-verify/references/VERIFICATION.md#commands). Check the effective deployment target, SDK, actor isolation, and target membership for the targets affected by the change.
 
-- Track lists/grids MUST use `vue-virtual-scroller` (56px row height, or 36px in compact/collapsed mode).
-- Heavy tasks (metadata extraction, directory scan, search indexing) MUST run in goroutines with `context.Context` cancellation.
-- SQLite: use transactions for bulk writes; maintain appropriate indexes.
+## Domain concepts
 
----
+- **Library.** A `Track` has a stable library ID, a local file path, and indexed metadata. Albums, artists, genres, and composers have their own identities and relationships. Use library IDs for catalog operations, playlist membership, and queue entries. [Library domain](Airmedy/Domain/Library)
+- **Playlists and Favorites.** Manual playlists store ordered membership. Smart playlists use rules with live results or a saved snapshot. Favorites is a system playlist whose membership comes from the track's favorite flag. [Playlist domain](Airmedy/Domain/Playlists)
+- **Playback queue.** The queue tracks original order, active order, current selection, shuffle, and repeat. One app-scoped playback service owns the queue and transport across the main window, mini player, and tray. [Playback queue](Airmedy/Domain/Playback/PlaybackQueue.swift)
+- **Listening and analysis.** A listening session records a continuous span of audible listening. A playback attempt survives pause and resume and records the outcome used by listening analytics. Audio analysis derives track properties used by features such as Mood Radio. [Listening domain](Airmedy/Domain/Listening/Listening.swift) · [Analysis domain](Airmedy/Domain/Analysis)
+- **Lyrics.** Embedded tags, local sidecars, and providers supply lyrics. The lyrics service resolves sources using the user's preferences, and timed lyrics follow playback position. [Lyrics service](Airmedy/Application/Lyrics/LyricsService.swift)
+- **Pairing and sync.** Pairing establishes a trusted device identity. Library sync uses that identity to authorize a transfer scoped to the whole library or selected playlists. [Mobile sync domain](Airmedy/Domain/MobileSync)
 
-## 2. UI Design System
+## Architecture
 
-### Glass-Morphism Rules
+### Domain-Driven Design (DDD)
 
-- Surfaces: `background: var(--bg-glass); backdrop-filter: blur(30px)`.
-- Borders: `1px solid var(--border-glass)`. Never plain `border` without explicit opacity.
-- Row hover: `hover:bg-foreground/[0.04]`. Never `hover:bg-accent/50`.
-- Button inactive/active: opacity variation of the theme foreground (`text-foreground/40 → text-foreground/70`), not a colour switch.
-- Play button: theme primary-foreground circle + theme background icon.
-- Secondary/metadata text: a muted theme token such as `text-[color:var(--text-muted)]`, optionally with opacity. Never `text-muted-foreground` on dark translucent backgrounds.
-- Cards: `border-radius: 12px`, hover `scale(1.02)` + border brightness, and a theme-defined shadow token.
-- Icons: **Lucide Vue only**. No Phosphor or others.
-- Progress bars: 4px, expands 6px on hover, theme-foreground thumb.
-- Transitions: `all 0.3s cubic-bezier(0.4, 0, 0.2, 1)`. Theme color shifts: `1.5s ease-in-out`.
+- Use the ubiquitous language from the domain model in code, tests, and documentation. Preserve the meaning of terms such as `Track`, `Playlist`, `PlaybackQueue`, and `ListeningSession` across features.
+- Model entities around their identities and value objects around their values. A `Track` is referenced by its ID across the library, playlists, and playback. `LexoRank` is a value that represents playlist position. [Track](Airmedy/Domain/Library/Library.swift) · [LexoRank](Airmedy/Domain/Playlists/LexoRank.swift)
+- Keep invariants with their owning domain types and policies. For example, `PlaybackQueue` maintains queue order and selection, and `ListeningTracker` determines when listening qualifies as a play. Application services coordinate these rules and effects across ports. Introduce an aggregate only when related state needs a shared consistency boundary. [PlaybackQueue](Airmedy/Domain/Playback/PlaybackQueue.swift) · [ListeningTracker](Airmedy/Domain/Listening/Listening.swift)
 
-### TailwindCSS v4
+### Hexagonal Architecture (Ports & Adapters)
 
-- Tokens defined via `@theme` directive in global CSS — **not** `tailwind.config.js extend.colors`.
-- CSS custom properties are the primary theming mechanism.
-- New design tokens go under `@theme` only.
+- **Inbound ports** are application use-case APIs. Driving adapters such as presentation models and macOS commands invoke them. For example, `PlaybackModel` invokes `PlaybackService` and observes its snapshots. Existing service APIs can serve as inbound ports directly.
+- **Outbound ports** describe capabilities needed by the domain or a use case. Define the contract in the owning inner layer and inject the implementation. For example, `PlaybackService` uses the `PlaybackAudio` port implemented by `SFBAudioOutput`. `PlaylistRepository` is a domain port implemented by `SQLiteStore`. [Playback ports](Airmedy/Application/Playback/PlaybackPorts.swift) · [SQLite playlist adapter](Airmedy/Infrastructure/SQLite/SQLitePlaylists.swift)
+- Map platform types, database rows, and wire payloads at their boundaries. Keep port signatures in domain or application terms and pass test implementations through the same contracts.
 
-### Theme-Safe Colours
+### Clean Architecture and ownership
 
-- Every UI colour in a component MUST resolve from a semantic theme token or CSS custom property, so it remains correct in every supported theme. Use existing utilities such as `text-foreground`, `bg-foreground/[0.04]`, and `text-[color:var(--text-muted)]`, or add a semantic token when needed.
-- Do not use raw colour values in component markup or styles: no hex, `rgb`/`rgba`, named colours, or Tailwind palette utilities such as `white`, `black`, `red-*`, `zinc-*`, or `slate-*`. The only exceptions are token declarations in global theme CSS and explicitly documented runtime/dynamic artwork values.
-- Do not use white- or black-based opacity overlays for interaction states. Derive overlays, borders, muted text, icons, and disabled states from the active theme tokens instead.
-- After any UI colour change, verify light, dark, and black themes; add or update the relevant component test when the state can be asserted.
+Source dependencies point inward through `Presentation → Application → Domain`. Infrastructure depends on Domain and may depend on Application for the ports it implements. Only the composition root assembles all layers. The application can call an outer adapter at runtime through an inner port while the source dependency still points inward.
 
-### Mandatory CSS Variables
+- **Domain** owns business types, identities, and rules such as queue ordering and listening thresholds. Keep it independent of outer layers, UI, observation, database, audio, network, and persistence frameworks.
+- **Application** owns use-case orchestration and shared behavior. Services execute domain policies and coordinate persistence, files, audio, and external integrations through injected ports.
+- **Presentation** owns interaction and display state. SwiftUI screens and AppKit components send user intent to application operations and render the resulting state. Keep persistence and audio-engine control behind application APIs.
+- **Infrastructure** implements ports, translates storage, wire, and platform types, and validates inputs at the boundary. SQLite, TagLib, SFBAudioEngine, and network adapters live here.
+- **Composition and lifetime** are wired through `AirmedyApp` and `AppBootstrap` using constructor injection. Share application services across windows and keep window-specific state with the window. Closing a window preserves playback. `AppLifecycle` coordinates app shutdown, and `AppBootstrap` drains pending listening writes before closing storage.
 
-| Variable | Dark value | Black (OLED) value | Purpose |
-|---|---|---|---|
-| `--bg-main` | `#18181B` | `#0A0A0A` | Page background |
-| `--bg-glass` | `rgba(35,35,38,0.6)` | `rgba(25,25,25,0.6)` | Glass surfaces |
-| `--bg-glass-elevated` | `rgba(55,55,60,0.4)` | `rgba(45,45,45,0.4)` | Elevated glass |
-| --border-glass | `rgba(255,255,255,0.1)` | same | Glass borders |
-| `--primary` | `#E11D48` | same | Primary action |
-| `--dynamic-primary` | extracted vibrant | same | Per-track, runtime |
-| `--dynamic-surface` | extracted dominant 10–20% opacity | same | Per-track, runtime |
-| `--dynamic-glow` | extracted vibrant 40% opacity | same | Per-track, runtime |
+### Flows to follow
 
-Themes: `system`, `light`, `dark` (gray), `black` (pure black for OLED). `black` applies `.dark` + `.black` CSS classes; `.black` only overrides bg vars.
+- **Playback.** UI actions go through `PlaybackModel` to the `PlaybackService` actor. The service applies queue rules, commands the audio adapter through its port, persists playback state through the repository, and publishes snapshots. [Playback model](Airmedy/Presentation/Playback/PlaybackModel.swift) · [Playback service](Airmedy/Application/Playback/PlaybackService.swift) · [Audio adapter](Airmedy/Infrastructure/Audio/SFBAudioOutput.swift)
+- **Library import.** `LibraryService` scans authorized folders through the file port, reads tags through the metadata extractor, and passes normalized imports to the repository. `SQLiteStore` persists the catalog and search-index updates together. Committed library changes can trigger analysis and reconcile deleted tracks with playback. [Library service](Airmedy/Application/Library/LibraryService.swift) · [SQLite store](Airmedy/Infrastructure/SQLite/SQLiteStore.swift)
 
-### Layout Constraints
+## Implementation
 
-- Sidebar: `240px` width, `30px` blur.
-- Player bar: `80px` height, `30px` blur, `1px solid var(--border-glass)` top border, fixed bottom.
+- Trace affected callers, ports, tests, fixtures, configuration, resources, and Xcode target membership. Prefer the smallest complete change using existing patterns and platform APIs.
+- Keep blocking I/O, scanning, decoding, indexing, and analysis off the main actor. Give each task, observer, stream, timer, and native handle an owner and a cleanup path. Respect cancellation and discard stale results. Resolve actor-isolation issues at the ownership boundary and avoid blanket concurrency escape hatches.
+- Write to music files only after an explicit user Save Metadata action. Preserve user data through transactional [SQLite migrations](Airmedy/Infrastructure/SQLite/Migrations) and test upgrades from supported versions. On a storage error, retain the library and surface a recoverable failure. Use temporary databases and controlled fixtures for data tests.
+- Validate file access and untrusted input in adapters. Keep credentials behind their dedicated stores. Last.fm sessions use Keychain, and the mobile pairing key uses a permission-restricted file managed by its adapter. Keep credentials out of logs and arbitrary local paths out of LAN APIs. [Pairing key store](Airmedy/Infrastructure/MobileSync/FilePairingKeyStore.swift)
+- For changes to pairing or sync, trace the app's [protocol contracts](Airmedy/Application/MobileSync) and mobile callers together. Preserve compatibility with supported clients and cover authorization failure, revocation, and interrupted or retried transfers where relevant.
+- Preserve unrelated and untracked user files. Commit and publish only on request. Explain any signing or deployment setting change required by the task.
 
-### Typography Scale
+## macOS presentation
 
-- H1 Hero: 32px Bold, tracking -0.02em
-- H2 Section: 20px Semibold
-- Body: 14px Medium
-- Metadata: 12px Regular, 60% opacity
+- Use semantic theme tokens, localized strings, accessible controls, and stable identity. Preserve supported themes and locales. Check keyboard focus and shortcuts when changing navigation, menus, or controls.
+- For large library surfaces with rich rows or cards, reuse [VirtualTable](Airmedy/Presentation/Shared/VirtualTable.swift) or [VirtualGrid](Airmedy/Presentation/Shared/VirtualGrid.swift) with reusable native AppKit cells. Keep SwiftUI at the screen boundary. Cancel pending artwork work on reuse and apply results only while the cell still represents the same item.
+- Use [AppModal](Airmedy/Presentation/Shared/Modal/AppModal.swift) for app-owned modals. Align the title, body, and counters to the leading edge and actions to the trailing edge. Use an opaque semantic surface and center indeterminate spinners explicitly. Style Cancel as a neutral secondary action and apply primary styling explicitly to affirmative actions. Keep macOS layout for native alerts and file panels.
 
-### UI Primitive Rules
+## Verification and documentation
 
-- Sliders/progress: `import { Slider } from '@airmedy/ui'` — never `<input type="range">`.
-- Text inputs: `import { Input } from '@airmedy/ui'` — never raw `<input type="text">`.
-- New shared primitives (no app-domain knowledge) → `packages/ui/src/`, export from `packages/ui/src/index.ts`.
-- App-specific components (use stores/bindings/router) → `frontend/src/components/`.
-
-### UI Implementation Checklist
-
-- [ ] Glass blur or subtle border for depth?
-- [ ] `--dynamic-*` colors verified for WCAG contrast?
-- [ ] All interactions smooth — no abrupt state changes?
-- [ ] Icons are Lucide Vue only?
-- [ ] Cards scale 2% on hover with brighter border?
-- [ ] New tokens via `@theme` directive, not config `extend`?
-
-### Package Manager
-
-**pnpm** only. Never npm or yarn.
-
----
-
-## 2.1 Internationalization
-
-- **12 locales:** `de en es fr it ja ko pt ru th vi zh` — all in `frontend/src/locales/`.
-- Never hardcode strings. Use `$t()` in templates, `t()` from `useI18n()` in scripts.
-- Never write `t('key', 'Fallback')`. Keys must exist in locale files.
-- When adding a key: add to **all 12 files simultaneously** (English value + translated/placeholder in other 11), then use in component.
-
----
-
-## 2.5 Frontend Component Architecture
-
-| Type | Location | Rules |
-|---|---|---|
-| UI Primitives | `packages/ui/src/` (`@airmedy/ui`) | No `stores/`, `bindings/`, or `router` imports. Stateless. Shared across workspaces. |
-| Feature Components | `frontend/src/components/` | May import stores/bindings. Reused across views. |
-| Views/Pages | `frontend/src/views/` | Orchestrates feature components, handles page fetching. |
-
-- Extract to composable/component when pattern appears in 3+ places.
-- Prefer `<slot />` over excessive props.
-- Split components >300 lines.
-- Shared logic → `lib/utils.ts` or `composables/`.
-- All components: `<script setup lang="ts">`, typed `defineProps<{}>()` and `defineEmits<{}>()`.
-- Every non-trivial feature component needs a `.spec.ts` (Vitest + `@vue/test-utils`).
-
----
-
-## 2.6 Frontend Memory Management
-
-### Wails Events (`Events.On`)
-
-- `Events.On()` returns `() => void` — **always store the off-function**.
-- Pinia stores with `init()`: collect all off-fns in an array, expose `dispose()`, and guard `init()` against double-call with an `_initialized` flag.
-- Pinia stores without `init()` (top-level `Events.On`): store off-fn as a `const`, expose `dispose()`.
-
-```ts
-// store pattern
-let _offFns: (() => void)[] = []
-let _initialized = false
-
-function init() {
-  if (_initialized) return
-  _initialized = true
-  _offFns = [
-    Events.On('some:event', handler),
-  ]
-}
-
-function dispose() {
-  _offFns.forEach(off => off())
-  _offFns = []
-  _initialized = false
-}
-```
-
-### Component Cleanup (`onUnmounted`)
-
-Every component that registers any of the following **must** clean it up in `onUnmounted`:
-
-| Resource | Cleanup |
-|---|---|
-| `Events.On()` | call the returned off-fn |
-| `setInterval` / `setTimeout` | `clearInterval` / `clearTimeout` |
-| `requestAnimationFrame` loop | `cancelAnimationFrame(rafId)` |
-| `ResizeObserver` / `IntersectionObserver` / `MutationObserver` | `.disconnect()` |
-| `addEventListener` on `window` / `document` / `MediaQueryList` | `removeEventListener` with the **same function reference** (store it) |
-| WebGL / Canvas context | `loseContext()` via `WEBGL_lose_context` extension |
-| `URL.createObjectURL` | `URL.revokeObjectURL` |
-
-### MediaQueryList in Stores
-
-Store the listener reference so it can be removed:
-
-```ts
-const _mq = window.matchMedia('(prefers-color-scheme: dark)')
-const _handler = () => { /* ... */ }
-_mq.addEventListener('change', _handler)
-
-function dispose() {
-  _mq.removeEventListener('change', _handler)
-}
-```
-
----
-
-## 3. Go Architecture
-
-### Hexagonal / Ports & Adapters
-
-Dependency direction (strict): `infra → app → domain`
-
-- **`internal/domain`** — entities + port interfaces. Zero imports from `app` or `infra`.
-- **`internal/app`** — services/use cases. Zero imports from `infra`.
-- **`internal/infra`** — adapter implementations:
-  - `sqlite/` — repositories (SQLite + sqlx + golang-migrate)
-  - `bleve/` — search (Bleve v2)
-  - `audio/` — `player_darwin.go` (SFBAudioEngine), `player_miniaudio.go` (Win/Linux)
-  - `metadata/` — TagLib + FFmpeg fallback
-  - `artwork/` — disk cache, resize, palette extraction
-  - `logging/` — zap + lumberjack
-  - `wails/` — thin Wails v3 binding wrappers (translation only, no logic)
-- **Entry point:** root `main.go`. No `cmd/` directory.
-
-### Dependency Injection (Uber FX)
-
-- Each package declares providers via `fx.Module`.
-- All wiring in `main.go` via `fx.New(...)`.
-- Never instantiate infra directly in `app` or `domain`.
-
-### Error Handling & Logging
-
-- Errors: `fmt.Errorf("context: %w", err)`.
-- Domain errors defined in `domain`, translated to user messages in `infra/wails`.
-- Logging: `*slog.Logger` (FX-injected). Never `log.Print*` or `fmt.Print*` in production. Use `slog.SetDefault` is called at startup so package-level `slog.*` calls are safe after FX starts.
-
-### Go Implementation Checklist
-
-- [ ] Business logic in `domain` or `app`, not `infra`?
-- [ ] `infra` implements a defined Port interface?
-- [ ] FX wires everything in `main.go`?
-- [ ] Wails bindings translation-only?
-- [ ] Goroutines accept `context.Context`?
-- [ ] `*slog.Logger` for all logging (injected) or `slog.*` package-level calls after FX starts?
-
----
-
-## 4. Git & Commits
-
-Conventional Commits: `type(scope): description`
-
-- Types: `feat fix chore docs style refactor perf test`
-- Scopes: `core app infra domain ui meta`
-- Install hooks: `task setup:hooks` (enforces `commit-msg`).
-
----
-
-## 5. Data Integrity
-
-- Schema changes MUST use golang-migrate. No destructive migrations without a down path.
-- Music files are **read-only** unless user explicitly triggers Save Metadata.
-- Propagate meaningful errors from Go to frontend via Wails.
-
----
-
-## 6. Testing
-
-- All bug fixes and features MUST have unit tests (Go) or component tests (Vue).
-- Run `task verify` before declaring a task complete.
-- Task is done only when automated tests pass AND UI/UX manually verified.
-
----
-
-## 7. macOS Integration
-
-- Now Playing widget + media keys must be kept in sync with playback state.
-- "Close to tray" — music continues after main window closes.
-
----
-
-## 8. Catalog Maintenance
-
-`catalog/` contains living technical documentation. Treat it as a contract
-reference, not a changelog. Do not read or edit it by default for every code
-change.
-
-### Read Before Touch
-
-Read the relevant catalog only when working in that feature area and its
-documented boundary, lifecycle, data flow, or external contract could affect
-the change. Do not read catalogs for isolated CI, build, lint, test, formatting,
-dependency, or private implementation changes unless the task explicitly needs
-the documented contract.
-
-| Feature area | Catalog |
-|---|---|
-| Library scan, folder watch, file import | `catalog/library/README.md` |
-| Audio playback, queue, player state | `catalog/player/README.md` |
-| Tag extraction, normalization, metadata write | `catalog/metadata/README.md` |
-| Bleve search index, query | `catalog/search/README.md` |
-| Artwork cache, palette, asset handler | `catalog/artwork/README.md` |
-| EQ profiles, bands, presets | `catalog/equalizer/README.md` |
-| Background audio analysis (loudness/spectral/tempo pipeline) | `catalog/analysis/README.md` |
-| Volume normalization (preamp gain, target LUFS) | `catalog/normalization/README.md` |
-| Lyrics fetch, LRC parse, sync display | `catalog/lyrics/README.md` |
-| Playlist CRUD, track order, artwork | `catalog/playlists/README.md` |
-| App settings, theme, language | `catalog/settings/README.md` |
-| SQLite schema, migrations, repositories | `catalog/database/README.md` |
-| Vue components, stores, composables, routing | `catalog/ui/README.md` |
-| pnpm monorepo, @airmedy/ui, @airmedy/utils | `catalog/frontend-monorepo/README.md` |
-| Overall architecture, DI, Wails IPC | `catalog/architecture/README.md` |
-| Remote control server, WS protocol, auth, remote SPA | `catalog/remote/README.md` |
-
-### Update Threshold
-
-Update a catalog or README in the same task only when it would otherwise state
-something false or omit information a future engineer needs to use the changed
-contract safely. This includes public commands or setup, DB schema and
-migrations, Wails APIs/events, cross-layer ports, persisted data flow,
-lifecycle/cleanup invariants, user-visible behavior, navigation ownership, or
-meaningful algorithm semantics.
-
-Do **not** update documentation for private refactors, renamed internal
-symbols, localized bug fixes, tests, CI/build/lint changes, dependency bumps,
-formatting, or implementation details that leave those contracts unchanged.
-Do not add a documentation diff merely to demonstrate compliance.
-
-README files follow the same threshold: update them for changed public setup,
-commands, supported targets, or user-facing behavior—not for internal workflow
-details. A task is complete without a documentation edit when no documented
-contract became stale.
-
-### Writing Catalogs
-
-Catalogs are operational architecture documents, written in English. They must
-let the next engineer change a feature safely without rediscovering its design
-from source.
-
-- Lead with ownership and boundaries: which layer/component owns state, side
-  effects, persistence, and platform integration.
-- Record the contracts that constrain future changes: public commands and data,
-  data flow, invariants, lifecycle/cleanup rules, failure handling, and the
-  relevant test or verification location.
-- Use a compact diagram or table only when it makes a relationship clearer.
-  Prefer the smallest useful map over a comprehensive file inventory.
-- Document behavior that is intentional, surprising, or easy to regress; point
-  to the source of truth rather than copying implementation details.
-- Do not turn catalogs into changelogs, exhaustive component/file lists, or
-  pixel-level animation narration. Delete stale detail instead of appending a
-  correction below it.
-- Keep claims source-backed. When a documented contract changes, update the
-  catalog in the same diff as the code and its test.
-
----
-
-## Implementation Workflow
-
-1. **Research** — read relevant catalog entries, find existing patterns, reproduce bugs with a test first.
-2. **Implement** — surgical changes with accompanying tests.
-3. **Verify** — `wails3 task verify` (tests + linters).
-4. **Update docs** — only if a documented contract is now stale.
-
----
-
-## Files Reference
-
-- `agents/INTERACTION.md` — Inquiry vs Directive protocol.
-- `agents/WAILS_V3.md` — Wails v3 alpha-specific patterns.
-- `catalog/` — Living feature documentation (section 8).
-
-## Command reference
-
-- `pnpm` for frontend task
-- `wails3` for backend task
+- Use [airmedy-verify](.agents/skills/airmedy-verify/SKILL.md) and follow the [verification guide](.agents/skills/airmedy-verify/references/VERIFICATION.md) for setup, commands, and evidence. Add focused tests for non-trivial behavior and bug fixes, including relevant failure and cancellation cases.
+- Choose the smallest set of checks that covers the change and run them after implementation. Use `-only-testing:<target>/<suite>` for focused XCTest runs. Use `AIRMEDY_UI_TEST_PREFERENCES` with a unique suite for UI journeys that exercise persisted state. Documentation-only changes need reference and whitespace checks. Follow the [test budget](.agents/skills/airmedy-verify/references/VERIFICATION.md#test-budget-and-stop-rules), including the single targeted retry after a concrete fix.
+- Verify playback changes with the native engine and relevant output hardware. Verify protocol changes with a supported mobile client and check large-library performance with a representative fixture when the affected path warrants it.
+- Report what changed, checks actually run, failures or blockers, and relevant manual, hardware, or interoperability checks still outstanding. Distinguish test doubles from native integration and real-device evidence.
+- Maintain English documentation as an operational contract. Update it when ownership, public behavior, setup, persistence, protocols, or lifecycle changes. When asked to commit, use `type(scope): description`.

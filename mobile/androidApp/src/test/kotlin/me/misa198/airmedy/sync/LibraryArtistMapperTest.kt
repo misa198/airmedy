@@ -36,7 +36,7 @@ class LibraryArtistMapperTest {
     fun groupsAlbumsByManifestIdAndResolvesAlbumArtwork() {
         val albums = libraryAlbumsFrom(
             tracks = listOf(
-                row("""{"album":{"id":"album-a","title":"Album A","sort_title":"A Album","year":2001,"copyright":"© 2001 Example Records","artwork_key":"album-art","created_at":"2026-02-01T00:00:00Z"},"album_artists":[{"name":"Artist A","sort_name":"A Artist"}]}"""),
+                row("""{"album":{"id":"album-a","title":"Album A","sort_title":"A Album","release_date":"2001-05","original_date":"","copyright":"© 2001 Example Records","artwork_key":"album-art","created_at":"2026-02-01T00:00:00Z"},"album_artists":[{"name":"Artist A","sort_name":"A Artist"}]}"""),
                 row("""{"album":{"id":"album-a","title":"Album A","artwork_key":"album-art"},"album_artists":[{"name":"Artist A"}]}"""),
                 row("""{"album":{"id":"album-b","title":"Album B"},"album_artists":[]}"""),
             ),
@@ -50,6 +50,10 @@ class LibraryArtistMapperTest {
         assertEquals("artwork/album-a.jpg", albums.first().artworkPath)
         assertEquals("2026-02-01T00:00:00Z", albums.first().createdAt)
         assertEquals(2001, albums.first().year)
+        assertEquals("2001-05", albums.first().releaseDate)
+        assertEquals("2001-05", albums.first().originalDate)
+        assertEquals("", albums.last().releaseDate)
+        assertEquals(0, albums.last().year)
         assertEquals("© 2001 Example Records", albums.first().copyright)
         assertEquals("", albums.last().artist)
     }

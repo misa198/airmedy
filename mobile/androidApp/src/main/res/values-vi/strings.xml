@@ -82,6 +82,8 @@
     <string name="sync_never_synced">Chưa từng đồng bộ</string>
     <string name="sync_paired_device_description">Điện thoại này chỉ có thể kết nối với một máy tính tại một thời điểm. Hủy kết nối trước khi ghép nối máy tính mới.</string>
     <string name="sync_ready_to_connect_description">Sẵn sàng kết nối. Bật phát tín hiệu trong Airmedy trên máy tính; màn hình này sẽ tự động kết nối.</string>
+    <string name="sync_incompatible_update_app">Cập nhật Airmedy trên điện thoại này để đồng bộ với máy tính. Ghép nối vẫn được giữ.</string>
+    <string name="sync_incompatible_update_desktop">Cập nhật Airmedy Desktop để đồng bộ với điện thoại này. Ghép nối vẫn được giữ.</string>
     <string name="sync_revoke">Hủy kết nối</string>
     <string name="sync_help">Tìm hiểu cách kết nối</string>
     <string name="sync_waiting_title">Đang chờ máy tính phê duyệt</string>
@@ -90,6 +92,7 @@
     <string name="sync_scan_description">Hướng máy ảnh về phía mã QR ghép nối hiển thị trên Airmedy Desktop.</string>
     <string name="sync_scan_hint">Căn chỉnh mã QR nằm trong khung hình.</string>
     <string name="sync_select_qr_image">Chọn ảnh mã QR</string>
+    <string name="sync_paste_link">Dán liên kết ghép nối</string>
     <string name="sync_revoke_confirm_title">Ngắt kết nối với máy tính này?</string>
     <string name="sync_revoke_confirm_description">Thao tác này sẽ xóa kết nối khỏi điện thoại. Máy tính vẫn giữ ủy quyền cho đến khi bị hủy trên máy tính.</string>
     <string name="sync_error_already_paired">Ngắt kết nối máy tính hiện tại trước khi ghép nối máy tính khác.</string>
@@ -102,6 +105,7 @@
     <string name="sync_notification_channel">Đồng bộ thư viện</string>
     <string name="sync_notification_title">Đang đồng bộ thư viện Airmedy</string>
     <string name="sync_notification_connecting">Đang kết nối với máy tính…</string>
+    <string name="sync_notification_waiting">Đang chờ máy tính chuẩn bị thư viện…</string>
     <string name="sync_notification_progress">Đang đồng bộ %1$d%%</string>
     <string name="sync_notification_complete">Đồng bộ thư viện hoàn tất</string>
     <string name="sync_notification_failed">Đồng bộ thư viện gặp sự cố cần xử lý</string>
@@ -386,8 +390,18 @@
     <string name="lyrics_data_sources">Nguồn dữ liệu</string>
     <string name="lyrics_preferred_source">Nguồn ưu tiên</string>
     <string name="lyrics_romanization">Bật phiên âm</string>
-    <string name="lyrics_display">Hiển thị</string>
     <string name="lyrics_glow">Hiệu ứng sáng lời bài hát</string>
+    <string name="lyrics_plugin_providers">Nhà cung cấp</string>
+    <string name="lyrics_plugin_formats">Định dạng</string>
+    <string name="lyrics_format_plain_text">Văn bản thuần</string>
+    <string name="lyrics_plugin_reorder">Đổi thứ tự %1$s</string>
+    <string name="lyrics_plugin_move_up">Di chuyển lên</string>
+    <string name="lyrics_plugin_move_down">Di chuyển xuống</string>
+    <string name="lyrics_plugins_load_error">Không tải được plugin lời bài hát.</string>
+    <string name="lyrics_plugins_save_error">Không lưu được cài đặt plugin lời bài hát.</string>
+    <string name="lyrics_plugins_retry">Thử lại</string>
+    <string name="lyrics_plugins_install">Cài plugin</string>
+    <string name="lyrics_plugins_install_error">Không cài được plugin lời bài hát. Hãy kiểm tra tệp ZIP.</string>
     <string name="lyrics_source_desktop">Đồng bộ từ desktop</string>
     <string name="lyrics_source_auto_fetch">Tự động tìm</string>
     <string name="lyrics_info_action">Thông tin lời bài hát</string>

@@ -116,6 +116,14 @@ reconciliation requests. Revocation cancels pairing/reconciliation, disconnects
 MQTT, stops discovery and asks the host to cancel the foreground sync service;
 it never clears the binding or local library. Granting access attempts the saved
 route once and resumes discovery only under the existing visible-screen rules.
+A desktop pairing link opened before access is granted is held in memory and
+paired once access is granted.
+
+The sync session declares this build in its MQTT CONNECT user name
+(`SyncCompatibility.hello`). When the desktop refuses it as incompatible, the session stops
+retrying and Sync Settings says whether the phone or the desktop needs an update; the pairing is
+kept and the next compatible connection clears the message. See the repository mobile-sync
+catalog for the contract.
 The sync runtime and service also check permission before accepting a transfer.
 `LocalNetworkAccessTest` and `SyncViewModelTest` cover permission states and
 network lifecycle on the host. `SyncContentTest` covers retry/settings actions
@@ -166,7 +174,7 @@ than hard-coded bottom padding.
 | Insight | `InsightContent`, `InsightViewModel` | Derived listening/library analytics; filters and periods stay in the ViewModel. |
 | Library | `LibraryContent` and `Library*Content/ViewModel` | Virtualized lists; sort, filter, and page state belong to the ViewModel. |
 | Details | `Album/Artist/Genre/Composer/PlaylistDetailsContent` | ID selection is in `AppUiState`; playback builds its queue through the ViewModel/controller. |
-| Settings | `SettingsContent`, `AppearanceContent`, playback/sync/integration screens | Preferences and Android adapters are in the host/ViewModel, not shared UI. Integration persists LRCLIB/KuGou switches and a lyrics-source preference: desktop sync is the default; auto-fetch prefers Android provider cache and falls back to desktop. |
+| Settings | `SettingsContent`, `AppearanceContent`, playback/sync/integration screens | Preferences and Android adapters are in the host/ViewModel. Lyrics Settings groups the source, romanization and glow above the Providers and Formats cards. Desktop sync remains the default source. |
 | Player | `MiniPlayer`, `FullScreenPlayer`, Queue/Lyrics panels | Render `PlaybackModel`; all mutations use playback actions. |
 
 Mood Radio is enabled only by the active sync manifest's
@@ -219,6 +227,16 @@ runtime state to `Idle`, and the failure is never persisted.
 Settings card groups use a consistent 12dp gap between adjacent cards.
 `ActionList` also reserves 12dp between row titles and custom trailing content,
 including switches, so wrapping labels cannot touch the control.
+
+Lyrics plugin cards place a switch and a 48dp reorder grip beside each name.
+Only the grip starts a vertical drag. The dragged row stays within its card
+while neighboring rows slide aside. Dropping commits the order once, and
+cancellation restores the original order. The grip offers accessible Move up
+and Move down actions. `LyricsPluginSettingsViewModel` loads preferences and
+serializes writes through the shared service, reverting its preview on error.
+The Providers card footer opens Android's file picker for plugin ZIPs.
+Successful installation refreshes the cards. Picker cancellation leaves the
+configured providers as they were.
 
 `TextHelper(text, modifier)` renders non-interactive, wrapping annotations in
 body-small typography and theme `textMuted`, with horizontal insets aligned to

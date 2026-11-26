@@ -82,6 +82,8 @@
     <string name="sync_never_synced">ยังไม่เคยซิงค์</string>
     <string name="sync_paired_device_description">โทรศัพท์นี้สามารถเชื่อมต่อกับเดสก์ท็อปได้ทีละเครื่องเท่านั้น ยกเลิกการเชื่อมต่อก่อนจับคู่เครื่องใหม่</string>
     <string name="sync_ready_to_connect_description">พร้อมเชื่อมต่อแล้ว เริ่มการแพร่สัญญาณใน Airmedy บนเดสก์ท็อปของคุณ หน้าจอนี้จะเชื่อมต่อโดยอัตโนมัติ</string>
+    <string name="sync_incompatible_update_app">อัปเดต Airmedy บนโทรศัพท์นี้เพื่อซิงค์กับเดสก์ท็อปนี้ การจับคู่ยังคงอยู่</string>
+    <string name="sync_incompatible_update_desktop">อัปเดต Airmedy Desktop เพื่อซิงค์กับโทรศัพท์นี้ การจับคู่ยังคงอยู่</string>
     <string name="sync_revoke">ยกเลิก</string>
     <string name="sync_help">เรียนรู้วิธีเชื่อมต่อ</string>
     <string name="sync_waiting_title">กำลังรอการอนุมัติจากเดสก์ท็อป</string>
@@ -90,6 +92,7 @@
     <string name="sync_scan_description">เล็งกล้องของคุณไปที่รหัส QR สำหรับจับคู่ที่แสดงใน Airmedy Desktop</string>
     <string name="sync_scan_hint">วางรหัส QR ให้อยู่ในกรอบ</string>
     <string name="sync_select_qr_image">เลือกรูปภาพ QR</string>
+    <string name="sync_paste_link">วางลิงก์จับคู่</string>
     <string name="sync_revoke_confirm_title">ตัดการเชื่อมต่อกับเดสก์ท็อปนี้หรือไม่?</string>
     <string name="sync_revoke_confirm_description">การดำเนินการนี้จะลบการเชื่อมต่อออกจากโทรศัพท์นี้ เดสก์ท็อปจะยังคงได้รับอนุญาตจนกว่าจะถูกยกเลิกที่นั่น</string>
     <string name="sync_error_already_paired">ตัดการเชื่อมต่อเดสก์ท็อปปัจจุบันก่อนจับคู่เครื่องอื่น</string>
@@ -102,6 +105,7 @@
     <string name="sync_notification_channel">การซิงค์คลังเพลง</string>
     <string name="sync_notification_title">กำลังซิงค์คลังเพลง Airmedy</string>
     <string name="sync_notification_connecting">กำลังเชื่อมต่อไปยังเดสก์ท็อป…</string>
+    <string name="sync_notification_waiting">กำลังรอให้เดสก์ท็อปเตรียมคลังเพลง…</string>
     <string name="sync_notification_progress">กำลังซิงค์ %1$d%%</string>
     <string name="sync_notification_complete">การซิงค์คลังเพลงเสร็จสมบูรณ์</string>
     <string name="sync_notification_failed">การซิงค์คลังเพลงต้องได้รับการตรวจสอบ</string>
@@ -386,8 +390,18 @@
     <string name="lyrics_data_sources">แหล่งข้อมูล</string>
     <string name="lyrics_preferred_source">แหล่งข้อมูลที่ต้องการ</string>
     <string name="lyrics_romanization">เปิดใช้การถอดเสียง</string>
-    <string name="lyrics_display">การแสดงผล</string>
     <string name="lyrics_glow">เอฟเฟกต์เรืองแสงเนื้อเพลง</string>
+    <string name="lyrics_plugin_providers">ผู้ให้บริการ</string>
+    <string name="lyrics_plugin_formats">รูปแบบ</string>
+    <string name="lyrics_format_plain_text">ข้อความธรรมดา</string>
+    <string name="lyrics_plugin_reorder">จัดลำดับ %1$s ใหม่</string>
+    <string name="lyrics_plugin_move_up">ย้ายขึ้น</string>
+    <string name="lyrics_plugin_move_down">ย้ายลง</string>
+    <string name="lyrics_plugins_load_error">โหลดปลั๊กอินเนื้อเพลงไม่ได้</string>
+    <string name="lyrics_plugins_save_error">บันทึกการตั้งค่าปลั๊กอินเนื้อเพลงไม่ได้</string>
+    <string name="lyrics_plugins_retry">ลองอีกครั้ง</string>
+    <string name="lyrics_plugins_install">ติดตั้งปลั๊กอิน</string>
+    <string name="lyrics_plugins_install_error">ติดตั้งปลั๊กอินเนื้อเพลงไม่ได้ โปรดตรวจสอบไฟล์ ZIP</string>
     <string name="lyrics_source_desktop">ซิงค์จากเดสก์ท็อป</string>
     <string name="lyrics_source_auto_fetch">ดึงข้อมูลอัตโนมัติ</string>
     <string name="lyrics_info_action">ข้อมูลเนื้อเพลง</string>

@@ -82,6 +82,8 @@
     <string name="sync_never_synced">Jamais synchronisé</string>
     <string name="sync_paired_device_description">Ce téléphone ne peut être connecté qu\'à un seul ordinateur à la fois. Révoquez-le avant d\'en associer un nouveau.</string>
     <string name="sync_ready_to_connect_description">Prêt pour la connexion. Lancez la diffusion dans Airmedy sur votre ordinateur ; cet écran se connectera automatiquement.</string>
+    <string name="sync_incompatible_update_app">Mettez à jour Airmedy sur ce téléphone pour synchroniser avec cet ordinateur. L’association est conservée.</string>
+    <string name="sync_incompatible_update_desktop">Mettez à jour Airmedy Desktop pour synchroniser avec ce téléphone. L’association est conservée.</string>
     <string name="sync_revoke">Révoquer</string>
     <string name="sync_help">Découvrez comment vous connecter</string>
     <string name="sync_waiting_title">En attente de l\'approbation de l\'ordinateur</string>
@@ -90,6 +92,7 @@
     <string name="sync_scan_description">Pointez votre appareil photo vers le code QR d\'association affiché dans Airmedy Desktop.</string>
     <string name="sync_scan_hint">Gardez le code QR à l\'intérieur du cadre.</string>
     <string name="sync_select_qr_image">Choisir une image QR</string>
+    <string name="sync_paste_link">Coller le lien d’association</string>
     <string name="sync_revoke_confirm_title">Déconnecter cet ordinateur ?</string>
     <string name="sync_revoke_confirm_description">Cela supprime la connexion de ce téléphone. L\'ordinateur reste autorisé jusqu\'à ce qu\'il soit révoqué là-bas.</string>
     <string name="sync_error_already_paired">Déconnectez l\'ordinateur actuel avant d\'en associer un autre.</string>
@@ -102,6 +105,7 @@
     <string name="sync_notification_channel">Synchronisation de la bibliothèque</string>
     <string name="sync_notification_title">Synchronisation de la bibliothèque Airmedy</string>
     <string name="sync_notification_connecting">Connexion à l\'ordinateur…</string>
+    <string name="sync_notification_waiting">En attente de la préparation de votre bibliothèque par l\'ordinateur…</string>
     <string name="sync_notification_progress">Synchronisation %1$d%%</string>
     <string name="sync_notification_complete">Synchronisation de la bibliothèque terminée</string>
     <string name="sync_notification_failed">La synchronisation nécessite votre attention</string>
@@ -394,8 +398,18 @@
     <string name="lyrics_data_sources">Sources de données</string>
     <string name="lyrics_preferred_source">Source privilégiée</string>
     <string name="lyrics_romanization">Activer la romanisation</string>
-    <string name="lyrics_display">Affichage</string>
     <string name="lyrics_glow">Lueur des paroles</string>
+    <string name="lyrics_plugin_providers">Fournisseurs</string>
+    <string name="lyrics_plugin_formats">Formats</string>
+    <string name="lyrics_format_plain_text">Texte brut</string>
+    <string name="lyrics_plugin_reorder">Déplacer %1$s</string>
+    <string name="lyrics_plugin_move_up">Déplacer vers le haut</string>
+    <string name="lyrics_plugin_move_down">Déplacer vers le bas</string>
+    <string name="lyrics_plugins_load_error">Impossible de charger les extensions de paroles.</string>
+    <string name="lyrics_plugins_save_error">Impossible d’enregistrer les réglages des extensions de paroles.</string>
+    <string name="lyrics_plugins_retry">Réessayer</string>
+    <string name="lyrics_plugins_install">Installer une extension</string>
+    <string name="lyrics_plugins_install_error">Impossible d’installer l’extension de paroles. Vérifiez le fichier ZIP.</string>
     <string name="lyrics_source_desktop">Synchronisation du bureau</string>
     <string name="lyrics_source_auto_fetch">Récupération automatique</string>
     <string name="lyrics_info_action">Informations sur les paroles</string>

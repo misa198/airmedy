@@ -20,6 +20,7 @@ import me.misa198.airmedy.pairing.MobilePairingUseCase
 import me.misa198.airmedy.pairing.PairingBindingStore
 import me.misa198.airmedy.pairing.PairingClock
 import me.misa198.airmedy.pairing.PairingEndpoint
+import me.misa198.airmedy.pairing.PairingFailure
 import me.misa198.airmedy.pairing.PairingIdGenerator
 import me.misa198.airmedy.pairing.PairingIdentityProvider
 import me.misa198.airmedy.pairing.PairingTransport
@@ -29,6 +30,7 @@ import me.misa198.airmedy.pairing.TransportResult
 import me.misa198.airmedy.pairing.TrustedDesktopDiscovery
 import me.misa198.airmedy.sync.AndroidSyncRuntime
 import me.misa198.airmedy.sync.AndroidSyncState
+import me.misa198.airmedy.sync.SyncIncompatibility
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -300,7 +302,7 @@ class SyncViewModelTest {
             initialLocalNetworkAccess = LocalNetworkAccess.Required,
         )
         val key = Base64.getUrlEncoder().withoutPadding().encodeToString(ByteArray(32))
-        val qr = "airmedy://pair/v1?host=192.168.1.20&port=1883&desktop_id=$DesktopId&public_key=$key"
+        val qr = "airmedy://pair/v2?host=192.168.1.20&port=1883&desktop_id=$DesktopId&public_key=$key"
         advanceUntilIdle()
         assertEquals(true, viewModel.acceptsQr(qr))
         viewModel.pair(qr)
@@ -320,6 +322,64 @@ class SyncViewModelTest {
         assertEquals(false, viewModel.uiState.value.isPairing)
         assertEquals(null, viewModel.uiState.value.desktop)
         assertEquals(null, viewModel.uiState.value.failure)
+    }
+
+    @Test
+    fun pairingLinkWaitsForPermissionAndReportsInvalidOrAlreadyPairedLinks() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        var exchanges = 0
+        val viewModel = SyncViewModel(
+            useCase(FakeBindings(null)) { exchanges++; awaitCancellation() },
+            FakeSyncSession(), FakeDiscovery(),
+            initialLocalNetworkAccess = LocalNetworkAccess.Required,
+        )
+        val key = Base64.getUrlEncoder().withoutPadding().encodeToString(ByteArray(32))
+        val link = "airmedy://pair/v2?host=192.168.1.20&port=1883&desktop_id=$DesktopId&public_key=$key"
+        advanceUntilIdle()
+
+        viewModel.openPairingLink("airmedy://pair/v2?host=example.com")
+        assertEquals(true, viewModel.uiState.value.failure is PairingFailure.InvalidQr)
+
+        viewModel.openPairingLink(link)
+        advanceUntilIdle()
+        assertEquals(0, exchanges)
+
+        viewModel.setLocalNetworkAccess(LocalNetworkAccess.Granted)
+        advanceUntilIdle()
+        assertEquals(1, exchanges)
+        assertEquals(true, viewModel.uiState.value.isPairing)
+        assertEquals(null, viewModel.uiState.value.failure)
+    }
+
+    @Test
+    fun refusedSessionExposesWhichSideMustUpdateAndKeepsThePairing() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val bindings = FakeBindings(PairedDesktop(DesktopId, "Studio Mac", ByteArray(32), "192.168.1.20", 1883))
+        val session = FakeSyncSession()
+        val viewModel = SyncViewModel(useCase(bindings), session, FakeDiscovery())
+        advanceUntilIdle()
+
+        session.refusal.value = SyncIncompatibility.DesktopOutdated
+        advanceUntilIdle()
+        assertEquals(SyncIncompatibility.DesktopOutdated, viewModel.uiState.value.incompatibility)
+        assertEquals(DesktopId, viewModel.uiState.value.desktop?.desktopId)
+        assertEquals(DesktopId, bindings.current()?.desktopId)
+
+        session.refusal.value = null
+        advanceUntilIdle()
+        assertEquals(null, viewModel.uiState.value.incompatibility)
+    }
+
+    @Test
+    fun pairingLinkReportsAnExistingDesktop() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val viewModel = SyncViewModel(useCase(FakeBindings(PairedDesktop(DesktopId, "Studio Mac", ByteArray(32)))), FakeSyncSession(), FakeDiscovery())
+        val key = Base64.getUrlEncoder().withoutPadding().encodeToString(ByteArray(32))
+        advanceUntilIdle()
+
+        viewModel.openPairingLink("airmedy://pair/v2?host=192.168.1.20&port=1883&desktop_id=$DesktopId&public_key=$key")
+
+        assertEquals(PairingFailure.AlreadyPaired, viewModel.uiState.value.failure)
     }
 
     private fun useCase(bindings: FakeBindings, exchange: suspend () -> TransportResult = { TransportResult.Timeout }) = MobilePairingUseCase(
@@ -356,6 +416,8 @@ class SyncViewModelTest {
         override val isConnected: StateFlow<Boolean> = state.asStateFlow()
         private val endpoint = MutableStateFlow<PairingEndpoint?>(null)
         override val connectedEndpoint: StateFlow<PairingEndpoint?> = endpoint.asStateFlow()
+        val refusal = MutableStateFlow<SyncIncompatibility?>(null)
+        override val incompatibility: StateFlow<SyncIncompatibility?> = refusal.asStateFlow()
         private val requests = MutableSharedFlow<String>()
         override val syncRequests: Flow<String> = requests
         private val reconciliationRequests = MutableSharedFlow<String>()

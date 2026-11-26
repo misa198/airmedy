@@ -50,7 +50,17 @@ storage, authenticated HTTP asset pulling, MQTT, notifications, and the
 `dataSync` foreground service. The service temporarily borrows the app-owned
 MQTT session during an active transfer, then returns it connected, so the
 desktop starts a plan only after Android is already online.
+A playlist reconciliation request opens every desktop Sync, so Android starts
+the same service then (while the app is visible) to wait for the plan with a
+partial wake lock: turning the screen off while the desktop prepares no longer
+freezes the session. The wait ends when the plan arrives, the session drops,
+reconciliation fails, or after 10 minutes; if Android refuses the start, the
+screen must stay on as before.
 Android supplies camera, encrypted identity storage, and Compose UI adapters.
+Besides scanning the QR, the pairing payload can arrive as the
+`airmedy://pair/v2?...` link copied from the desktop: opening the link launches
+Sync Settings and pairs (waiting for Local Network permission if needed), and the
+scanner can paste it from the clipboard. Both paths use the same QR parser.
 If the active playback track is absent from an activated library snapshot,
 Android stops playback and clears its queue.
 Android makes one opportunistic MQTT connection using
@@ -66,6 +76,18 @@ Each activated library snapshot also carries `library_analysis_enabled`. It is
 the Android source of truth for Mood Radio: existing analysis documents never
 enable radio by themselves, and changing the desktop setting takes effect on
 the next completed sync.
+
+Track and album documents carry `release_date` and `original_date` as sent by
+the macOS desktop (`YYYY`, `YYYY-MM` or `YYYY-MM-DD`; empty when unknown) and
+no `year`. The raw snapshot keeps both partial dates; albums fall back to the
+release date when the original date is missing, and the displayed Year derives
+from the release date. See the [macOS date rules](../catalog/metadata/README.md)
+and the [macOS sync contract](../catalog/mobile-sync/README.md).
+
+Desktop lyric documents are `{track_id, content, source, format, meta}`. When
+`format` is `TTML` (or untagged content has a TTML root), `TtmlLyrics` converts
+line and word timing to enhanced LRC for the player and skips head translations
+and background vocals; other content keeps the existing LRC/plain detection.
 
 On Android 17 and newer, open Sync Settings and allow local network access
 before pairing or connecting to a desktop. If permission is permanently denied,
@@ -169,8 +191,11 @@ Run from `mobile/`:
 ```
 
 The Android app has two installable variants: `dev` uses application ID
-`me.misa198.airmedy.dev`; `prod` uses `me.misa198.airmedy`. This allows both
-variants to be installed on the same device.
+`me.misa198.airmedy.app.dev`; `prod` uses `me.misa198.airmedy.app`. This allows both
+variants to be installed on the same device, alongside the legacy Airmedy app
+(`me.misa198.airmedy`, `me.misa198.airmedy.dev`). These IDs are distinct apps: data and
+pairings are not migrated from the legacy app, which must be paired again. The Kotlin
+namespace stays `me.misa198.airmedy`; it is independent of the application ID.
 
 ### Android versioning
 
@@ -233,9 +258,47 @@ The repository-root `task verify` command covers desktop Go/Vue code only.
 Mobile changes must run the relevant Gradle build and tests above, plus any
 feature-specific Android host or UI test task.
 
+## Lyrics provider plugins
+
+`AirmedyApplication.lyricsPlugins` exposes the shared `LyricsPluginService` on
+Android. It lists, installs, uninstalls, enables and reorders desktop API v1
+providers, and returns ranked raw TTML, LRC and plain-text variants from fetch
+and search. Plugin ZIPs follow the macOS rules in
+`catalog/lyrics-plugins/README.md`: `plugin.json` and `main.lua` at the root or in
+one wrapping top-level folder, with any extra files copied alongside.
+The Android build packages LRCLIB and lrc.red directly from the macOS
+bundle. The shared C sandbox runs the same scripts through Android JNI. CMake
+uses the repository's checksum-verified Lua 5.4.7 setup when sources are missing.
+
+The service stores Android plugin files and an installation ID under
+`filesDir/plugins/lyrics`, with independent ordering and enablement in Lyrics
+DataStore. In Lyrics Settings, the Providers and Formats cards toggle entries
+and change priority via the grip next to each switch. **Install plugin** in the
+Providers card opens Android's file picker for a plugin ZIP. An installed
+provider appears enabled at the end of the list. Both lists start fully
+enabled. Provider priority defaults to lrc.red, then LRCLIB. Format
+priority defaults to TTML, LRC, then plain text. These preferences apply to
+`LyricsPluginService`. The Android player's auto-fetch and manual search still
+use the existing Android lyrics flow.
+
+To exercise Lua and the HTTP adapter with a fake transport on macOS, run from
+the repository root with the JDK selected in `JAVA_HOME`:
+
+```bash
+cmake -S mobile/androidApp/src/main/cpp -B mobile/androidApp/build/lyrics-plugin-host
+cmake --build mobile/androidApp/build/lyrics-plugin-host
+./mobile/gradlew -p mobile :androidApp:testDevDebugUnitTest \
+    --tests me.misa198.airmedy.lyrics.AndroidLyricsPluginsTest \
+    -PlyricsHostLibrary=androidApp/build/lyrics-plugin-host/libairmedy_lyrics.dylib
+```
+
+Use `libairmedy_lyrics.so` on Linux. The host library enables the real JNI
+cases, while the regular host tests cover adapter and service behavior.
+
 ## Offline lyric romanization
 
-Lyrics Settings also has a Lyrics glow switch. It defaults off and persists on
+The first Lyrics Settings card groups the source, romanization and Lyrics glow
+controls. Glow defaults off and persists on
 Android; turning it off removes the enhanced LRC word glow while keeping the
 timed word highlight.
 

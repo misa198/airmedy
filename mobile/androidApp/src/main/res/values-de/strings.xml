@@ -82,6 +82,8 @@
     <string name="sync_never_synced">Noch nie synchronisiert</string>
     <string name="sync_paired_device_description">Dieses Smartphone kann jeweils nur mit einem Desktop-Gerät verbunden sein. Trennen Sie es, bevor Sie ein neues koppeln.</string>
     <string name="sync_ready_to_connect_description">Bereit zum Verbinden. Starten Sie das Senden in Airmedy auf Ihrem Desktop; dieser Bildschirm verbindet sich automatisch.</string>
+    <string name="sync_incompatible_update_app">Aktualisiere Airmedy auf diesem Telefon, um mit diesem Desktop zu synchronisieren. Die Kopplung bleibt bestehen.</string>
+    <string name="sync_incompatible_update_desktop">Aktualisiere Airmedy Desktop, um mit diesem Telefon zu synchronisieren. Die Kopplung bleibt bestehen.</string>
     <string name="sync_revoke">Trennen</string>
     <string name="sync_help">Erfahren Sie, wie Sie sich verbinden</string>
     <string name="sync_waiting_title">Warten auf Desktop-Genehmigung</string>
@@ -90,6 +92,7 @@
     <string name="sync_scan_description">Richten Sie Ihre Kamera auf den in Airmedy Desktop angezeigten Kopplungs-QR-Code.</string>
     <string name="sync_scan_hint">Halten Sie den QR-Code innerhalb des Rahmens.</string>
     <string name="sync_select_qr_image">QR-Bild auswählen</string>
+    <string name="sync_paste_link">Kopplungslink einfügen</string>
     <string name="sync_revoke_confirm_title">Diesen Desktop trennen?</string>
     <string name="sync_revoke_confirm_description">Dadurch wird die Verbindung von diesem Smartphone entfernt. Der Desktop bleibt autorisiert, bis er dort getrennt wird.</string>
     <string name="sync_error_already_paired">Trennen Sie den aktuellen Desktop, bevor Sie einen anderen koppeln.</string>
@@ -102,6 +105,7 @@
     <string name="sync_notification_channel">Mediathek-Synchronisierung</string>
     <string name="sync_notification_title">Airmedy-Mediathek wird synchronisiert</string>
     <string name="sync_notification_connecting">Verbindung zum Desktop wird hergestellt…</string>
+    <string name="sync_notification_waiting">Warten, bis der Desktop deine Mediathek vorbereitet hat…</string>
     <string name="sync_notification_progress">Synchronisierung %1$d%%</string>
     <string name="sync_notification_complete">Mediathek-Synchronisierung abgeschlossen</string>
     <string name="sync_notification_failed">Mediathek-Synchronisierung erfordert Aufmerksamkeit</string>
@@ -394,8 +398,18 @@
     <string name="lyrics_data_sources">Datenquellen</string>
     <string name="lyrics_preferred_source">Bevorzugte Quelle</string>
     <string name="lyrics_romanization">Romanisierung aktivieren</string>
-    <string name="lyrics_display">Anzeige</string>
     <string name="lyrics_glow">Leuchten der Liedtexte</string>
+    <string name="lyrics_plugin_providers">Anbieter</string>
+    <string name="lyrics_plugin_formats">Formate</string>
+    <string name="lyrics_format_plain_text">Reiner Text</string>
+    <string name="lyrics_plugin_reorder">%1$s verschieben</string>
+    <string name="lyrics_plugin_move_up">Nach oben</string>
+    <string name="lyrics_plugin_move_down">Nach unten</string>
+    <string name="lyrics_plugins_load_error">Liedtext-Plugins konnten nicht geladen werden.</string>
+    <string name="lyrics_plugins_save_error">Liedtext-Plugin-Einstellungen konnten nicht gespeichert werden.</string>
+    <string name="lyrics_plugins_retry">Erneut versuchen</string>
+    <string name="lyrics_plugins_install">Plugin installieren</string>
+    <string name="lyrics_plugins_install_error">Das Liedtext-Plugin konnte nicht installiert werden. Prüfe die ZIP-Datei.</string>
     <string name="lyrics_source_desktop">Desktop-Synchronisierung</string>
     <string name="lyrics_source_auto_fetch">Automatisch abrufen</string>
     <string name="lyrics_info_action">Songtextinformationen</string>

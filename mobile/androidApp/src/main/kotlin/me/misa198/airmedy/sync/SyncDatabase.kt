@@ -57,6 +57,7 @@ import me.misa198.airmedy.player.DailyPlaybackAttemptStat
 import me.misa198.airmedy.sync.ListeningSyncSnapshot
 import me.misa198.airmedy.sync.ListeningSyncStore
 import me.misa198.airmedy.lyrics.LyricsTrack
+import me.misa198.airmedy.lyrics.TtmlLyrics
 import me.misa198.airmedy.mood.MoodRadioTrack
 
 @Entity(tableName = "sync_plans", primaryKeys = ["planId"])
@@ -500,10 +501,20 @@ data class LibraryAlbum(
     val copyright: String = "",
     val createdAt: String = "",
     val artworkPath: String? = null,
-    val year: Int = 0,
+    /** Desktop `YYYY`, `YYYY-MM` or `YYYY-MM-DD`; empty when unknown. */
+    val releaseDate: String = "",
+    /** Falls back to the release date, as on desktop. */
+    val originalDate: String = "",
     val sortTitle: String = "",
     val sortArtist: String = "",
-)
+) {
+    /** The displayed Year derives from the release date. */
+    val year: Int get() = releaseYear(releaseDate)
+}
+
+/** The leading four-digit year of a desktop partial date, or 0. */
+internal fun releaseYear(date: String): Int =
+    date.takeIf { it.length >= 4 && it.take(4).all(Char::isDigit) }?.take(4)?.toInt() ?: 0
 
 data class LibraryGenre(
     val id: String,
@@ -774,11 +785,7 @@ internal class AndroidLibrarySyncStore(
     }
 
     fun desktopLyrics(trackId: String): Flow<String?> = dao.observeLyrics(trackId).map { rawJson ->
-        rawJson?.let { value ->
-            runCatching {
-                LibrarySyncProtocol.json.parseToJsonElement(value).jsonObject["content"]?.jsonPrimitive?.contentOrNull
-            }.getOrNull()
-        }
+        rawJson?.let(::desktopLyricContent)
     }
     fun providerLyrics(trackId: String): Flow<String?> = dao.observeProviderLyrics(trackId)
     suspend fun saveProviderLyrics(trackId: String, content: String, source: String) = dao.insertProviderLyric(ProviderLyricEntity(trackId, content, source))
@@ -1202,7 +1209,8 @@ internal fun libraryAlbumsFrom(
             sortArtist = root.arraySortNames("album_artists").ifBlank { root.arraySortNames("artists") },
             createdAt = album.string("created_at").orEmpty().ifBlank { track.createdAt },
             artworkPath = album.string("artwork_key")?.takeIf(String::isNotBlank)?.let(artworkPaths::get),
-            year = album.int("year"),
+            releaseDate = album.string("release_date").orEmpty(),
+            originalDate = album.string("original_date").orEmpty().ifBlank { album.string("release_date").orEmpty() },
         )
         albums[id] = albums[id]?.let { existing ->
             existing.copy(
@@ -1215,7 +1223,8 @@ internal fun libraryAlbumsFrom(
                     .filter(String::isNotBlank)
                     .minOrNull()
                     .orEmpty(),
-                year = existing.year.takeIf { it > 0 } ?: candidate.year,
+                releaseDate = existing.releaseDate.ifBlank { candidate.releaseDate },
+                originalDate = existing.originalDate.ifBlank { candidate.originalDate },
             )
         } ?: candidate
     }
@@ -1398,3 +1407,15 @@ internal fun searchFtsMatch(query: String): String? = SearchIndexTokens.findAll(
     .map { "${it.value}*" }
     .joinToString(" AND ")
     .takeIf(String::isNotEmpty)
+
+/**
+ * Playable text of a synced desktop lyric document (`content`, `source`, `format`,
+ * `meta`). TTML is converted to enhanced LRC for the Android player; untagged
+ * embedded or sidecar text keeps the existing LRC/plain detection.
+ */
+internal fun desktopLyricContent(rawJson: String): String? = runCatching {
+    val document = LibrarySyncProtocol.json.parseToJsonElement(rawJson).jsonObject
+    val content = document["content"]?.jsonPrimitive?.contentOrNull ?: return@runCatching null
+    val format = document["format"]?.jsonPrimitive?.contentOrNull.orEmpty()
+    if (format == "TTML" || (format.isEmpty() && TtmlLyrics.isTtml(content))) TtmlLyrics.toEnhancedLrc(content) else content
+}.getOrNull()

@@ -1,12 +1,10 @@
 #!/usr/bin/env bash
 # Build minimal FFmpeg static libraries for macOS (arm64 + x86_64).
-# Output: internal/infra/audio/ffmpeg_libs/darwin/{arm64,amd64}/*.a
-#         internal/infra/audio/ffmpeg_libs/include/  (shared headers)
+# Output: Packages/NativeAnalysis/.build/ffmpeg/darwin/{arm64,amd64}/*.a
+#         Packages/NativeAnalysis/.build/ffmpeg/include/  (shared headers)
 #
-# macOS plays audio via SFBAudioEngine and does NOT use these libs for playback.
-# They exist solely for the in-process audio-analysis pipeline (libavfilter:
-# ebur128/aspectralstats/astats), linked into the audio package via cgo
-# alongside the SFBAudioEngine framework.
+# These libs back NativeAnalysis's in-process audio-analysis pipeline
+# (libavfilter: ebur128/aspectralstats/astats); playback does not use them.
 #
 # Requirements: Xcode command line tools (clang, make). nasm/yasm optional (SIMD).
 #
@@ -20,10 +18,11 @@ set -euo pipefail
 
 FFMPEG_VERSION="9.0.2"
 FFMPEG_URL="https://ffmpeg.org/releases/ffmpeg-${FFMPEG_VERSION}.tar.gz"
+FFMPEG_SHA256="84960df915059e8754fef2cd7c9afeb614062b1b5458ec471eecee619ee04e98"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
-OUT_BASE="${REPO_ROOT}/internal/infra/audio/ffmpeg_libs/darwin"
-INCLUDE_OUT="${REPO_ROOT}/internal/infra/audio/ffmpeg_libs/include"
+OUT_BASE="${REPO_ROOT}/Packages/NativeAnalysis/.build/ffmpeg/darwin"
+INCLUDE_OUT="${REPO_ROOT}/Packages/NativeAnalysis/.build/ffmpeg/include"
 BUILD_DIR="${TMPDIR:-/tmp}/ffmpeg-build-airmedy-darwin-${FFMPEG_VERSION}"
 MIN_MACOS="14.0"
 
@@ -157,8 +156,9 @@ verify_avfilter() {
 mkdir -p "${BUILD_DIR}/src"
 if [[ ! -f "${BUILD_DIR}/ffmpeg.tar.gz" ]]; then
     echo "==> Downloading FFmpeg ${FFMPEG_VERSION}..."
-    curl -L "${FFMPEG_URL}" -o "${BUILD_DIR}/ffmpeg.tar.gz"
+    curl -fL --retry 3 "${FFMPEG_URL}" -o "${BUILD_DIR}/ffmpeg.tar.gz"
 fi
+echo "${FFMPEG_SHA256}  ${BUILD_DIR}/ffmpeg.tar.gz" | shasum -a 256 -c -
 echo "==> Extracting..."
 tar -xzf "${BUILD_DIR}/ffmpeg.tar.gz" -C "${BUILD_DIR}/src" --strip-components=1
 

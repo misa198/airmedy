@@ -29,7 +29,7 @@ class AlbumDetailsContentTest {
             AirmedyTheme(themeMode = ThemeMode.Dark) {
                 AlbumDetailsContent(
                     AlbumDetailsUiState(
-                        album = LibraryAlbum("album", "Absolution", "Muse", year = 2003),
+                        album = LibraryAlbum("album", "Absolution", "Muse", releaseDate = "2003-09-15"),
                         tracks = listOf(
                             LibraryTrack("one", "One", "Muse", metadataJson = """{"duration":60}"""),
                             LibraryTrack("two", "Two", "Muse", metadataJson = """{"duration":120}"""),

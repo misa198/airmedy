@@ -1,0 +1,48 @@
+name: Set up Airmedy macOS
+description: Select Xcode and prepare the native build dependencies and ad-hoc signing settings.
+
+runs:
+  using: composite
+  steps:
+    - name: Select Xcode 27.2
+      shell: bash
+      run: echo 'DEVELOPER_DIR=/Applications/Xcode_27.2.app/Contents/Developer' >> "$GITHUB_ENV"
+
+    - name: Checkout SFBAudioEngine build recipe
+      uses: actions/checkout@v4
+      with:
+        ref: d859940c0629907e377c889fb276904b6a7a4b8c
+        path: .macos-sfb
+        persist-credentials: false
+
+    - name: Cache compiled audio dependencies
+      uses: actions/cache@v4
+      with:
+        path: |
+          Packages/NativeAnalysis/.build
+          .macos-sfb/internal/infra/audio/sfb_libs
+        key: macos-audio-xcode-27.2-${{ hashFiles('scripts/build-*-darwin.sh', 'scripts/build-analysis-deps.sh', '.macos-sfb/scripts/build-sfbaudioengine-darwin.sh') }}
+
+    - name: Prepare dependencies
+      shell: bash
+      run: |
+        xcodebuild -version
+        if ! command -v nasm >/dev/null; then
+          brew install nasm
+        fi
+        bash scripts/fetch-taglib.sh
+        bash scripts/fetch-lua.sh
+        bash scripts/build-analysis-deps.sh
+        if [[ ! -d .macos-sfb/internal/infra/audio/sfb_libs/SFBAudioEngine.xcframework ]]; then
+          bash .macos-sfb/scripts/build-sfbaudioengine-darwin.sh
+        fi
+        bash scripts/setup-sfb.sh .macos-sfb/internal/infra/audio/sfb_libs
+
+    - name: Prepare ad-hoc entitlements
+      shell: bash
+      run: |
+        entitlements="$RUNNER_TEMP/Airmedy-adhoc.entitlements"
+        cp Airmedy/Airmedy.entitlements "$entitlements"
+        # Ad-hoc signatures have no Team ID for Hardened Runtime's Library Validation.
+        /usr/libexec/PlistBuddy -c 'Add :com.apple.security.cs.disable-library-validation bool true' "$entitlements"
+        echo "MACOS_ADHOC_ENTITLEMENTS=$entitlements" >> "$GITHUB_ENV"

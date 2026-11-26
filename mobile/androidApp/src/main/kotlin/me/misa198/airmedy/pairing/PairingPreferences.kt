@@ -2,6 +2,7 @@ package me.misa198.airmedy.pairing
 
 import android.content.Context
 import android.os.Build
+import android.provider.Settings
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import androidx.datastore.preferences.core.edit
@@ -148,7 +149,33 @@ class PairingPreferences(private val context: Context) : PairingIdentityProvider
         }.generateKey()
     }
 
-    private fun deviceName(): String = Build.MODEL.trim().ifBlank { "Android device" }.take(64)
+    private fun deviceName(): String = pairingDeviceName(
+        runCatching { Settings.Global.getString(context.contentResolver, Settings.Global.DEVICE_NAME) }.getOrNull(),
+        Build.MODEL,
+    )
     private fun encode(bytes: ByteArray): String = android.util.Base64.encodeToString(bytes, android.util.Base64.URL_SAFE or android.util.Base64.NO_PADDING or android.util.Base64.NO_WRAP)
     private fun decode(value: String?): ByteArray? = value?.let { runCatching { android.util.Base64.decode(it, android.util.Base64.URL_SAFE or android.util.Base64.NO_PADDING or android.util.Base64.NO_WRAP) }.getOrNull() }
+}
+
+/**
+ * The user-visible device name (Settings › About phone), falling back to the model.
+ * Pairing requires 1–64 UTF-8 bytes without NUL, CR or LF, so the name is cleaned
+ * and truncated on a character boundary.
+ */
+internal fun pairingDeviceName(deviceName: String?, model: String?): String {
+    fun clean(value: String?) = value.orEmpty().filterNot { it == '\u0000' || it == '\r' || it == '\n' }.trim()
+    val name = clean(deviceName).ifEmpty { clean(model) }.ifEmpty { "Android device" }
+    val result = StringBuilder()
+    var bytes = 0
+    var index = 0
+    while (index < name.length) {
+        val end = if (Character.isHighSurrogate(name[index]) && index + 1 < name.length) index + 2 else index + 1
+        val piece = name.substring(index, end)
+        val size = piece.encodeToByteArray().size
+        if (bytes + size > 64) break
+        result.append(piece)
+        bytes += size
+        index = end
+    }
+    return result.toString().trim().ifEmpty { "Android device" }
 }

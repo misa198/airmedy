@@ -89,6 +89,14 @@ class TrackInfoContentTest {
     }
 
     @Test
+    fun yearDerivesFromThePartialReleaseDate() {
+        val details = trackInfoValues(track("""{"release_date":"1999-03","original_date":"1987"}"""))
+
+        assertTrue(details.contains(TrackInfoValue(R.string.track_info_year, "1999")))
+        assertFalse(trackInfoValues(track("""{"release_date":""}""")).any { it.labelRes == R.string.track_info_year })
+    }
+
+    @Test
     fun detailsExcludeZeroBpm() {
         val details = trackInfoValues(track("""{"bpm":0}"""))
 

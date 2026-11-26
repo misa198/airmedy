@@ -932,6 +932,10 @@ private fun reduceAppState(state: AppUiState, intent: AppIntent): AppUiState = w
             },
         )
     }
+    is AppIntent.ShowPageFromRoot -> state.copy(
+        selectedDestination = intent.page.destination,
+        destinationStacks = state.destinationStacks + (intent.page.destination to listOf(AppStackPage.Root, intent.page)),
+    )
     is AppIntent.OpenAlbumDetails -> {
         val stack = state.stackFor(AppDestination.Library)
         state.copy(

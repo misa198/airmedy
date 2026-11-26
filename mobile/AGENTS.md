@@ -50,6 +50,11 @@ Pinned data and regeneration instructions live in `tools/romanization/ATTRIBUTIO
 The Android build packages desktop dictionary files as assets; there is no
 runtime desktop dependency or change to the sync protocol.
 
+Lyrics plugin management and lookup live in the shared `LyricsPluginService`.
+Android owns ZIP and file I/O, DataStore, Lua JNI and HTTP. Its build packages the
+macOS plugin bundle and compiles the shared `NativeLua` sandbox. Plugin results
+are raw variants, with parser and playback integration tracked separately.
+
 Update notices use the shared `AppReleaseSource` and `UpdateNoticeStore` ports
 and `CheckForAppUpdate` use case. Android owns GitHub HTTP access, DataStore
 history and presentation; do not move those effects into common logic. The
@@ -126,8 +131,10 @@ intent using native Android Compose.
   Compose UI behaviour in Android UI tests when UI is introduced.
 - Long-running library downloads use an Android `dataSync` foreground service,
   with a user-visible progress notification and cancellation. The service owns
-  MQTT only while a transfer is active; do not introduce an always-on background
-  connection without an explicit product requirement.
+  MQTT only while a transfer is active; from a reconciliation request it may also
+  keep the app-owned session awake, bounded, while the desktop prepares a plan.
+  Do not introduce an always-on background connection without an explicit
+  product requirement.
 
 ## Workflow and verification
 

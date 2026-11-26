@@ -4,11 +4,11 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
-internal const val ProtocolVersion = 1
+internal const val ProtocolVersion = 2
 internal const val RequestType = "pair.request"
 internal const val ResponseType = "pair.response"
-private const val RequestContext = "airmedy.mobile-pairing.request.v1"
-private const val ResponseContext = "airmedy.mobile-pairing.response.v1"
+private const val RequestContext = "airmedy.mobile-pairing.request.v2"
+private const val ResponseContext = "airmedy.mobile-pairing.response.v2"
 
 data class DesktopDiscovery(
     val host: String,
@@ -183,7 +183,7 @@ object PairingQrParser {
     private val uuid = Regex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 
     fun parse(raw: String): Result<DesktopDiscovery> = runCatching {
-        require(raw.startsWith("airmedy://pair/v1?")) { "Unsupported pairing QR" }
+        require(raw.startsWith("airmedy://pair/v2?")) { "Unsupported pairing QR" }
         val parameters = mutableMapOf<String, String>()
         raw.substringAfter('?').split('&').forEach { item ->
             val index = item.indexOf('=')

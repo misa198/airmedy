@@ -1,5 +1,6 @@
 package me.misa198.airmedy
 
+import me.misa198.airmedy.sync.SyncIncompatibility
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -39,6 +40,8 @@ data class SyncUiState(
     val localNetworkAccess: LocalNetworkAccess = LocalNetworkAccess.Granted,
     val desktop: PairedDesktop? = null,
     val isMqttConnected: Boolean = false,
+    /** The desktop refused the latest session; the pairing is kept until the user revokes it. */
+    val incompatibility: SyncIncompatibility? = null,
     val isPairing: Boolean = false,
     val failure: PairingFailure? = null,
     val librarySync: AndroidSyncState = AndroidSyncState.Idle,
@@ -69,6 +72,7 @@ class SyncViewModel(
     private var discoveryEndpoint: PairingEndpoint? = null
     private var syncWasRunning = false
     private var pairingJob: Job? = null
+    private var pendingPairingLink: String? = null
     private var reconciliationJob: Job? = null
 
     init {
@@ -129,6 +133,12 @@ class SyncViewModel(
             }
         }
         viewModelScope.launch {
+            mqttSession.incompatibility.collectLatest { incompatibility ->
+                if (incompatibility != null) Log.w(LogTag, "Desktop refused sync: $incompatibility")
+                _uiState.update { it.copy(incompatibility = incompatibility) }
+            }
+        }
+        viewModelScope.launch {
             mqttSession.isConnected.collectLatest { connected ->
                 Log.d(LogTag, "MQTT isConnected: $connected")
                 _uiState.update { it.copy(isMqttConnected = connected) }
@@ -175,6 +185,21 @@ class SyncViewModel(
         }
     }
 
+    /**
+     * Pairs from an `airmedy://pair/v2` link opened outside the scanner (copied from desktop). Unlike a
+     * scan, the link can arrive before Local Network access is granted; it then waits for the grant.
+     */
+    fun openPairingLink(raw: String) {
+        val state = _uiState.value
+        when {
+            !acceptsQr(raw) -> _uiState.update { it.copy(failure = PairingFailure.InvalidQr("Unsupported pairing link")) }
+            state.desktop != null -> _uiState.update { it.copy(failure = PairingFailure.AlreadyPaired) }
+            state.isPairing -> Unit
+            !hasNetworkAccess() -> pendingPairingLink = raw
+            else -> pair(raw)
+        }
+    }
+
     fun clearFailure() = _uiState.update { it.copy(failure = null) }
 
     fun setLocalNetworkAccess(access: LocalNetworkAccess) {
@@ -183,6 +208,7 @@ class SyncViewModel(
         _uiState.update { it.copy(localNetworkAccess = access, isPairing = false) }
         if (hasNetworkAccess()) {
             viewModelScope.launch { connectSavedDesktop(); updateDiscovery() }
+            pendingPairingLink?.let { link -> pendingPairingLink = null; pair(link) }
         } else {
             pairingJob?.cancel()
             reconciliationJob?.cancel()

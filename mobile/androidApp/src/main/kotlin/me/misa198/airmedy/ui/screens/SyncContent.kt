@@ -1,5 +1,6 @@
 package me.misa198.airmedy.ui.screens
 
+import me.misa198.airmedy.sync.SyncIncompatibility
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -93,8 +94,12 @@ internal fun SyncContent(
                     symbol = MaterialSymbols.DesktopWindows,
                     title = syncUiState.desktop.displayName,
                     description = stringResource(
-                        if (syncUiState.isMqttConnected) R.string.sync_paired_device_description
-                        else R.string.sync_ready_to_connect_description,
+                        when {
+                            syncUiState.isMqttConnected -> R.string.sync_paired_device_description
+                            syncUiState.incompatibility == SyncIncompatibility.MobileOutdated -> R.string.sync_incompatible_update_app
+                            syncUiState.incompatibility == SyncIncompatibility.DesktopOutdated -> R.string.sync_incompatible_update_desktop
+                            else -> R.string.sync_ready_to_connect_description
+                        },
                     ),
                     belowTitle = {
                         MqttConnectionBadge(

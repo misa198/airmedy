@@ -82,6 +82,8 @@
     <string name="sync_never_synced">Nunca sincronizado</string>
     <string name="sync_paired_device_description">Este telemóvel só pode estar ligado a um computador de cada vez. Revogue-o antes de emparelhar um novo.</string>
     <string name="sync_ready_to_connect_description">Pronto para ligar. Inicie a transmissão no Airmedy no seu computador; este ecrã ligar-se-á automaticamente.</string>
+    <string name="sync_incompatible_update_app">Atualize o Airmedy neste telefone para sincronizar com este computador. O pareamento é mantido.</string>
+    <string name="sync_incompatible_update_desktop">Atualize o Airmedy Desktop para sincronizar com este telefone. O pareamento é mantido.</string>
     <string name="sync_revoke">Revogar</string>
     <string name="sync_help">Saiba como conectar</string>
     <string name="sync_waiting_title">A aguardar aprovação do computador</string>
@@ -90,6 +92,7 @@
     <string name="sync_scan_description">Aponte a câmara para o código QR de emparelhamento exibido no Airmedy Desktop.</string>
     <string name="sync_scan_hint">Mantenha o código QR dentro da moldura.</string>
     <string name="sync_select_qr_image">Escolher imagem de QR</string>
+    <string name="sync_paste_link">Colar link de pareamento</string>
     <string name="sync_revoke_confirm_title">Desligar este computador?</string>
     <string name="sync_revoke_confirm_description">Isto remove a ligação deste telemóvel. O computador permanece autorizado até ser revogado no mesmo.</string>
     <string name="sync_error_already_paired">Desligue o computador atual antes de emparelhar outro.</string>
@@ -102,6 +105,7 @@
     <string name="sync_notification_channel">Sincronização da biblioteca</string>
     <string name="sync_notification_title">A sincronizar a biblioteca do Airmedy</string>
     <string name="sync_notification_connecting">A ligar ao computador…</string>
+    <string name="sync_notification_waiting">A aguardar que o computador prepare a biblioteca…</string>
     <string name="sync_notification_progress">A sincronizar %1$d%%</string>
     <string name="sync_notification_complete">Sincronização da biblioteca concluída</string>
     <string name="sync_notification_failed">A sincronização da biblioteca precisa de atenção</string>
@@ -394,8 +398,18 @@
     <string name="lyrics_data_sources">Fontes de dados</string>
     <string name="lyrics_preferred_source">Fonte preferida</string>
     <string name="lyrics_romanization">Ativar romanização</string>
-    <string name="lyrics_display">Visualização</string>
     <string name="lyrics_glow">Brilho da letra</string>
+    <string name="lyrics_plugin_providers">Provedores</string>
+    <string name="lyrics_plugin_formats">Formatos</string>
+    <string name="lyrics_format_plain_text">Texto simples</string>
+    <string name="lyrics_plugin_reorder">Reordenar %1$s</string>
+    <string name="lyrics_plugin_move_up">Mover para cima</string>
+    <string name="lyrics_plugin_move_down">Mover para baixo</string>
+    <string name="lyrics_plugins_load_error">Não foi possível carregar os plugins de letras.</string>
+    <string name="lyrics_plugins_save_error">Não foi possível salvar as configurações dos plugins de letras.</string>
+    <string name="lyrics_plugins_retry">Tentar novamente</string>
+    <string name="lyrics_plugins_install">Instalar plugin</string>
+    <string name="lyrics_plugins_install_error">Não foi possível instalar o plugin de letras. Verifique o arquivo ZIP.</string>
     <string name="lyrics_source_desktop">Sincronização do desktop</string>
     <string name="lyrics_source_auto_fetch">Obter automaticamente</string>
     <string name="lyrics_info_action">Informações das letras</string>

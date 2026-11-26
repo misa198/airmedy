@@ -60,8 +60,8 @@ class MobilePairingUseCase(
         val signature = identityProvider.sign(signingInput)
         if (signature.size != 64) return PairingResult.Failed(PairingFailure.Transport("Unable to sign pairing request"))
         val request = PairingProtocol.createRequest(discovery, mobile, requestId, nonce, issuedAt, signature)
-        val responseTopic = "airmedy/pairing/v1/${discovery.desktopId}/response/${mobile.id}"
-        val requestTopic = "airmedy/pairing/v1/${discovery.desktopId}/request"
+        val responseTopic = "airmedy/pairing/v2/${discovery.desktopId}/response/${mobile.id}"
+        val requestTopic = "airmedy/pairing/v2/${discovery.desktopId}/request"
         return when (val exchange = transport.exchange(discovery, responseTopic, requestTopic, PairingProtocol.encodeRequest(request))) {
             TransportResult.Timeout -> PairingResult.Failed(PairingFailure.TimedOut)
             is TransportResult.Failure -> PairingResult.Failed(PairingFailure.Transport(exchange.reason))

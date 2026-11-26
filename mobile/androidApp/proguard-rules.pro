@@ -20,9 +20,15 @@
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
 
-# JNI method names are resolved by FFmpeg's native player at runtime.
+# JNI method names are resolved by the native player and Lua bridge at runtime.
 -keepclasseswithmembernames class * {
     native <methods>;
+}
+-keepclassmembers class me.misa198.airmedy.lyrics.LuaPluginHost {
+    boolean shouldStop();
+    byte[] transform(int, byte[]);
+    byte[] get(byte[], byte[][]);
+    double score(byte[], byte[], double, byte[], byte[], long);
 }
 
 # ML Kit loads the bundled barcode pipeline by class name after R8 has run.
