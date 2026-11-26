@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
+  <channel>
+    <title>Airmedy Updates</title>
+    <link>https://github.com/misa198/airmedy/releases</link>
+    <description>Stable updates for Airmedy on macOS</description>
+  </channel>
+</rss>

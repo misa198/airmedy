@@ -1,0 +1,124 @@
+name: macOS Release
+
+on:
+  push:
+    tags:
+      - 'macos-v*'
+  workflow_dispatch:
+
+concurrency:
+  group: macos-release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.release.outputs.version }}
+      published: ${{ steps.release.outputs.published }}
+    steps:
+      - name: Check release tag and existing assets
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          if [[ ! "$GITHUB_REF_NAME" =~ ^macos-v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Expected tag macos-vX.Y.Z" >&2
+            exit 1
+          fi
+          version="${GITHUB_REF_NAME#macos-v}"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if release="$(gh release view "$GITHUB_REF_NAME" --json isDraft,isPrerelease)" &&
+             jq -e '.isDraft == false' <<< "$release" >/dev/null; then
+            jq -e '.isPrerelease == false' <<< "$release" >/dev/null
+            gh release download "$GITHUB_REF_NAME" --pattern sparkle-update.json --dir "$RUNNER_TEMP"
+            assets="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$GITHUB_REF_NAME" --jq '.assets')"
+            for arch in arm64 x86_64; do
+              dmg="Airmedy-$version-$arch.dmg"
+              jq -e --arg arch "$arch" --arg dmg "$dmg" --arg version "$version" --argjson assets "$assets" '
+                type == "array" and length == 2 and any(.[];
+                  . as $metadata | .arch == $arch and .version == $version and .name == $dmg and
+                  any($assets[]; .name == $dmg and .state == "uploaded" and .size == $metadata.size and .digest == ("sha256:" + $metadata.sha256))
+                )
+              ' "$RUNNER_TEMP/sparkle-update.json" >/dev/null
+            done
+            echo "published=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  build:
+    name: archive
+    needs: check
+    if: needs.check.outputs.published != 'true'
+    uses: ./.github/workflows/macos-build.yml
+
+  release:
+    needs: [check, build]
+    runs-on: xcode-27
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout macOS tag
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: Airmedy-macOS-*
+          path: ${{ runner.temp }}/macos-build
+          merge-multiple: true
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: macos-sparkle-signer
+          path: ${{ runner.temp }}/macos-build
+
+      - name: Extract built apps
+        shell: bash
+        run: |
+          artifacts="$RUNNER_TEMP/macos-build"
+          for arch in arm64 x86_64; do
+            ditto -x -k "$artifacts/Airmedy-macOS-$arch.zip" "$artifacts/$arch"
+          done
+          chmod +x "$artifacts/sign_update"
+
+      - name: Package and sign updates
+        env:
+          AIRMEDY_SPARKLE_PUBLIC_KEY: ${{ vars.AIRMEDY_SPARKLE_PUBLIC_KEY }}
+          AIRMEDY_SPARKLE_PRIVATE_KEY: ${{ secrets.AIRMEDY_SPARKLE_PRIVATE_KEY }}
+        shell: bash
+        run: |
+          artifacts="$RUNNER_TEMP/macos-build"
+          output="$RUNNER_TEMP/macos-release"
+          for arch in arm64 x86_64; do
+            bash scripts/package-macos-update.sh "$GITHUB_REF_NAME" "$arch" \
+              "$artifacts/$arch" "$artifacts/sign_update" "$output"
+          done
+          jq -es 'select(.[0].build == .[1].build)' \
+            "$output/sparkle-update-arm64.json" "$output/sparkle-update-x86_64.json" > "$output/sparkle-update.json"
+
+      - name: Upload assets to draft GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.check.outputs.version }}
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP/macos-release"
+          assets=("Airmedy-$VERSION-arm64.dmg" "Airmedy-$VERSION-x86_64.dmg" "sparkle-update.json")
+          shasum -a 256 -- "${assets[@]}" > SHA256SUMS
+
+          if ! gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release create "$GITHUB_REF_NAME" --draft --latest=false --verify-tag \
+              --title "Airmedy $VERSION" --generate-notes
+          fi
+          if [[ "$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq '.isDraft')" != true ]]; then
+            echo "Release is already public. Published assets are immutable." >&2
+            exit 1
+          fi
+          gh release upload "$GITHUB_REF_NAME" --clobber "${assets[@]}" SHA256SUMS

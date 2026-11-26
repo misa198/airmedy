@@ -1,0 +1,44 @@
+name: macOS Tag
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'macOS version (e.g. 2.0.0)'
+        required: true
+        type: string
+
+concurrency:
+  group: macos-tag-main
+  cancel-in-progress: false
+
+permissions:
+  actions: write
+  contents: write
+
+jobs:
+  tag:
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Bump macOS version and create tag
+        id: tag
+        uses: actions/github-script@v7
+        env:
+          MACOS_VERSION: ${{ inputs.version }}
+        with:
+          result-encoding: string
+          script: |
+            const bump = require('./scripts/bump-macos-version.cjs')
+            return await bump({ github, context, version: process.env.MACOS_VERSION })
+
+      # Tags created with GITHUB_TOKEN need an explicit dispatch to run Release.
+      - name: Dispatch macOS Release for the tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MACOS_TAG: ${{ steps.tag.outputs.result }}
+        run: gh workflow run macos-release.yml --repo "$GITHUB_REPOSITORY" --ref "$MACOS_TAG"

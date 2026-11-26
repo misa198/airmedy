@@ -1,0 +1,9 @@
+{
+  "api_version": 1,
+  "type": "lyrics_provider",
+  "id": "lrclib",
+  "name": "LRCLIB",
+  "entry": "main.lua",
+  "allowed_hosts": ["lrclib.net"],
+  "formats": ["PLAIN_TEXT", "LRC"]
+}

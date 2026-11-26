@@ -1,0 +1,8 @@
+{
+  "desktop": {
+    "tag": "v1.4.0"
+  },
+  "android": {
+    "tag": "mobile-v1.3.0"
+  }
+}
