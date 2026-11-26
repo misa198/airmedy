@@ -188,9 +188,24 @@ actor MobileLibrarySyncService {
             await self?.handle(request) ?? .error(status: 503)
         }
         try await subscribe(desktopID: identity.deviceID)
-        scope = try await reconcile(deviceID: deviceID, scope: scope, host: host, identity: identity, privateKey: privateKey)
-        try Task.checkCancellation()
-        scope = try await normalize(scope)
+        // From the reconciliation request until the plan is announced, the mobile holds its session
+        // open for the plan; tell it when none will come.
+        do {
+            scope = try await reconcile(deviceID: deviceID, scope: scope, host: host, identity: identity, privateKey: privateKey)
+            try Task.checkCancellation()
+            return try await announcePlan(deviceID: deviceID, scope: scope, host: host, identity: identity,
+                                          privateKey: privateKey, replace: replace)
+        } catch {
+            let reason: MobileSyncProtocol.AbortReason = error is CancellationError || Task.isCancelled ? .cancelled : .failed
+            // Detached from this task's cancellation so a cancelled Sync still notifies the mobile.
+            await Task { await self.publishAbort(deviceID: deviceID, reason: reason, identity: identity, privateKey: privateKey) }.value
+            throw error
+        }
+    }
+
+    private func announcePlan(deviceID: String, scope reconciled: MobileSyncScope, host: String, identity: PairingIdentity,
+                              privateKey: Data, replace: Bool) async throws -> MobileSyncPlan {
+        let scope = try await normalize(reconciled)
         let current = try await status(deviceID: deviceID)
         if let current, current.isActive {
             guard current.scope.sameSelection(as: scope) || replace else { throw MobileSyncError.replaceRequired }
@@ -216,6 +231,23 @@ actor MobileLibrarySyncService {
                                  payload: payload.data)
         emit(plan)
         return plan
+    }
+
+    /// Best effort: a mobile that misses it keeps waiting until its own plan timeout or session loss.
+    private func publishAbort(deviceID: String, reason: MobileSyncProtocol.AbortReason, identity: PairingIdentity,
+                              privateKey: Data) async {
+        do {
+            let issuedAt = Int64(now().timeIntervalSince1970 * 1000)
+            let unsigned = MobileSyncProtocol.syncAborted(desktopID: identity.deviceID, mobileID: deviceID, reason: reason,
+                                                          issuedAt: issuedAt, signature: "")
+            let signature = Base64URL.encode(try crypto.sign(unsigned.data, privateKey: privateKey))
+            let payload = MobileSyncProtocol.syncAborted(desktopID: identity.deviceID, mobileID: deviceID, reason: reason,
+                                                         issuedAt: issuedAt, signature: signature)
+            try await broker.publish(topic: MobileSyncProtocol.abortTopic(desktopID: identity.deviceID, mobileID: deviceID),
+                                     payload: payload.data)
+        } catch {
+            report("notify mobile that sync preparation stopped", String(describing: error))
+        }
     }
 
     /// Keeps the wire scope to user-selectable playlists; Favorites and smart playlists are separate.

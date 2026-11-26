@@ -75,7 +75,6 @@ nonisolated enum PairingError: Error, Sendable, Equatable {
 nonisolated enum MobilePairingPolicy {
     static let pendingTTL: TimeInterval = 120
     static let seenTTL: TimeInterval = 600
-    static let broadcastTTL: TimeInterval = 30
     static let clockSkew: TimeInterval = 300
     static let fallbackDesktopName = "Airmedy Desktop"
 

@@ -19,6 +19,7 @@ import me.misa198.airmedy.pairing.PairedDesktop
 internal const val ProtocolVersion = 1
 private const val RequestType = "library.sync.request"
 private const val ReceiptType = "library.sync.receipt"
+private const val AbortType = "library.sync.aborted"
 private const val ClockSkewMillis = 5 * 60 * 1000L
 
 @Serializable
@@ -30,6 +31,18 @@ data class LibrarySyncRequest(
     @SerialName("mobile_id") val mobileId: String,
     @SerialName("manifest_url") val manifestUrl: String,
     @SerialName("manifest_hash") val manifestHash: String,
+    @SerialName("issued_at") val issuedAt: Long,
+    val signature: String,
+)
+
+/** The desktop stopped preparing a plan after reconciliation; no plan follows. */
+@Serializable
+data class LibrarySyncAbort(
+    val version: Int,
+    val type: String,
+    @SerialName("desktop_id") val desktopId: String,
+    @SerialName("mobile_id") val mobileId: String,
+    val reason: String,
     @SerialName("issued_at") val issuedAt: Long,
     val signature: String,
 )
@@ -133,11 +146,36 @@ object LibrarySyncProtocol {
         LibrarySyncReceipt.serializer(), receipt.copy(signature = ""),
     )
 
+    fun abortSigningInput(abort: LibrarySyncAbort): String = json.encodeToString(
+        LibrarySyncAbort.serializer(), abort.copy(signature = ""),
+    )
+
+    fun abortTopic(desktopId: String, mobileId: String): String =
+        "airmedy/library-sync/v1/$desktopId/$mobileId/aborted"
+
     fun receiptTopic(desktopId: String, mobileId: String): String =
         "airmedy/library-sync/v1/$desktopId/$mobileId/receipt"
 
     fun requestTopic(desktopId: String, mobileId: String): String =
         "airmedy/library-sync/v1/$desktopId/$mobileId/request"
+}
+
+/** Accepts only a fresh abort notice signed by the paired desktop for this mobile. */
+class LibrarySyncAbortVerifier(
+    private val identityProvider: PairingIdentityProvider,
+    private val clock: LibrarySyncClock,
+) {
+    suspend fun accepts(payload: String, desktop: PairedDesktop): Boolean {
+        val abort = runCatching { LibrarySyncProtocol.json.decodeFromString(LibrarySyncAbort.serializer(), payload) }
+            .getOrElse { return false }
+        val mobile = identityProvider.identity()
+        if (abort.version != ProtocolVersion || abort.type != AbortType ||
+            abort.desktopId != desktop.desktopId || abort.mobileId != mobile.id ||
+            kotlin.math.abs(clock.nowMillis() - abort.issuedAt) > ClockSkewMillis
+        ) return false
+        val signature = Base64Url.decodeExact(abort.signature, 64) ?: return false
+        return identityProvider.verify(desktop.publicKey, LibrarySyncProtocol.abortSigningInput(abort).encodeToByteArray(), signature)
+    }
 }
 
 class LibrarySyncCoordinator(

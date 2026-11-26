@@ -49,15 +49,32 @@ nonisolated protocol SyncBroker: Sendable {
     func isRunning() async -> Bool
     /// Force-closes the trusted sync session of `deviceID`, if any.
     func disconnect(deviceID: String) async
+    /// Closes sessions accepted on a local IPv4 address this Mac no longer has. A peer on a vanished
+    /// interface sends nothing more, so waiting for its keep-alive would leave it Online for a minute.
+    func closeSessions(unreachableFrom localAddresses: Set<String>) async
     func publish(topic: String, payload: Data) async throws
     /// Registers a desktop-side handler; `+` matches one topic level.
     func subscribe(_ filter: String, handler: @escaping @Sendable (Data) -> Void) async throws
 }
 
-/// Short-lived LAN discovery of an already trusted desktop.
+/// LAN discovery of an already trusted desktop. The record carries only the route and an opaque
+/// token; it never contains the desktop UUID, a key or authorization.
 nonisolated protocol PairingAdvertiser: Sendable {
-    func advertise(deviceID: String, port: Int) async throws
+    /// Registers (or replaces) the record with the current LAN address.
+    func advertise(token: String, port: Int) async throws
     func stopAdvertising() async
+}
+
+/// Host changes that affect the advertised record.
+nonisolated enum LocalNetworkEvent: Sendable, Equatable {
+    /// The set of usable network interfaces or addresses changed.
+    case pathChanged
+    case willSleep
+    case didWake
+}
+
+nonisolated protocol LocalNetworkEvents: Sendable {
+    func events() -> AsyncStream<LocalNetworkEvent>
 }
 
 nonisolated struct LocalNetworkAddress: Sendable, Equatable, Identifiable {

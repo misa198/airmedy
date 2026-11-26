@@ -7,16 +7,26 @@ nonisolated struct PairingStatus: Sendable, Equatable {
     var desktopName = MobilePairingPolicy.fallbackDesktopName
     var publicKey = Data()
     var failed = false
-    var broadcastUntil: Date?
+    var discovery: PairingDiscoveryState = .inactive
     var addresses: [LocalNetworkAddress] = []
-
-    var isBroadcasting: Bool { broadcastUntil != nil }
 
     func pairingURI(host: String) -> String? {
         guard running, port > 0, !deviceID.isEmpty, publicKey.count == 32, !host.isEmpty else { return nil }
         return PairingProtocol.discoveryURI(host: host, port: port, desktopID: deviceID,
                                             desktopName: desktopName, publicKey: publicKey)
     }
+}
+
+/// Whether trusted mobiles can find this desktop on the LAN.
+nonisolated enum PairingDiscoveryState: Sendable, Equatable {
+    /// The broker is not running.
+    case inactive
+    /// The record is registered with the current LAN address.
+    case active
+    /// Withdrawn while the Mac sleeps, so a Bonjour Sleep Proxy never wakes it.
+    case suspended
+    /// No usable LAN address or registration failed; retried on the next network change.
+    case unavailable
 }
 
 nonisolated enum PairingEvent: Sendable, Equatable {
@@ -46,6 +56,8 @@ actor PairingService {
     private let broker: any SyncBroker
     private let advertiser: any PairingAdvertiser
     private let network: any LocalNetworkAddresses
+    private let networkEvents: any LocalNetworkEvents
+    private let refreshDelay: Duration
     private let hostName: @Sendable () -> String?
     private let now: @Sendable () -> Date
     private let onDeviceOffline: @Sendable (String) async -> Void
@@ -59,13 +71,16 @@ actor PairingService {
     private var seen: [String: Date] = [:]
     private var online: Set<String> = []
     private var sessionInfo: [String: SessionInfo] = [:]
-    private var broadcastUntil: Date?
-    private var broadcastExpiry: Task<Void, Never>?
+    private var discovery: PairingDiscoveryState = .inactive
+    private var sleeping = false
+    private var networkLoop: Task<Void, Never>?
+    private var pendingRefresh: Task<Void, Never>?
     private var expiryLoop: Task<Void, Never>?
     private var subscribers: [UUID: AsyncStream<PairingEvent>.Continuation] = [:]
 
     init(repository: any PairingRepository, keys: any PairingKeyStore, crypto: any SyncCrypto,
          broker: any SyncBroker, advertiser: any PairingAdvertiser, network: any LocalNetworkAddresses,
+         networkEvents: any LocalNetworkEvents, refreshDelay: Duration = .seconds(1),
          hostName: @escaping @Sendable () -> String? = { nil }, now: @escaping @Sendable () -> Date = { Date() },
          onDeviceOffline: @escaping @Sendable (String) async -> Void = { _ in },
          report: @escaping @Sendable (String, String) -> Void = { _, _ in }) {
@@ -75,6 +90,8 @@ actor PairingService {
         self.broker = broker
         self.advertiser = advertiser
         self.network = network
+        self.networkEvents = networkEvents
+        self.refreshDelay = refreshDelay
         self.hostName = hostName
         self.now = now
         self.onDeviceOffline = onDeviceOffline
@@ -85,6 +102,7 @@ actor PairingService {
 
     /// Starts the broker; a failure is recorded for Retry rather than thrown.
     func start() async {
+        observeNetwork()
         do { try await startBroker() } catch {
             failed = true
             report("mobile pairing is unavailable", String(describing: error))
@@ -92,8 +110,12 @@ actor PairingService {
         }
     }
 
+    /// Restarts a failed broker, or re-registers discovery when only the advertisement failed.
     func retry() async throws {
-        guard !(await broker.isRunning()) else { return }
+        if await broker.isRunning() {
+            await refreshAdvertising()
+            return
+        }
         do { try await startBroker() } catch {
             failed = true
             publish(.statusChanged)
@@ -102,7 +124,12 @@ actor PairingService {
     }
 
     func shutdown() async {
-        await stopBroadcast()
+        networkLoop?.cancel()
+        networkLoop = nil
+        pendingRefresh?.cancel()
+        pendingRefresh = nil
+        await advertiser.stopAdvertising()
+        discovery = .inactive
         expiryLoop?.cancel()
         expiryLoop = nil
         await broker.stop()
@@ -144,6 +171,7 @@ actor PairingService {
                 }
             }
         }
+        await refreshAdvertising()
         publish(.statusChanged)
     }
 
@@ -187,7 +215,7 @@ actor PairingService {
     func status() async -> PairingStatus {
         PairingStatus(running: await broker.isRunning(), port: port, deviceID: identity?.deviceID ?? "",
                       desktopName: MobilePairingPolicy.desktopName(hostName()), publicKey: identity?.publicKey ?? Data(),
-                      failed: failed, broadcastUntil: broadcastUntil, addresses: await network.addresses())
+                      failed: failed, discovery: discovery, addresses: await network.addresses())
     }
 
     /// The single verified pending request, if the user has not answered it yet.
@@ -236,34 +264,72 @@ actor PairingService {
         publish(.devicesChanged)
     }
 
-    /// Advertises the endpoint over mDNS for at most 30 seconds; a second press restarts the window.
-    func startBroadcast() async throws {
-        if !(await broker.isRunning()) { try await retry() }
-        guard let identity, port > 0 else { throw PairingError.unavailable }
-        await stopBroadcast(notify: false)
-        do { try await advertiser.advertise(deviceID: identity.deviceID, port: port) } catch {
-            publish(.statusChanged)
-            throw PairingError.broadcastUnavailable
+    // MARK: Discovery
+
+    private func observeNetwork() {
+        guard networkLoop == nil else { return }
+        let events = networkEvents.events()
+        networkLoop = Task { [weak self] in
+            for await event in events { await self?.handle(event) }
         }
-        let until = now().addingTimeInterval(MobilePairingPolicy.broadcastTTL)
-        broadcastUntil = until
-        broadcastExpiry = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(MobilePairingPolicy.broadcastTTL))
-            guard !Task.isCancelled else { return }
-            await self?.stopBroadcast()
-        }
-        publish(.statusChanged)
     }
 
-    func stopBroadcast() async { await stopBroadcast(notify: true) }
+    func handle(_ event: LocalNetworkEvent) async {
+        switch event {
+        case .pathChanged:
+            // Interface changes arrive in bursts; register once the address settles.
+            pendingRefresh?.cancel()
+            let delay = refreshDelay
+            pendingRefresh = Task { [weak self] in
+                try? await Task.sleep(for: delay)
+                guard !Task.isCancelled else { return }
+                await self?.closeUnreachableSessions()
+                await self?.refreshAdvertising()
+            }
+        case .willSleep:
+            sleeping = true
+            pendingRefresh?.cancel()
+            pendingRefresh = nil
+            await advertiser.stopAdvertising()
+            if discovery != .inactive { setDiscovery(.suspended) }
+        case .didWake:
+            sleeping = false
+            await refreshAdvertising()
+        }
+    }
 
-    private func stopBroadcast(notify: Bool) async {
-        broadcastExpiry?.cancel()
-        broadcastExpiry = nil
-        let changed = broadcastUntil != nil
-        broadcastUntil = nil
-        if changed { await advertiser.stopAdvertising() }
-        if changed, notify { publish(.statusChanged) }
+    /// A session on an interface this Mac lost is gone; mark it Offline now instead of after keep-alive.
+    private func closeUnreachableSessions() async {
+        guard await broker.isRunning() else { return }
+        await broker.closeSessions(unreachableFrom: Set(await network.addresses().map(\.ip)))
+    }
+
+    /// Registers the record with the current LAN address while the broker runs and the Mac is awake.
+    private func refreshAdvertising() async {
+        guard let identity, port > 0, await broker.isRunning() else { return }
+        guard !sleeping else { return }
+        let token = PairingProtocol.discoveryToken(publicKey: identity.publicKey) { crypto.sha256($0) }
+        let state: PairingDiscoveryState
+        do {
+            try await advertiser.advertise(token: token, port: port)
+            state = .active
+        } catch {
+            if discovery != .unavailable { report("mobile discovery is unavailable", String(describing: error)) }
+            state = .unavailable
+        }
+        // Sleep may have begun while registering; never leave a record behind for the sleep proxy.
+        if sleeping {
+            await advertiser.stopAdvertising()
+            setDiscovery(.suspended)
+            return
+        }
+        setDiscovery(state)
+    }
+
+    private func setDiscovery(_ state: PairingDiscoveryState) {
+        guard discovery != state else { return }
+        discovery = state
+        publish(.statusChanged)
     }
 
     // MARK: Broker callbacks

@@ -21,7 +21,9 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import me.misa198.airmedy.pairing.MobileIdentity
 import me.misa198.airmedy.pairing.MobilePlatform
+import me.misa198.airmedy.pairing.DesktopRouteStore
 import me.misa198.airmedy.pairing.PairedDesktop
+import me.misa198.airmedy.pairing.PairingEndpoint
 import me.misa198.airmedy.pairing.PairingBindingStore
 import me.misa198.airmedy.pairing.PairingIdentityProvider
 import net.i2p.crypto.eddsa.EdDSAEngine
@@ -42,8 +44,11 @@ private val DesktopPublicKey = stringPreferencesKey("desktop_public_key")
 private val DesktopHostKey = stringPreferencesKey("desktop_host")
 private val DesktopPortKey = stringPreferencesKey("desktop_port")
 private val LastSyncedAtKey = longPreferencesKey("last_synced_at")
+private val VerifiedRouteDesktopKey = stringPreferencesKey("verified_route_desktop_id")
+private val VerifiedRouteHostKey = stringPreferencesKey("verified_route_host")
+private val VerifiedRoutePortKey = stringPreferencesKey("verified_route_port")
 
-class PairingPreferences(private val context: Context) : PairingIdentityProvider, PairingBindingStore {
+class PairingPreferences(private val context: Context) : PairingIdentityProvider, PairingBindingStore, DesktopRouteStore {
     private val mutex = Mutex()
     private var key: EdDSAPrivateKey? = null
 
@@ -74,9 +79,29 @@ class PairingPreferences(private val context: Context) : PairingIdentityProvider
         }
     }
 
+    /** Kept apart from the QR route, which stays the fallback; scoped to the desktop that accepted it. */
+    override suspend fun lastVerifiedRoute(desktopId: String): PairingEndpoint? {
+        val preferences = context.pairingDataStore.data.first()
+        if (preferences[VerifiedRouteDesktopKey] != desktopId) return null
+        val host = preferences[VerifiedRouteHostKey] ?: return null
+        val port = preferences[VerifiedRoutePortKey]?.toIntOrNull()?.takeIf { it in 1..65535 } ?: return null
+        return PairingEndpoint(host, port)
+    }
+
+    override suspend fun saveVerifiedRoute(desktopId: String, endpoint: PairingEndpoint) {
+        context.pairingDataStore.edit { preferences ->
+            preferences[VerifiedRouteDesktopKey] = desktopId
+            preferences[VerifiedRouteHostKey] = endpoint.host
+            preferences[VerifiedRoutePortKey] = endpoint.port.toString()
+        }
+    }
+
     override suspend fun clear() {
         context.pairingDataStore.edit { preferences ->
-            listOf(DesktopIdKey, DesktopNameKey, DesktopPublicKey, DesktopHostKey, DesktopPortKey).forEach(preferences::remove)
+            listOf(
+                DesktopIdKey, DesktopNameKey, DesktopPublicKey, DesktopHostKey, DesktopPortKey,
+                VerifiedRouteDesktopKey, VerifiedRouteHostKey, VerifiedRoutePortKey,
+            ).forEach(preferences::remove)
             preferences.remove(LastSyncedAtKey)
         }
     }

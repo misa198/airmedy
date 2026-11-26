@@ -81,7 +81,7 @@
     <string name="sync_last_synced">Ultima sincronizzazione: %1$s</string>
     <string name="sync_never_synced">Mai sincronizzato</string>
     <string name="sync_paired_device_description">Questo telefono può connettersi a un desktop alla volta. Revocalo prima di associarne uno nuovo.</string>
-    <string name="sync_ready_to_connect_description">Pronto per la connessione. Avvia la trasmissione in Airmedy sul desktop; questa schermata si connetterà automaticamente.</string>
+    <string name="sync_ready_to_connect_description">Pronto per la connessione. Tieni Airmedy aperto sul desktop nella stessa rete; questo dispositivo si riconnetterà automaticamente.</string>
     <string name="sync_incompatible_update_app">Aggiorna Airmedy su questo telefono per sincronizzare con questo desktop. L’associazione resta attiva.</string>
     <string name="sync_incompatible_update_desktop">Aggiorna Airmedy Desktop per sincronizzare con questo telefono. L’associazione resta attiva.</string>
     <string name="sync_revoke">Revoca</string>

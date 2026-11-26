@@ -93,6 +93,17 @@ nonisolated enum PairingProtocol {
         ]).data
     }
 
+    /// `_airmedy-pair._tcp` TXT record version.
+    static let discoveryVersion = 2
+    private static let discoveryContext = "airmedy-discovery-v1"
+
+    /// Opaque LAN identifier of a desktop: only devices that hold its public key (from the QR) can
+    /// match it, and observers on the LAN never see the desktop UUID.
+    /// `base64url(SHA-256("airmedy-discovery-v1" ‖ publicKey)[0..<16])`.
+    static func discoveryToken(publicKey: Data, sha256: (Data) -> Data) -> String {
+        Base64URL.encode(sha256(Data(discoveryContext.utf8) + publicKey).prefix(16))
+    }
+
     /// `airmedy://pair/v2?...` with one selected LAN IPv4 address.
     static func discoveryURI(host: String, port: Int, desktopID: String, desktopName: String, publicKey: Data) -> String {
         var components = URLComponents()

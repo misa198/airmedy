@@ -239,7 +239,6 @@ internal fun AppDestinationContent(
     val onPairingQrScanned = settings.onPairingQrScanned
     val onUnpair = settings.onUnpair
     val onSyncScreenVisible = settings.onSyncScreenVisible
-    val onSyncScreenHidden = settings.onSyncScreenHidden
     val lastFmStatus = settings.lastFmStatus
     val onLastFmConnect = settings.onLastFmConnect
     val onLastFmDisconnect = settings.onLastFmDisconnect
@@ -403,7 +402,6 @@ internal fun AppDestinationContent(
                                 onUnpair = onUnpair,
                                 onOpenExternalUrl = { url -> onIntent(AppIntent.OpenExternalUrl(url)) },
                                 onScreenVisible = onSyncScreenVisible,
-                                onScreenHidden = onSyncScreenHidden,
                                 modifier = settingsPageModifier,
                             )
                             AppStackPage.SettingsPlayback -> PlaybackSettingsContent(

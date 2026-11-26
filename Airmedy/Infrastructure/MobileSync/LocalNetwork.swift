@@ -1,5 +1,7 @@
+import AppKit
 import Darwin
 import Foundation
+import Network
 import SystemConfiguration
 import dnssd
 
@@ -59,27 +61,29 @@ nonisolated struct SystemNetworkAddresses: LocalNetworkAddresses {
     }
 }
 
-/// `_airmedy-pair._tcp` record for an already trusted desktop. The record carries only
-/// `ip`, `port` and `device_id`; it never contains a key or authorization.
+/// `_airmedy-pair._tcp` record for an already trusted desktop. TXT v2 carries `v`, `ip`, `port` and
+/// the opaque `id` token. The instance name is fixed so it reveals neither the desktop UUID nor the
+/// computer name; mDNSResponder renames it on conflict.
 actor DNSServicePairingAdvertiser: PairingAdvertiser {
+    private static let instanceName = "Airmedy"
     private var reference: DNSServiceRef?
 
-    func advertise(deviceID: String, port: Int) throws {
+    func advertise(token: String, port: Int) throws {
         stopAdvertising()
         // Keep the Bonjour announcement on an ordinary LAN route.
         guard let ip = SystemNetworkAddresses.current().first(where: { $0.kind != .vpn && $0.kind != .linkLocal })?.ip,
-              (1...65_535).contains(port) else {
+              (1...65_535).contains(port), !token.isEmpty else {
             throw PairingError.broadcastUnavailable
         }
         var txt = Data()
-        for field in ["ip=\(ip)", "port=\(port)", "device_id=\(deviceID)"] {
+        for field in ["v=\(PairingProtocol.discoveryVersion)", "ip=\(ip)", "port=\(port)", "id=\(token)"] {
             let bytes = Data(field.utf8)
             txt.append(UInt8(bytes.count))
             txt.append(bytes)
         }
         var created: DNSServiceRef?
         let status = txt.withUnsafeBytes { buffer in
-            DNSServiceRegister(&created, 0, 0, "Airmedy-\(deviceID)", "_airmedy-pair._tcp", "local.", nil,
+            DNSServiceRegister(&created, 0, 0, Self.instanceName, "_airmedy-pair._tcp", "local.", nil,
                                UInt16(port).bigEndian, UInt16(buffer.count), buffer.baseAddress, nil, nil)
         }
         guard status == kDNSServiceErr_NoError, let created else { throw PairingError.broadcastUnavailable }
@@ -91,5 +95,46 @@ actor DNSServicePairingAdvertiser: PairingAdvertiser {
         guard let reference else { return }
         DNSServiceRefDeallocate(reference)
         self.reference = nil
+    }
+}
+
+/// Path changes from `NWPathMonitor` plus system sleep and wake. Each stream owns its monitor and
+/// observers and releases them when the consumer stops iterating.
+nonisolated struct SystemLocalNetworkEvents: LocalNetworkEvents {
+    func events() -> AsyncStream<LocalNetworkEvent> {
+        let (stream, continuation) = AsyncStream<LocalNetworkEvent>.makeStream(bufferingPolicy: .bufferingNewest(8))
+        let monitor = NWPathMonitor()
+        monitor.pathUpdateHandler = { _ in continuation.yield(.pathChanged) }
+        monitor.start(queue: DispatchQueue(label: "airmedy.mobile-sync.network-path"))
+        // NSWorkspace observers belong to the main actor.
+        let power = Task { @MainActor in PowerObservers(continuation) }
+        continuation.onTermination = { _ in
+            monitor.cancel()
+            Task { @MainActor in await power.value.stop() }
+        }
+        return stream
+    }
+}
+
+/// Workspace sleep and wake observers, removed by `stop()` when the stream terminates.
+@MainActor private final class PowerObservers {
+    private var tokens: [any NSObjectProtocol]
+
+    init(_ continuation: AsyncStream<LocalNetworkEvent>.Continuation) {
+        let center = NSWorkspace.shared.notificationCenter
+        tokens = [
+            center.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: nil) { _ in
+                continuation.yield(.willSleep)
+            },
+            center.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: nil) { _ in
+                continuation.yield(.didWake)
+            },
+        ]
+    }
+
+    func stop() {
+        let center = NSWorkspace.shared.notificationCenter
+        for token in tokens { center.removeObserver(token) }
+        tokens = []
     }
 }

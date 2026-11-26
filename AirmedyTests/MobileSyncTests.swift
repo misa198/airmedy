@@ -13,8 +13,7 @@ final class MobileSyncTests: XCTestCase {
     func testPairingKeyFilePersistsPrivatelyWithoutOverwriting() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         defer { try? FileManager.default.removeItem(at: directory) }
-        let repository = SQLiteStore()
-        let keys = FilePairingKeyStore(dataDirectory: directory, repository: repository)
+        let keys = FilePairingKeyStore(dataDirectory: directory)
         let missing = try await keys.load()
         XCTAssertNil(missing)
 
@@ -25,7 +24,7 @@ final class MobileSyncTests: XCTestCase {
             XCTFail("Overwriting an existing key must fail")
         } catch CocoaError.fileWriteFileExists {}
 
-        let reopened = FilePairingKeyStore(dataDirectory: directory, repository: repository)
+        let reopened = FilePairingKeyStore(dataDirectory: directory)
         let restored = try await reopened.load()
         XCTAssertEqual(restored, key)
         let folder = directory.appendingPathComponent("mobile-pairing")
@@ -37,19 +36,22 @@ final class MobileSyncTests: XCTestCase {
     }
 
     func testMissingPairingKeyPreservesTrustUntilDevicesAreRemoved() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
         let store = try await makeStore()
         let identity = PairingIdentity(deviceID: UUID().uuidString.lowercased(), publicKey: Data(repeating: 1, count: 32))
         try await store.savePairingIdentity(identity)
         let device = TrustedMobileDevice(deviceID: mobileID, publicKey: Data(repeating: 2, count: 32),
                                          displayName: "Pixel", platform: "android", pairedAt: Date(), lastSeenAt: Date())
         try await store.saveTrustedDevice(device)
-        let keys = MemoryKeys()
+        let keys = FilePairingKeyStore(dataDirectory: directory)
         let service = PairingService(repository: store, keys: keys, crypto: crypto, broker: FakeBroker(),
-                                     advertiser: FakeAdvertiser(), network: FakeNetwork())
+                                     advertiser: FakeAdvertiser(), network: FakeNetwork(),
+                                     networkEvents: FakeNetworkEvents())
         await service.start()
         let unavailable = await service.status()
         XCTAssertFalse(unavailable.running)
-        let missing = await keys.load()
+        let missing = try await keys.load()
         XCTAssertNil(missing)
         let previous = try await store.pairingIdentity()
         XCTAssertEqual(previous, identity)
@@ -58,7 +60,7 @@ final class MobileSyncTests: XCTestCase {
 
         try await service.revoke(deviceID: mobileID)
         try await service.retry()
-        let key = await keys.load()
+        let key = try await keys.load()
         let expectedKey = try crypto.publicKey(for: XCTUnwrap(key))
         let recovered = try await store.pairingIdentity()
         XCTAssertEqual(recovered, PairingIdentity(deviceID: identity.deviceID, publicKey: expectedKey))
@@ -88,7 +90,8 @@ final class MobileSyncTests: XCTestCase {
         let store = try await makeStore()
         let broker = FakeBroker()
         let service = PairingService(repository: store, keys: MemoryKeys(), crypto: crypto, broker: broker,
-                                     advertiser: FakeAdvertiser(), network: FakeNetwork())
+                                     advertiser: FakeAdvertiser(), network: FakeNetwork(),
+                                     networkEvents: FakeNetworkEvents())
         await service.start()
         let status = await service.status()
         XCTAssertTrue(status.running)
@@ -134,7 +137,8 @@ final class MobileSyncTests: XCTestCase {
     func testPairingIgnoresForgedAndExpiredRequests() async throws {
         let store = try await makeStore()
         let service = PairingService(repository: store, keys: MemoryKeys(), crypto: crypto, broker: FakeBroker(),
-                                     advertiser: FakeAdvertiser(), network: FakeNetwork())
+                                     advertiser: FakeAdvertiser(), network: FakeNetwork(),
+                                     networkEvents: FakeNetworkEvents())
         await service.start()
         let status = await service.status()
         let mobile = Curve25519.Signing.PrivateKey()
@@ -401,6 +405,93 @@ final class MobileSyncTests: XCTestCase {
         await service.shutdown()
     }
 
+    func testCancelledPreparationAfterReconciliationNotifiesTheMobile() async throws {
+        let (service, broker, desktopKey) = try await makePreparingService()
+        // Cancel while the desktop waits for the reconciliation result.
+        await broker.setOnPublish { [mobileID] topic, _ in
+            guard topic.hasPrefix("airmedy/playlist-sync/") else { return }
+            Task { try? await service.cancel(deviceID: mobileID) }
+        }
+        do {
+            _ = try await service.sync(deviceID: mobileID, scope: .all, host: "192.168.1.10", replace: false)
+            XCTFail("A cancelled Sync must not return a plan")
+        } catch {}
+        try assertAbort(await broker.published, reason: "cancelled", desktopKey: desktopKey)
+    }
+
+    func testFailedPreparationAfterReconciliationNotifiesTheMobile() async throws {
+        let (service, broker, desktopKey) = try await makePreparingService()
+        await answerReconciliation(service, broker: broker)
+        await broker.failPublishes(withPrefix: MobileSyncProtocol.requestTopic(desktopID: Self.desktopID, mobileID: mobileID))
+        do {
+            _ = try await service.sync(deviceID: mobileID, scope: .all, host: "192.168.1.10", replace: false)
+            XCTFail("The plan announcement failed")
+        } catch {}
+        try assertAbort(await broker.published, reason: "failed", desktopKey: desktopKey)
+    }
+
+    func testPreparationRejectedBeforeReconciliationSendsNoAbort() async throws {
+        let (service, broker, _) = try await makePreparingService(paired: false)
+        do {
+            _ = try await service.sync(deviceID: mobileID, scope: .all, host: "192.168.1.10", replace: false)
+            XCTFail("An untrusted device cannot sync")
+        } catch {}
+        let published = await broker.published
+        XCTAssertTrue(published.isEmpty)
+    }
+
+    private static let desktopID = "22222222-2222-4222-8222-222222222222"
+    private static let reconcilingMobile = Curve25519.Signing.PrivateKey()
+
+    private func makePreparingService(paired: Bool = true) async throws
+        -> (MobileLibrarySyncService, FakeBroker, Curve25519.Signing.PrivateKey) {
+        let (store, _) = try await makeStoreWithConnection(tracks: [])
+        let desktopKey = Curve25519.Signing.PrivateKey()
+        try await store.savePairingIdentity(PairingIdentity(deviceID: Self.desktopID, publicKey: desktopKey.publicKey.rawRepresentation))
+        if paired { try await pair(store, key: Self.reconcilingMobile.publicKey.rawRepresentation) }
+        let broker = FakeBroker()
+        let folder = try temporaryDirectory()
+        let service = MobileLibrarySyncService(
+            repository: store, pairing: store, keys: MemoryKeys(desktopKey.rawRepresentation), crypto: crypto, broker: broker,
+            server: FakeServer(),
+            files: NativeMobileSyncFiles(files: NativeLibraryFiles(), artwork: DiskArtworkCache(directory: folder),
+                                         artworkDirectory: folder),
+            lyrics: lyricsService(store, files: NativeLibraryFiles()))
+        try await service.start()
+        return (service, broker, desktopKey)
+    }
+
+    /// The mobile answers reconciliation immediately with no pending mutations.
+    private func answerReconciliation(_ service: MobileLibrarySyncService, broker: FakeBroker) async {
+        let mobile = Self.reconcilingMobile
+        await broker.setOnPublish { [mobileID, crypto] topic, payload in
+            guard topic.hasPrefix("airmedy/playlist-sync/"), let request = SyncJSONObject(payload) else { return }
+            var result = MobileSyncProtocol.ReconciliationResult(reconciliationID: request.string("reconciliation_id") ?? "",
+                                                                 mobileID: mobileID, results: [],
+                                                                 issuedAt: Int64(Date().timeIntervalSince1970 * 1000), signature: "")
+            result.signature = Base64URL.encode(try! crypto.sign(result.signingInput, privateKey: mobile.rawRepresentation))
+            let signed = Data(String(decoding: result.signingInput, as: UTF8.self)
+                .replacingOccurrences(of: #""signature":"""#, with: #""signature":"\#(result.signature)""#).utf8)
+            await service.handleReconciliationResult(signed)
+        }
+    }
+
+    private func assertAbort(_ published: [(String, Data)], reason: String, desktopKey: Curve25519.Signing.PrivateKey,
+                             file: StaticString = #filePath, line: UInt = #line) throws {
+        let topic = MobileSyncProtocol.abortTopic(desktopID: Self.desktopID, mobileID: mobileID)
+        let payload = try XCTUnwrap(published.last { $0.0 == topic }?.1, "No abort notice", file: file, line: line)
+        let json = try XCTUnwrap(SyncJSONObject(payload), file: file, line: line)
+        XCTAssertEqual(json.keys, ["version", "type", "desktop_id", "mobile_id", "reason", "issued_at", "signature"], file: file, line: line)
+        XCTAssertEqual(json.string("type"), "library.sync.aborted", file: file, line: line)
+        XCTAssertEqual(json.string("reason"), reason, file: file, line: line)
+        XCTAssertEqual(json.string("mobile_id"), mobileID, file: file, line: line)
+        let signature = try XCTUnwrap(json.string("signature"), file: file, line: line)
+        let unsigned = String(decoding: payload, as: UTF8.self)
+            .replacingOccurrences(of: #""signature":"\#(signature)""#, with: #""signature":"""#)
+        XCTAssertTrue(crypto.verify(try XCTUnwrap(Base64URL.decode(signature)), message: Data(unsigned.utf8),
+                                    publicKey: desktopKey.publicKey.rawRepresentation), file: file, line: line)
+    }
+
     func testStorageReceiptSupersedesPlanAndCancelIsIdempotent() async throws {
         let (store, _) = try await makeStoreWithConnection(tracks: [])
         let mobile = Curve25519.Signing.PrivateKey()
@@ -448,6 +539,12 @@ final class MobileSyncTests: XCTestCase {
         try await expectRead(client, 4, Data([0x20, 0x02, 0x00, 0x00]))
         try await client.send(RawMQTTClient.subscribe(id: 7, topics: [requestTopic, "airmedy/library-sync/v1/\(desktopID)/other/request"]))
         try await expectRead(client, 6, Data([0x90, 0x04, 0x00, 0x07, 0x01, 0x80]))
+        // A client may read only its own preparation-abort notices.
+        try await client.send(RawMQTTClient.subscribe(id: 8, topics: [
+            MobileSyncProtocol.abortTopic(desktopID: desktopID, mobileID: mobileID),
+            MobileSyncProtocol.abortTopic(desktopID: desktopID, mobileID: "33333333-3333-4333-8333-333333333333"),
+        ]))
+        try await expectRead(client, 6, Data([0x90, 0x04, 0x00, 0x08, 0x01, 0x80]))
 
         try await broker.publish(topic: requestTopic, payload: Data("plan".utf8))
         let delivered = try await client.read(2 + 2 + requestTopic.utf8.count + 2 + 4)
@@ -554,7 +651,8 @@ final class MobileSyncTests: XCTestCase {
         let store = try await makeStore()
         let broker = FakeBroker()
         let service = PairingService(repository: store, keys: MemoryKeys(), crypto: crypto, broker: broker,
-                                     advertiser: FakeAdvertiser(), network: FakeNetwork())
+                                     advertiser: FakeAdvertiser(), network: FakeNetwork(),
+                                     networkEvents: FakeNetworkEvents())
         await service.start()
         try await store.saveTrustedDevice(TrustedMobileDevice(
             deviceID: mobileID, publicKey: Data(repeating: 3, count: 32), displayName: "Pixel", platform: "Android",
@@ -573,6 +671,129 @@ final class MobileSyncTests: XCTestCase {
         let trusted = try await store.trustedDevice(id: mobileID)
         XCTAssertNotNil(trusted)
         await service.shutdown()
+    }
+
+    // MARK: Discovery
+
+    func testDiscoveryTokenMatchesSharedVector() {
+        let publicKey = Data(1...32)
+        XCTAssertEqual(PairingProtocol.discoveryToken(publicKey: publicKey) { crypto.sha256($0) }, "sVZFeF7W7y4HnuxJO_bLbA")
+    }
+
+    func testDiscoveryAdvertisesTokenWhileBrokerRunsAndWithdrawsOnShutdown() async throws {
+        let advertiser = FakeAdvertiser()
+        let service = PairingService(repository: try await makeStore(), keys: MemoryKeys(), crypto: crypto,
+                                     broker: FakeBroker(), advertiser: advertiser, network: FakeNetwork(),
+                                     networkEvents: FakeNetworkEvents())
+        await service.start()
+        let status = await service.status()
+        XCTAssertEqual(status.discovery, .active)
+        let token = PairingProtocol.discoveryToken(publicKey: status.publicKey) { crypto.sha256($0) }
+        let calls = await advertiser.calls
+        XCTAssertEqual(calls, [.advertise(token: token, port: 1883)])
+        XCTAssertFalse(token.contains(status.deviceID))
+
+        await service.shutdown()
+        let advertising = await advertiser.isAdvertising
+        XCTAssertFalse(advertising)
+        let stopped = await service.status()
+        XCTAssertEqual(stopped.discovery, .inactive)
+    }
+
+    func testDiscoveryReRegistersAfterPathChangeAndPausesWhileAsleep() async throws {
+        let advertiser = FakeAdvertiser()
+        let service = PairingService(repository: try await makeStore(), keys: MemoryKeys(), crypto: crypto,
+                                     broker: FakeBroker(), advertiser: advertiser, network: FakeNetwork(),
+                                     networkEvents: FakeNetworkEvents(), refreshDelay: .milliseconds(1))
+        await service.start()
+
+        // A burst of path changes registers once after it settles.
+        await service.handle(.pathChanged)
+        await service.handle(.pathChanged)
+        try await waitForAdvertiser(advertiser) { await $0.advertiseCount == 2 }
+
+        await service.handle(.willSleep)
+        let asleep = await advertiser.isAdvertising
+        XCTAssertFalse(asleep)
+        var status = await service.status()
+        XCTAssertEqual(status.discovery, .suspended)
+        // Path changes while asleep never re-register for a sleep proxy.
+        await service.handle(.pathChanged)
+        try await Task.sleep(for: .milliseconds(50))
+        let stillAsleep = await advertiser.isAdvertising
+        XCTAssertFalse(stillAsleep)
+
+        await service.handle(.didWake)
+        let awake = await advertiser.isAdvertising
+        XCTAssertTrue(awake)
+        status = await service.status()
+        XCTAssertEqual(status.discovery, .active)
+        await service.shutdown()
+    }
+
+    func testDiscoveryFailureIsRecoverableByRetryAndNetworkChange() async throws {
+        let advertiser = FakeAdvertiser()
+        await advertiser.setFailing(true)
+        let service = PairingService(repository: try await makeStore(), keys: MemoryKeys(), crypto: crypto,
+                                     broker: FakeBroker(), advertiser: advertiser, network: FakeNetwork(),
+                                     networkEvents: FakeNetworkEvents(), refreshDelay: .milliseconds(1))
+        await service.start()
+        var status = await service.status()
+        XCTAssertTrue(status.running)
+        XCTAssertEqual(status.discovery, .unavailable)
+
+        await advertiser.setFailing(false)
+        try await service.retry()
+        status = await service.status()
+        XCTAssertEqual(status.discovery, .active)
+
+        await advertiser.setFailing(true)
+        await service.handle(.pathChanged)
+        try await waitForService(service) { $0.discovery == .unavailable }
+        await advertiser.setFailing(false)
+        await service.handle(.pathChanged)
+        try await waitForService(service) { $0.discovery == .active }
+        await service.shutdown()
+    }
+
+    func testPathChangeClosesSessionsOnVanishedAddresses() async throws {
+        let broker = FakeBroker()
+        let service = PairingService(repository: try await makeStore(), keys: MemoryKeys(), crypto: crypto,
+                                     broker: broker, advertiser: FakeAdvertiser(), network: FakeNetwork(),
+                                     networkEvents: FakeNetworkEvents(), refreshDelay: .milliseconds(1))
+        await service.start()
+        await service.handle(.pathChanged)
+        for _ in 0..<100 where await broker.reachabilityChecks.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        let checks = await broker.reachabilityChecks
+        XCTAssertEqual(checks, [["192.168.1.10"]])
+        await service.shutdown()
+    }
+
+    func testBrokerReadsLocalIPv4IncludingMappedIPv6() {
+        let port = NWEndpoint.Port(rawValue: 1883)!
+        XCTAssertEqual(MQTTSyncBroker.localIPv4(.hostPort(host: .ipv4(IPv4Address("192.168.1.10")!), port: port)), "192.168.1.10")
+        XCTAssertEqual(MQTTSyncBroker.localIPv4(.hostPort(host: .ipv6(IPv6Address("::ffff:10.0.0.7")!), port: port)), "10.0.0.7")
+        XCTAssertNil(MQTTSyncBroker.localIPv4(.hostPort(host: .ipv6(IPv6Address("fe80::1")!), port: port)))
+        XCTAssertNil(MQTTSyncBroker.localIPv4(nil))
+    }
+
+    private func waitForAdvertiser(_ advertiser: FakeAdvertiser,
+                                   until condition: (FakeAdvertiser) async -> Bool) async throws {
+        for _ in 0..<100 {
+            if await condition(advertiser) { return }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTFail("Timed out waiting for the advertiser")
+        throw CancellationError()
+    }
+
+    private func waitForService(_ service: PairingService, until condition: (PairingStatus) -> Bool) async throws {
+        for _ in 0..<100 {
+            if condition(await service.status()) { return }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTFail("Timed out waiting for the discovery state")
+        throw CancellationError()
     }
 
     private func waitForDevice(_ service: PairingService,
@@ -725,7 +946,9 @@ private actor FakeBroker: SyncBroker {
     private(set) var published: [(String, Data)] = []
     private var onPublish: (@Sendable (String, Data) async -> Void)?
     private var running = false
+    private var failingPrefix: String?
 
+    func failPublishes(withPrefix prefix: String) { failingPrefix = prefix }
     func setOnPublish(_ handler: @escaping @Sendable (String, Data) async -> Void) { onPublish = handler }
     private var onConnection: (@Sendable (String, SyncConnectionEvent) -> Void)?
 
@@ -738,7 +961,10 @@ private actor FakeBroker: SyncBroker {
     func stop() { running = false }
     func isRunning() -> Bool { running }
     func disconnect(deviceID: String) {}
-    func publish(topic: String, payload: Data) async {
+    private(set) var reachabilityChecks: [Set<String>] = []
+    func closeSessions(unreachableFrom localAddresses: Set<String>) { reachabilityChecks.append(localAddresses) }
+    func publish(topic: String, payload: Data) async throws {
+        if let failingPrefix, topic.hasPrefix(failingPrefix) { throw PairingError.unavailable }
         published.append((topic, payload))
         await onPublish?(topic, payload)
     }
@@ -761,9 +987,31 @@ private actor MemoryKeys: PairingKeyStore {
     func save(_ privateKey: Data) { key = privateKey }
 }
 
-private struct FakeAdvertiser: PairingAdvertiser {
-    func advertise(deviceID: String, port: Int) async throws {}
-    func stopAdvertising() async {}
+private actor FakeAdvertiser: PairingAdvertiser {
+    enum Call: Equatable { case advertise(token: String, port: Int), stop }
+    private(set) var calls: [Call] = []
+    private var failing = false
+
+    func setFailing(_ value: Bool) { failing = value }
+    var isAdvertising: Bool {
+        guard case .advertise? = calls.last else { return false }
+        return true
+    }
+    var advertiseCount: Int { calls.filter { $0 != .stop }.count }
+
+    func advertise(token: String, port: Int) async throws {
+        if failing {
+            calls.append(.stop)
+            throw PairingError.broadcastUnavailable
+        }
+        calls.append(.advertise(token: token, port: port))
+    }
+    func stopAdvertising() async { calls.append(.stop) }
+}
+
+/// Events are driven through `PairingService.handle(_:)`; the stream itself stays open and silent.
+private struct FakeNetworkEvents: LocalNetworkEvents {
+    func events() -> AsyncStream<LocalNetworkEvent> { AsyncStream { _ in } }
 }
 
 private struct FakeNetwork: LocalNetworkAddresses {

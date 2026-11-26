@@ -9,6 +9,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -19,6 +20,7 @@ import kotlinx.coroutines.launch
 import me.misa198.airmedy.pairing.PairingEndpoint
 import me.misa198.airmedy.pairing.PairedDesktop
 import me.misa198.airmedy.BuildConfig
+import me.misa198.airmedy.sync.LibrarySyncProtocol
 import me.misa198.airmedy.sync.SyncCompatibility
 import me.misa198.airmedy.sync.SyncIncompatibility
 
@@ -42,6 +44,8 @@ class HiveMqSyncSession(
     override val syncRequests: Flow<String> = _syncRequests
     private val _playlistReconciliationRequests = MutableSharedFlow<String>(extraBufferCapacity = 8)
     override val playlistReconciliationRequests: Flow<String> = _playlistReconciliationRequests
+    private val _syncAborts = MutableSharedFlow<String>(extraBufferCapacity = 8)
+    override val syncAborts: Flow<String> = _syncAborts
 
     private var sessionJob: Job? = null
     private var client: Mqtt3AsyncClient? = null
@@ -59,16 +63,25 @@ class HiveMqSyncSession(
         reconnectEnabled = reconnect
         Log.i(LogTag, "Connecting to desktop ${desktop.desktopId} at ${endpoint.host}:${endpoint.port} (reconnect=$reconnect)")
         sessionJob = scope.launch {
+            // HiveMQ reports every lost or failed connection here, so a connected session waits for
+            // this signal instead of polling the client state.
+            val disconnects = Channel<Unit>(Channel.CONFLATED)
             val mqttClient = MqttClient.builder()
                 .useMqttVersion3()
                 .identifier("airmedy-sync-${desktop.desktopId}-$mobileId")
                 .serverHost(endpoint.host)
                 .serverPort(endpoint.port)
+                .addDisconnectedListener { disconnects.trySend(Unit) }
                 .buildAsync()
             client = mqttClient
             while (isActive) {
+                // Drop a signal left by the previous connection or attempt.
+                disconnects.tryReceive()
                 val connectResult = runCatching {
                     mqttClient.connectWith().cleanSession(true)
+                        // Bounds how long either side shows a vanished peer as Online: the desktop
+                        // drops the session after 1.5 intervals, this client after a missed PINGRESP.
+                        .keepAlive(KEEP_ALIVE_SECONDS)
                         .simpleAuth().username(hello).applySimpleAuth()
                         .send().await()
                 }
@@ -113,13 +126,20 @@ class HiveMqSyncSession(
                                 }
                             }
                             .send().await()
+                        mqttClient.subscribeWith()
+                            .topicFilter(LibrarySyncProtocol.abortTopic(desktop.desktopId, mobileId))
+                            .qos(MqttQos.AT_LEAST_ONCE)
+                            .callback { publish ->
+                                publish.payload.orElse(null)?.let { bytes ->
+                                    _syncAborts.tryEmit(java.nio.charset.StandardCharsets.UTF_8.decode(bytes).toString())
+                                }
+                            }
+                            .send().await()
                     }.onFailure { err ->
                         Log.e(LogTag, "Failed to subscribe to sync request topic", err)
                     }
                 }
-                while (isActive && mqttClient.state.isConnected) {
-                    delay(CONNECTION_POLL_INTERVAL_MS)
-                }
+                if (mqttClient.state.isConnected) disconnects.receive()
                 Log.w(LogTag, "MQTT session disconnected")
                 _isConnected.value = false
                 _connectedEndpoint.value = null
@@ -166,7 +186,7 @@ class HiveMqSyncSession(
 
     companion object {
         private const val LogTag = "AirmedySyncSession"
-        private const val CONNECTION_POLL_INTERVAL_MS = 1_000L
         private const val RECONNECT_DELAY_MS = 3_000L
+        private const val KEEP_ALIVE_SECONDS = 15
     }
 }

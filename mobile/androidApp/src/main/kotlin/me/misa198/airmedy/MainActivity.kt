@@ -43,6 +43,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.tooling.preview.Preview
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import android.os.Handler
@@ -52,6 +53,7 @@ import android.view.WindowInsetsController
 import android.view.KeyEvent
 import me.misa198.airmedy.settings.ThemeMode
 import me.misa198.airmedy.settings.ThemePreferences
+import me.misa198.airmedy.pairing.AndroidNetworkChanges
 import me.misa198.airmedy.pairing.AndroidPairingClock
 import me.misa198.airmedy.pairing.AndroidPairingIdGenerator
 import me.misa198.airmedy.pairing.HiveMqPairingTransport
@@ -60,6 +62,9 @@ import me.misa198.airmedy.pairing.MobilePairingUseCase
 import me.misa198.airmedy.pairing.PairingPreferences
 import me.misa198.airmedy.pairing.AndroidTrustedDesktopDiscovery
 import me.misa198.airmedy.sync.AndroidSyncRuntime
+import me.misa198.airmedy.sync.AndroidSyncState
+import me.misa198.airmedy.sync.LibrarySyncAbortVerifier
+import me.misa198.airmedy.sync.LibrarySyncClock
 import me.misa198.airmedy.sync.LibrarySyncService
 import me.misa198.airmedy.sync.AndroidPlaylistReconciliationTransport
 import me.misa198.airmedy.sync.PlaylistReconciliationClock
@@ -195,6 +200,15 @@ class MainActivity : ComponentActivity() {
             libraryAnalysisEnabled = AndroidSyncRuntime.syncStore().libraryAnalysisEnabled,
             initialLocalNetworkAccess = currentLocalNetworkAccess(),
             onLocalNetworkAccessRevoked = { LibrarySyncService.cancel(applicationContext) },
+            routes = preferences,
+            syncHold = combine(AndroidSyncRuntime.state, AndroidSyncRuntime.awaitingPlanSession) { state, waiting ->
+                state is AndroidSyncState.Running || waiting != null
+            },
+            onSyncAborted = { payload ->
+                val desktop = preferences.current()
+                val verifier = LibrarySyncAbortVerifier(preferences, LibrarySyncClock { System.currentTimeMillis() })
+                if (desktop != null && verifier.accepts(payload, desktop)) AndroidSyncRuntime.stopAwaitingPlan()
+            },
         )
     }
     private val tracksViewModel: LibraryTracksViewModel by viewModels {
@@ -243,6 +257,26 @@ class MainActivity : ComponentActivity() {
     }
     private val composerDetailsViewModel: ComposerDetailsViewModel by viewModels {
         ComposerDetailsViewModel.Factory(AndroidSyncRuntime.syncStore(), AndroidPlaybackRuntime.controller())
+    }
+
+    private val networkChanges by lazy {
+        AndroidNetworkChanges(
+            applicationContext,
+            onChange = { syncViewModel.onNetworkAvailable() },
+            onLost = { syncViewModel.onNetworkLost() },
+        )
+    }
+
+    override fun onStart() {
+        super.onStart()
+        syncViewModel.onAppForeground()
+        networkChanges.start()
+    }
+
+    override fun onStop() {
+        networkChanges.stop()
+        syncViewModel.onAppBackground()
+        super.onStop()
     }
 
     override fun onResume() {
@@ -563,7 +597,6 @@ class MainActivity : ComponentActivity() {
                     },
                     onUnpair = syncViewModel::unpair,
                     onSyncScreenVisible = syncViewModel::onSyncScreenVisible,
-                    onSyncScreenHidden = syncViewModel::onSyncScreenHidden,
                     lastFmStatus = lastFmStatus,
                     onLastFmConnect = {
                         lastFm.authorizationUrl()?.let { url -> startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }

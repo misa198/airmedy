@@ -81,7 +81,7 @@
     <string name="sync_last_synced">上次同步：%1$s</string>
     <string name="sync_never_synced">从未同步过</string>
     <string name="sync_paired_device_description">此手机一次只能连接一台电脑。在配对新电脑之前，请先解除绑定。</string>
-    <string name="sync_ready_to_connect_description">准备连接。在电脑上的 Airmedy 中启动广播，此界面将自动连接。</string>
+    <string name="sync_ready_to_connect_description">准备连接。请在同一网络中的电脑上保持 Airmedy 打开，此设备会自动重新连接。</string>
     <string name="sync_incompatible_update_app">请更新此手机上的 Airmedy 以与此桌面端同步。配对会保留。</string>
     <string name="sync_incompatible_update_desktop">请更新 Airmedy Desktop 以与此手机同步。配对会保留。</string>
     <string name="sync_revoke">解除绑定</string>

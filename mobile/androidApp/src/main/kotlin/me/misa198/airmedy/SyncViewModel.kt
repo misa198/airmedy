@@ -16,6 +16,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.delay
+import me.misa198.airmedy.pairing.DesktopRouteStore
 import me.misa198.airmedy.pairing.PairingFailure
 import me.misa198.airmedy.pairing.PairingEndpoint
 import me.misa198.airmedy.pairing.PairingQrParser
@@ -63,17 +65,26 @@ class SyncViewModel(
     libraryAnalysisEnabled: Flow<Boolean> = flowOf(false),
     initialLocalNetworkAccess: LocalNetworkAccess = LocalNetworkAccess.Granted,
     private val onLocalNetworkAccessRevoked: () -> Unit = {},
+    private val routes: DesktopRouteStore? = null,
+    /** True while foreground sync runs or the desktop prepares a plan; the session must stay open. */
+    syncHold: Flow<Boolean> = flowOf(false),
+    private val onSyncAborted: suspend (String) -> Unit = {},
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(SyncUiState(localNetworkAccess = initialLocalNetworkAccess))
     val uiState: StateFlow<SyncUiState> = _uiState.asStateFlow()
 
-    private var syncScreenVisible = false
+    /** Reconnection runs only while the app is visible; an open session survives backgrounding. */
+    private var appForeground = true
     private var discoverySession = false
     private var discoveryEndpoint: PairingEndpoint? = null
     private var syncWasRunning = false
     private var pairingJob: Job? = null
     private var pendingPairingLink: String? = null
     private var reconciliationJob: Job? = null
+    private var reconnectJob: Job? = null
+    private var discoveryWindow: Job? = null
+    private var idleDisconnectJob: Job? = null
+    private var externalHold = false
 
     init {
         viewModelScope.launch {
@@ -96,12 +107,12 @@ class SyncViewModel(
                 Log.d(LogTag, "Paired desktop updated: ${desktop?.desktopId} (${desktop?.displayName})")
                 _uiState.update { it.copy(desktop = desktop, isPairing = false, failure = null) }
                 if (desktop == null) {
+                    reconnectJob?.cancel()
+                    stopDiscovery()
                     discoverySession = false
                     discoveryEndpoint = null
-                    discovery.stop()
                     mqttSession.disconnect()
-                } else connectSavedDesktop()
-                updateDiscovery()
+                } else requestReconnect()
             }
         }
         viewModelScope.launch {
@@ -116,7 +127,23 @@ class SyncViewModel(
                 reconciliationJob?.cancelAndJoin()
                 if (!hasNetworkAccess()) return@collectLatest
                 Log.i(LogTag, "Handling playlist reconciliation request")
-                reconciliationJob = viewModelScope.launch { onPlaylistReconciliationRequest(request) }
+                val job = viewModelScope.launch { onPlaylistReconciliationRequest(request) }
+                reconciliationJob = job
+                holdChanged()
+                viewModelScope.launch { job.join(); holdChanged() }
+            }
+        }
+        viewModelScope.launch {
+            mqttSession.syncAborts.collectLatest { payload ->
+                if (!hasNetworkAccess()) return@collectLatest
+                Log.i(LogTag, "Desktop stopped preparing a sync plan")
+                onSyncAborted(payload)
+            }
+        }
+        viewModelScope.launch {
+            syncHold.collectLatest { held ->
+                externalHold = held
+                holdChanged()
             }
         }
         viewModelScope.launch {
@@ -125,11 +152,11 @@ class SyncViewModel(
                 _uiState.update { it.copy(librarySync = state) }
                 if (state is AndroidSyncState.Running) {
                     syncWasRunning = true
+                    stopDiscovery()
                 } else if (syncWasRunning) {
                     syncWasRunning = false
-                    connectSavedDesktop()
+                    requestReconnect()
                 }
-                updateDiscovery()
             }
         }
         viewModelScope.launch {
@@ -141,14 +168,21 @@ class SyncViewModel(
         viewModelScope.launch {
             mqttSession.isConnected.collectLatest { connected ->
                 Log.d(LogTag, "MQTT isConnected: $connected")
+                val wasConnected = _uiState.value.isMqttConnected
                 _uiState.update { it.copy(isMqttConnected = connected) }
-                updateDiscovery()
+                if (connected) stopDiscovery() else if (wasConnected) requestReconnect()
+            }
+        }
+        viewModelScope.launch {
+            mqttSession.connectedEndpoint.collectLatest { endpoint ->
+                val desktop = _uiState.value.desktop ?: return@collectLatest
+                if (endpoint != null) routes?.saveVerifiedRoute(desktop.desktopId, endpoint)
             }
         }
         viewModelScope.launch {
             discovery.endpoints.collectLatest { endpoint ->
                 val desktop = _uiState.value.desktop ?: return@collectLatest
-                if (!hasNetworkAccess() || !syncScreenVisible || _uiState.value.isMqttConnected) return@collectLatest
+                if (!canReconnect()) return@collectLatest
                 Log.i(LogTag, "Discovered trusted desktop endpoint via mDNS: $endpoint")
                 discoverySession = true
                 discoveryEndpoint = endpoint
@@ -166,8 +200,12 @@ class SyncViewModel(
         }
     }
 
-    private companion object {
+    internal companion object {
         private const val LogTag = "AirmedySyncViewModel"
+        const val ReconnectDebounceMillis = 750L
+        /** Long enough for a DNS-SD browse and resolve; bounds radio use when the Mac is away. */
+        const val DiscoveryWindowMillis = 15_000L
+        const val BackgroundIdleMillis = 5 * 60_000L
     }
 
     fun acceptsQr(raw: String): Boolean = PairingQrParser.parse(raw).isSuccess
@@ -207,11 +245,13 @@ class SyncViewModel(
         val wasGranted = hasNetworkAccess()
         _uiState.update { it.copy(localNetworkAccess = access, isPairing = false) }
         if (hasNetworkAccess()) {
-            viewModelScope.launch { connectSavedDesktop(); updateDiscovery() }
+            requestReconnect()
             pendingPairingLink?.let { link -> pendingPairingLink = null; pair(link) }
         } else {
             pairingJob?.cancel()
             reconciliationJob?.cancel()
+            reconnectJob?.cancel()
+            discoveryWindow?.cancel()
             discovery.stop()
             discoverySession = false
             discoveryEndpoint = null
@@ -223,27 +263,106 @@ class SyncViewModel(
 
     private fun hasNetworkAccess() = _uiState.value.localNetworkAccess == LocalNetworkAccess.Granted
 
-    private suspend fun connectSavedDesktop() {
-        if (!hasNetworkAccess() || isForegroundSyncRunning()) return
+    private fun canReconnect(): Boolean =
+        hasNetworkAccess() && appForeground && _uiState.value.desktop != null &&
+            !_uiState.value.isMqttConnected && !isForegroundSyncRunning()
+
+    /** Foreground, network and session-loss triggers arrive in bursts; reconnect once they settle. */
+    private fun requestReconnect() {
+        reconnectJob?.cancel()
+        reconnectJob = viewModelScope.launch {
+            delay(ReconnectDebounceMillis)
+            reconnect()
+        }
+    }
+
+    /**
+     * Tries the last route the desktop accepted (else the QR route) and, in parallel, a short mDNS
+     * browse that finds the desktop after its address changed. Both stop once a session connects.
+     */
+    private suspend fun reconnect() {
+        if (!canReconnect()) return
         val desktop = _uiState.value.desktop ?: return
-        val host = desktop.host ?: return
-        val port = desktop.port ?: return
+        val route = routes?.lastVerifiedRoute(desktop.desktopId)
+            ?: desktop.host?.let { host -> desktop.port?.let { PairingEndpoint(host, it) } }
         val mobileId = pairing.mobileId()
-        if (!hasNetworkAccess()) return
-        discoverySession = false
-        discoveryEndpoint = null
-        mqttSession.connect(desktop, PairingEndpoint(host, port), mobileId, reconnect = false)
+        if (!canReconnect() || _uiState.value.desktop?.desktopId != desktop.desktopId) return
+        if (route != null) {
+            discoverySession = false
+            discoveryEndpoint = null
+            mqttSession.connect(desktop, route, mobileId, reconnect = false)
+        }
+        discovery.start(desktop)
+        discoveryWindow?.cancel()
+        discoveryWindow = viewModelScope.launch {
+            delay(DiscoveryWindowMillis)
+            stopDiscovery()
+        }
     }
 
-    fun onSyncScreenVisible() {
-        syncScreenVisible = true
-        updateDiscovery()
+    private fun stopDiscovery() {
+        discoveryWindow?.cancel()
+        discoveryWindow = null
+        discovery.stop()
+        if (discoverySession) mqttSession.stopReconnecting()
     }
 
-    fun onSyncScreenHidden() {
-        syncScreenVisible = false
-        updateDiscovery()
+    fun onAppForeground() {
+        appForeground = true
+        idleDisconnectJob?.cancel()
+        idleDisconnectJob = null
+        requestReconnect()
     }
+
+    fun onAppBackground() {
+        appForeground = false
+        reconnectJob?.cancel()
+        stopDiscovery()
+        scheduleIdleDisconnect()
+    }
+
+    private fun isHeld(): Boolean = externalHold || reconciliationJob?.isActive == true
+
+    /** A hold pauses the idle timer; once it ends in the background, the full timeout starts again. */
+    private fun holdChanged() {
+        if (isHeld()) {
+            idleDisconnectJob?.cancel()
+            idleDisconnectJob = null
+        } else if (!appForeground && idleDisconnectJob == null) {
+            scheduleIdleDisconnect()
+        }
+    }
+
+    /** Closes a background session after [BackgroundIdleMillis], so keep-alives stop waking the radio. */
+    private fun scheduleIdleDisconnect() {
+        idleDisconnectJob?.cancel()
+        idleDisconnectJob = null
+        if (appForeground || isHeld()) return
+        idleDisconnectJob = viewModelScope.launch {
+            delay(BackgroundIdleMillis)
+            if (appForeground || isHeld()) return@launch
+            Log.i(LogTag, "Closing the idle background sync session")
+            stopDiscovery()
+            mqttSession.disconnect()
+        }
+    }
+
+    /** The default network became available or its addresses changed. */
+    fun onNetworkAvailable() = requestReconnect()
+
+    /**
+     * The network the session used is gone, so the socket is dead even if MQTT has not noticed yet.
+     * Close it now; the session-loss path reconnects on the new network. A foreground transfer owns
+     * the session and handles its own loss.
+     */
+    fun onNetworkLost() {
+        if (!_uiState.value.isMqttConnected || isForegroundSyncRunning()) return
+        Log.i(LogTag, "Default network lost; closing the sync session")
+        mqttSession.disconnect()
+    }
+
+    /** Opening Sync Settings doubles as a manual reconnect. */
+    fun onSyncScreenVisible() = requestReconnect()
 
     fun unpair() {
         if (_uiState.value.librarySync is AndroidSyncState.Running) return
@@ -253,16 +372,6 @@ class SyncViewModel(
     override fun onCleared() {
         discovery.stop()
         if (_uiState.value.librarySync !is AndroidSyncState.Running) mqttSession.disconnect()
-    }
-
-    private fun updateDiscovery() {
-        val desktop = _uiState.value.desktop
-        if (hasNetworkAccess() && syncScreenVisible && desktop != null && !_uiState.value.isMqttConnected && _uiState.value.librarySync !is AndroidSyncState.Running) {
-            discovery.start(desktop)
-        } else {
-            discovery.stop()
-            if (discoverySession) mqttSession.stopReconnecting()
-        }
     }
 
     class Factory(
@@ -277,11 +386,14 @@ class SyncViewModel(
         private val libraryAnalysisEnabled: Flow<Boolean> = flowOf(false),
         private val initialLocalNetworkAccess: LocalNetworkAccess = LocalNetworkAccess.Granted,
         private val onLocalNetworkAccessRevoked: () -> Unit = {},
+        private val routes: DesktopRouteStore? = null,
+        private val syncHold: Flow<Boolean> = flowOf(false),
+        private val onSyncAborted: suspend (String) -> Unit = {},
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
             check(modelClass.isAssignableFrom(SyncViewModel::class.java))
-            return SyncViewModel(pairing, mqttSession, discovery, onSyncRequest, onPlaylistReconciliationRequest, onBeforeUnpair, lastSyncedAt = lastSyncedAt, libraryAnalysis = libraryAnalysis, libraryAnalysisEnabled = libraryAnalysisEnabled, initialLocalNetworkAccess = initialLocalNetworkAccess, onLocalNetworkAccessRevoked = onLocalNetworkAccessRevoked) as T
+            return SyncViewModel(pairing, mqttSession, discovery, onSyncRequest, onPlaylistReconciliationRequest, onBeforeUnpair, lastSyncedAt = lastSyncedAt, libraryAnalysis = libraryAnalysis, libraryAnalysisEnabled = libraryAnalysisEnabled, initialLocalNetworkAccess = initialLocalNetworkAccess, onLocalNetworkAccessRevoked = onLocalNetworkAccessRevoked, routes = routes, syncHold = syncHold, onSyncAborted = onSyncAborted) as T
         }
     }
 }

@@ -27,7 +27,7 @@ data class PairedDesktop(
     val port: Int? = null,
 )
 
-/** A transient MQTT route obtained from a trusted desktop's mDNS broadcast. */
+/** An MQTT route to the paired desktop: from the QR, a verified session or mDNS discovery. */
 data class PairingEndpoint(
     val host: String,
     val port: Int,
@@ -40,20 +40,39 @@ data class PairingBroadcastRecord(
 )
 
 /**
- * Validates the endpoint-only discovery record. It deliberately has no access
- * to desktop public keys: mDNS may locate only a desktop already trusted by ID.
+ * Opaque LAN identifier the desktop advertises instead of its UUID:
+ * `base64url(SHA-256("airmedy-discovery-v1" ‖ desktopPublicKey)[0..<16])`. Only a device that holds
+ * the desktop public key from the QR can derive it. SHA-256 is supplied by the platform.
+ */
+object PairingDiscoveryToken {
+    const val RecordVersion = "2"
+    private const val Context = "airmedy-discovery-v1"
+
+    fun derive(desktopPublicKey: ByteArray, sha256: (ByteArray) -> ByteArray): String =
+        Base64Url.encode(sha256(Context.encodeToByteArray() + desktopPublicKey).copyOfRange(0, 16))
+}
+
+/** Persists the last route on which the paired desktop accepted a sync session. */
+interface DesktopRouteStore {
+    suspend fun lastVerifiedRoute(desktopId: String): PairingEndpoint?
+    suspend fun saveVerifiedRoute(desktopId: String, endpoint: PairingEndpoint)
+}
+
+/**
+ * Validates the endpoint-only discovery record (TXT v2: `v`, `ip`, `port`, `id`). The record never
+ * carries keys or authorization; it only locates a desktop whose token the paired device can derive.
  */
 object PairingBroadcastResolver {
-    private val uuid = Regex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
     private val decimalPort = Regex("^[0-9]+$")
 
-    fun resolve(record: PairingBroadcastRecord, trustedDesktopId: String): PairingEndpoint? {
+    fun resolve(record: PairingBroadcastRecord, expectedToken: String): PairingEndpoint? {
+        if (record.txt["v"] != PairingDiscoveryToken.RecordVersion) return null
         val host = record.txt["ip"] ?: return null
         val advertisedPort = record.txt["port"] ?: return null
-        val deviceId = record.txt["device_id"] ?: return null
+        val token = record.txt["id"] ?: return null
         val port = advertisedPort.takeIf(decimalPort::matches)?.toIntOrNull() ?: return null
         if (!isIpv4(host) || port !in 1..65535 || record.srvPort !in 1..65535 ||
-            port != record.srvPort || !uuid.matches(deviceId) || deviceId != trustedDesktopId
+            port != record.srvPort || expectedToken.isEmpty() || token != expectedToken
         ) return null
         return PairingEndpoint(host, port)
     }

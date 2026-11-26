@@ -36,6 +36,8 @@ actor MQTTSyncBroker: SyncBroker {
         var lastSeen = Date()
         var subscriptions: [String: UInt8] = [:]
         var nextPacketID: UInt16 = 1
+        /// Local IPv4 address the peer reached, recorded once the connection is ready.
+        var localAddress: String?
     }
 
     private struct Packet {
@@ -154,8 +156,11 @@ actor MQTTSyncBroker: SyncBroker {
         }
         let id = UUID()
         clients[id] = Client(connection: connection, lastSeen: now())
-        connection.stateUpdateHandler = { [weak self] state in
+        connection.stateUpdateHandler = { [weak self, weak connection] state in
             switch state {
+            case .ready:
+                let local = Self.localIPv4(connection?.currentPath?.localEndpoint)
+                Task { await self?.recordLocalAddress(id, local) }
             case .failed, .cancelled: Task { await self?.close(id) }
             default: break
             }
@@ -301,6 +306,31 @@ actor MQTTSyncBroker: SyncBroker {
         for (filter, handler) in handlers where Self.matches(filter, topic) { handler(payload) }
     }
 
+    func closeSessions(unreachableFrom localAddresses: Set<String>) {
+        for (id, client) in clients {
+            guard let local = client.localAddress, !local.hasPrefix("127."), !localAddresses.contains(local) else { continue }
+            close(id)
+        }
+    }
+
+    private func recordLocalAddress(_ id: UUID, _ address: String?) { clients[id]?.localAddress = address }
+
+    /// Dotted IPv4, also unwrapping an IPv4-mapped IPv6 endpoint from a dual-stack listener.
+    nonisolated static func localIPv4(_ endpoint: NWEndpoint?) -> String? {
+        guard case .hostPort(let host, _)? = endpoint else { return nil }
+        let bytes: Data
+        switch host {
+        case .ipv4(let address): bytes = address.rawValue
+        case .ipv6(let address):
+            let raw = address.rawValue
+            guard raw.count == 16, raw.prefix(10).allSatisfy({ $0 == 0 }), raw[raw.startIndex + 10] == 0xff,
+                  raw[raw.startIndex + 11] == 0xff else { return nil }
+            bytes = raw.suffix(4)
+        default: return nil
+        }
+        return bytes.count == 4 ? bytes.map(String.init).joined(separator: ".") : nil
+    }
+
     private func close(_ id: UUID) {
         guard let client = clients.removeValue(forKey: id) else { return }
         client.connection.cancel()
@@ -345,7 +375,7 @@ actor MQTTSyncBroker: SyncBroker {
             let library = "airmedy/library-sync/v1/\(desktopID)/\(deviceID)/"
             let playlists = "airmedy/playlist-sync/v1/\(desktopID)/\(deviceID)/"
             return write ? (topic == library + "receipt" || topic == playlists + "result")
-                         : (topic == library + "request" || topic == playlists + "request")
+                         : (topic == library + "request" || topic == library + "aborted" || topic == playlists + "request")
         }
         if write { return topic == PairingProtocol.requestTopic(desktopID: desktopID) }
         let prefix = PairingProtocol.responseTopic(desktopID: desktopID, mobileID: "")

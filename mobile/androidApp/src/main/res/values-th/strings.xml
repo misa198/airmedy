@@ -81,7 +81,7 @@
     <string name="sync_last_synced">ซิงค์ล่าสุด: %1$s</string>
     <string name="sync_never_synced">ยังไม่เคยซิงค์</string>
     <string name="sync_paired_device_description">โทรศัพท์นี้สามารถเชื่อมต่อกับเดสก์ท็อปได้ทีละเครื่องเท่านั้น ยกเลิกการเชื่อมต่อก่อนจับคู่เครื่องใหม่</string>
-    <string name="sync_ready_to_connect_description">พร้อมเชื่อมต่อแล้ว เริ่มการแพร่สัญญาณใน Airmedy บนเดสก์ท็อปของคุณ หน้าจอนี้จะเชื่อมต่อโดยอัตโนมัติ</string>
+    <string name="sync_ready_to_connect_description">พร้อมเชื่อมต่อแล้ว เปิด Airmedy บนเดสก์ท็อปที่อยู่ในเครือข่ายเดียวกันไว้ อุปกรณ์นี้จะเชื่อมต่อใหม่โดยอัตโนมัติ</string>
     <string name="sync_incompatible_update_app">อัปเดต Airmedy บนโทรศัพท์นี้เพื่อซิงค์กับเดสก์ท็อปนี้ การจับคู่ยังคงอยู่</string>
     <string name="sync_incompatible_update_desktop">อัปเดต Airmedy Desktop เพื่อซิงค์กับโทรศัพท์นี้ การจับคู่ยังคงอยู่</string>
     <string name="sync_revoke">ยกเลิก</string>
