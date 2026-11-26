@@ -72,7 +72,8 @@ actor NativeLibraryFiles: LibraryFiles {
         }
         var failure: Error?
         let keys: [URLResourceKey] = [.isDirectoryKey, .isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey, .contentModificationDateKey]
-        guard let walker = FileManager.default.enumerator(at: root, includingPropertiesForKeys: keys, errorHandler: { _, error in
+        guard let walker = FileManager.default.enumerator(at: root, includingPropertiesForKeys: keys,
+                                                          options: .producesRelativePathURLs, errorHandler: { _, error in
             failure = error
             return false
         }) else { throw LibraryError.unavailableFolder }
@@ -87,12 +88,14 @@ actor NativeLibraryFiles: LibraryFiles {
             let name = url.lastPathComponent
             if name.hasPrefix(".") { continue }
             guard values.isRegularFile == true else { continue }
+            // The enumerator can use another spelling of the bookmarked root, such as /private/var for /var.
+            let path = (folder.path as NSString).appendingPathComponent(url.relativePath)
             if ["artist.jpg", "artist.jpeg", "artist.png"].contains(name.lowercased()) {
-                imageDirs.insert(url.deletingLastPathComponent().path)
+                imageDirs.insert((path as NSString).deletingLastPathComponent)
             }
             if Self.extensions.contains(url.pathExtension.lowercased()) {
                 guard let size = values.fileSize, let modified = values.contentModificationDate else { throw LibraryError.unavailableFolder }
-                result.files.append(ScanFile(path: url.path, size: Int64(size), mtime: Int64(modified.timeIntervalSince1970)))
+                result.files.append(ScanFile(path: path, size: Int64(size), mtime: Int64(modified.timeIntervalSince1970)))
             }
         }
         if let failure { throw failure }
