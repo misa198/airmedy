@@ -8,6 +8,8 @@ Use the app's implementation, tests, and documented contracts to understand curr
 
 ## Working in the repository
 
+Read the relevant [feature catalog](catalog/) before changing a subsystem. Its pages describe ownership, behavior, invariants, and verification for each feature.
+
 | Area                            | Where to start                                                                                                                             |
 | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
 | App setup and lifecycle         | [AirmedyApp](Airmedy/AirmedyApp.swift), [AppBootstrap](Airmedy/App/AppBootstrap.swift), and [AppLifecycle](Airmedy/App/AppLifecycle.swift) |
@@ -78,4 +80,5 @@ Source dependencies point inward through `Presentation → Application → Domai
 - Choose the smallest set of checks that covers the change and run them after implementation. Use `-only-testing:<target>/<suite>` for focused XCTest runs. Use `AIRMEDY_UI_TEST_PREFERENCES` with a unique suite for UI journeys that exercise persisted state. Documentation-only changes need reference and whitespace checks. Follow the [test budget](.agents/skills/airmedy-verify/references/VERIFICATION.md#test-budget-and-stop-rules), including the single targeted retry after a concrete fix.
 - Verify playback changes with the native engine and relevant output hardware. Verify protocol changes with a supported mobile client and check large-library performance with a representative fixture when the affected path warrants it.
 - Report what changed, checks actually run, failures or blockers, and relevant manual, hardware, or interoperability checks still outstanding. Distinguish test doubles from native integration and real-device evidence.
-- Maintain English documentation as an operational contract. Update it when ownership, public behavior, setup, persistence, protocols, or lifecycle changes. When asked to commit, use `type(scope): description`.
+- Maintain the [feature catalog](catalog/) in English as an operational contract. Update the relevant pages in the same change when a new feature or an update introduces or changes feature behavior, business rules, invariants, ownership, setup, persistence, protocols, or lifecycle. Add a page if a new subsystem has no relevant entry.
+- Leave the catalog as-is for fixes that restore already documented behavior and for refactors, formatting, or cosmetic changes that preserve the documented contract.

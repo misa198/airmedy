@@ -1,176 +1,165 @@
-# Metadata Extraction & Writing
+# macOS Metadata
 
-## Summary
+`LibraryService` coordinates read-only tag imports and explicit edits to local
+audio files. The metadata editor owns the draft, TagLib reads and writes the
+container, and `SQLiteStore` owns the indexed metadata. Only an explicit save
+from Edit Metadata writes tags to the source audio file.
+[AppBootstrap](../../Airmedy/App/AppBootstrap.swift) ·
+[NativeTagLib setup](../../Packages/NativeTagLib/README.md)
 
-The metadata feature handles reading audio file tags (ID3, Vorbis, MP4/iTunes, etc.) via TagLib, normalizing raw strings, resolving entity relationships, and writing user edits back to files.
+## Read tags during library import
 
-## Files
-
-| File                                     | Purpose                                       |
-| ---------------------------------------- | --------------------------------------------- |
-| `internal/infra/metadata/taglib.go`      | TagLib integration — extract and write        |
-| `internal/domain/metadata.go`            | MetadataExtractor / MetadataWriter interfaces |
-| `internal/domain/metadata_processing.go` | String normalization, delimiter-based name splitting (`SplitNames`, `DefaultDelimiters`, `ValidateDelimiters`, `RawTagSeparator`) |
-
-## Data Flow
+Add Folder and Sync Library scan under the watched folder's security-scoped
+access. `LibraryService` submits new or changed file stamps to bounded extraction
+workers. A metadata-version backfill also rereads unchanged files. The extractor
+maps tags and audio properties into `MetadataRead`, retains TagLib's text
+property map as `otherMetadata` JSON, and returns embedded lyrics and the first
+embedded picture when it fits the size limit. It rechecks size and modification
+time before returning so a changed file can be retried on a later scan.
+[LibraryService](../../Airmedy/Application/Library/LibraryService.swift) ·
+[TagLibMetadataExtractor](../../Airmedy/Infrastructure/Library/TagLibMetadataExtractor.swift) ·
+[Library catalog](../library/README.md)
 
 ```mermaid
-flowchart TB
-    F["Audio file"] --> E["MetadataExtractor.Extract()<br/>TagLib — FFmpeg fallback for<br/>APE / WavPack / DSD (macOS)"]
-    E --> R["TrackDTO with Raw*Names<br/>(multi-frame joined by '; ')"]
-    R --> S["LibraryService.buildEntitiesFromRaw<br/>split by user delimiters"]
-    S --> ENT["Entities: Artists, AlbumArtists,<br/>Genres, Composers"]
-
-    U["User edits (MetadataEditDialog)"] --> W["MetadataWriter.WriteMetadata()<br/>write tags + artwork to file"]
-    W --> RE["Re-extract file → upsert<br/>DB + search index"]
+flowchart LR
+    A["Authorized scan and file stamp"] --> B["TagLib read"]
+    B -->|Metadata| C["Cache picture if present"]
+    C --> D["LibraryPolicy builds track and relationships"]
+    D --> E["SQLite commits track and search index"]
+    B -->|Read failure| F["Report issue and keep discovered path"]
 ```
 
-Extraction never splits names — it only fills `Raw*Names`; the entity split runs
-once in `buildEntitiesFromRaw`, so import and re-sync share one code path.
+`LibraryPolicy` splits the raw artist, album artist, genre, and composer values
+using the library delimiters and derives track identity from the absolute path.
+SQLite upserts by path and commits the track, relationships, and search index
+together. A failed tag read leaves that discovered path eligible for a later
+scan and preserves any existing row during missing-file reconciliation. A normal
+import writes embedded lyrics to SQLite when the tag is nonempty.
+[LibraryPolicy](../../Airmedy/Domain/Library/Library.swift) ·
+[SQLiteStore](../../Airmedy/Infrastructure/SQLite/SQLiteStore.swift) ·
+[LibraryService](../../Airmedy/Application/Library/LibraryService.swift)
 
-## MetadataExtractor Interface
+## Explicit metadata editing
 
-```go
-type MetadataExtractor interface {
-    Extract(ctx context.Context, path string) (*TrackDTO, error)
-    ExtractArtwork(ctx context.Context, path string) ([]byte, string, error)
-    ExtractLyrics(ctx context.Context, path string) (content string, isSynced bool, err error)
-}
+Edit Metadata opens from the track context menu. The editor resolves the track
+by library ID, rereads the file under its watched folder's access, and loads the
+raw tag values into the draft. Save becomes available after a successful load.
+Cancel discards the draft. Save accepts empty or valid partial dates and
+nonnegative track and disc numbers, totals, and BPM. The artwork picker stages a
+validated JPEG or PNG for replacement. With no replacement selected, the writer
+preserves the embedded pictures. Export writes the initially loaded artwork to
+the chosen destination.
+[TrackContextMenu](../../Airmedy/Presentation/Playback/TrackContextMenu.swift) ·
+[MetadataEditModal](../../Airmedy/Presentation/Playback/MetadataEditModal.swift) ·
+[MetadataEditModel](../../Airmedy/Presentation/Playback/MetadataEditModel.swift) ·
+[MetadataUpdate](../../Airmedy/Domain/Library/MetadataUpdate.swift) ·
+[NativeMetadataArtworkFiles](../../Airmedy/Infrastructure/Library/NativeMetadataArtworkFiles.swift)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor User
+    participant Editor as Metadata editor
+    participant Library as LibraryService
+    participant Playback as PlaybackService
+    participant Tags as TagLibMetadataWriter
+    participant Store as SQLiteStore
+    User->>Editor: Save metadata
+    Editor->>Library: Submit validated draft by track ID
+    Library->>Playback: Prepare edit and release affected decoders
+    Library->>Tags: Patch and verify a temporary sibling
+    alt Source file replaced
+        Tags-->>Library: File commit succeeds
+        Library->>Tags: Reread committed file
+        opt Reread and import preparation succeed
+            Library->>Store: Persist rebuilt metadata and search index
+            Store-->>Library: Commit or return an error
+        end
+        Note over Library: After catalog commit, notify change and refresh snapshot
+    else Write fails before replacement
+        Tags-->>Library: Report write failure
+    end
+    Library->>Playback: Finish edit and refresh queued metadata
+    Library-->>Editor: Complete save or report failed stage
 ```
 
-**Library:** `github.com/misa198/go-taglib` — fork of `go.senan.xyz/taglib` (Go bindings to the TagLib C++ library), extended to expose `BitDepth` (bits per sample) and `InnerCodec` (codec inside a container format, e.g. m4a `aac`/`alac`), which upstream doesn't surface. Feeds `Track.BitDepth`/`Track.Codec`, used by the frontend to classify Lossy/Lossless/Hi-Res/DSD (see `catalog/library` for the audio-quality tiering and the re-sync backfill mechanism).
+- **File commit.** The library's busy state excludes concurrent saves and
+  scans. The writer checks that the source is a writable regular file at its
+  canonical path, then patches editable tags and removes conflicting aliases on
+  a temporary sibling. It rereads the copy to verify editable fields, artwork,
+  duration, sample rate, and copyright. Before replacement it checks cancellation
+  and verifies the source's size, modification time, and file number against
+  their original values. A failed round trip leaves the source intact. The
+  container determines write support. The DFF fixture without an ID3 chunk,
+  for example, is readable and rejects writes.
+  [LibraryService](../../Airmedy/Application/Library/LibraryService.swift) ·
+  [TagLibMetadataWriter](../../Airmedy/Infrastructure/Library/TagLibMetadataWriter.swift) ·
+  [MetadataEditTests](../../AirmedyTests/MetadataEditTests.swift)
+- **Catalog commit.** After replacement, the service rereads the new file, caches
+  artwork, and rebuilds the import using library settings. SQLite updates the
+  same track row, preserving its ID, creation date, favorite flag, play count,
+  and playlist references. The transaction updates relationships, the search
+  index, and embedded lyric content, including an explicit clear. A changed
+  file stamp invalidates stored analysis. An accepted save is owned by the library
+  service, and Quit cancels and awaits its mutation. Once replacement succeeds,
+  reconciliation runs to completion or reports an error even during shutdown.
+  If refreshing fails after replacement, the file already contains the edit.
+  Retry Save to reconcile the catalog.
+  [LibraryService](../../Airmedy/Application/Library/LibraryService.swift) ·
+  [SQLiteStore](../../Airmedy/Infrastructure/SQLite/SQLiteStore.swift)
+- **Playback recovery.** When possible, playback closes the affected live
+  decoders or clears the preload before replacement, and holds the edited track
+  out of new loads and preloads until the edit finishes. After preparation
+  succeeds, the library finishes the playback session even if the write or
+  catalog refresh fails. Playback refreshes queued metadata and restores the
+  captured transport state and position when the selection and generation still
+  match. The position is clamped to the stored duration, and a newer playback
+  request takes precedence. A recovery error can be reported after both the
+  file and catalog commits.
+  [PlaybackService](../../Airmedy/Application/Playback/PlaybackService.swift) ·
+  [LibraryService](../../Airmedy/Application/Library/LibraryService.swift)
 
-## Tag Mapping Strategy
+## Release dates on macOS and Android
 
-TagLib exposes a flat tag map. The extractor tries multiple keys (ID3v2, Vorbis comments, iTunes/MP4) for each field:
+The extractor preserves the available precision of a Gregorian date as `YYYY`,
+`YYYY-MM`, or `YYYY-MM-DD`. It trims whitespace and strips a recognized time
+suffix from a full date during import. Each field takes the first valid value
+in tag order. The editor accepts the canonical date strings or an empty value.
+[TagLibMetadataExtractor](../../Airmedy/Infrastructure/Library/TagLibMetadataExtractor.swift) ·
+[PartialMetadataDate](../../Airmedy/Domain/Library/MetadataUpdate.swift)
 
-| Field        | Tag keys tried                |
-| ------------ | ----------------------------- |
-| Title        | `TITLE`                       |
-| Artist       | `ARTIST`, `TPE1`, `©ART`      |
-| Album Artist | `ALBUMARTIST`, `TPE2`, `aART` |
-| Album        | `ALBUM`                       |
-| Genre        | `GENRE`, `TCON`               |
-| Composer     | `COMPOSER`, `TCOM`            |
-| Year         | `DATE`, `YEAR`, `TDRC`        |
-| Track Number | `TRACKNUMBER`, `TRACK`, `TRKN`|
-| Disc Number  | `DISCNUMBER`, `DISC`, `TPOS`  |
-| BPM          | `BPM`, `TBPM`, `tmpo`         |
-| Label        | `LABEL`, `PUBLISHER`, `TPUB`  |
-| ISRC         | `ISRC`, `TSRC`                |
-| Copyright    | `COPYRIGHT`, `TCOP`, `cprt`   |
-| Lyrics       | `LYRICS`                      |
+| Field | Tag order | Fallback |
+| --- | --- | --- |
+| Release date | `TDRL`, `RELEASEDATE`, `TDRC`, `DATE`, `TYER`, `YEAR` | Empty string |
+| Original date | `TDOR`, `ORIGINALDATE`, `TORY` | Release date |
 
-Values like `"3/12"` (track/total) are parsed to extract both the number and total.
+The extractor copies both dates to the album metadata. The macOS sync document
+sends the stored `release_date` and `original_date` strings on the track and its
+nested album, and omits a separate `year` field. Android retains both partial
+dates in the synced JSON and falls back to the release date when projecting an
+album with a blank original date. Displayed Year uses the first four digits of
+the release date. For example, release `2024-06` and original `1998` display a
+Year of `2024` while retaining both values in the snapshot.
+[SQLiteMobileSync](../../Airmedy/Infrastructure/SQLite/SQLiteMobileSync.swift) ·
+[Android SyncDatabase](../../mobile/androidApp/src/main/kotlin/me/misa198/airmedy/sync/SyncDatabase.kt) ·
+[Android track info](../../mobile/androidApp/src/main/kotlin/me/misa198/airmedy/ui/components/TrackInfoContent.kt) ·
+[Mobile README](../../mobile/README.md)
 
-## Artwork Extraction
+## Verification
 
-`ExtractArtwork()` returns raw bytes and MIME type. MIME is detected from the data header if the tag doesn't specify it. The caller (`library/service.go`) passes these to `ArtworkCache.Save()`.
-
-## Normalization Functions (`metadata_processing.go`)
-
-### `NormalizationKey(s string) string`
-
-Used for entity deduplication. Produces a stable, comparable key:
-
-1. Lowercase
-2. Trim leading/trailing whitespace
-3. Collapse multiple spaces
-4. `FoldUnicode()` — remove diacritics
-
-Example: `"Björk"` → `"bjork"`, `"The Beatles"` → `"the beatles"`
-
-### `NormalizeSort(s string) string`
-
-Used for `sort_title` / `sort_name` — produces a user-friendly sort key:
-
-1. Remove leading articles: `"The "`, `"A "`, `"An "`
-2. `FoldUnicode()`
-3. Remove leading punctuation
-4. Pad embedded numbers to 4 digits (e.g., `"Track 2"` → `"Track 0002"`)
-
-### `FoldUnicode(s string) string`
-
-NFKD decomposition to separate base characters from diacritics, then strips non-spacing marks. Special case: `đ` → `d` (Vietnamese).
-
-### `SplitNames(s string, delimiters []string) []string`
-
-Splits a concatenated value into individual names using **user-configurable delimiters**
-(no hardcoded keyword/regex logic). Each delimiter is a literal separator substring; results
-are trimmed, empties dropped, deduplicated case-insensitively. An empty `delimiters` slice
-returns the whole trimmed string as one name (splitting disabled).
-
-- `DefaultDelimiters() []string` → `[";", "\\", ","]` (the built-in default).
-- `ValidateDelimiters(list []string) error` — empty list allowed (means "do not split");
-  rejects empty/whitespace-only entries, duplicates, and entries longer than 5 chars.
-
-Example (default): `"Artist A; Artist B, Artist C"` → `["Artist A", "Artist B", "Artist C"]`.
-`"Earth, Wind & Fire"` with only `[";", "\\"]` → `["Earth, Wind & Fire"]` (comma not configured).
-
-### Where splitting happens (single source of truth)
-
-The extractor (`taglib.go`) does **not** split — it only fills the `Raw*Names` display fields
-(`allTags(... domain.RawTagSeparator ...)`, joining multiple same-named frames with `"; "`).
-The actual entity split runs in `LibraryService.buildEntitiesFromRaw` (`library/service.go`),
-using the per-field delimiters from `AppSettings`. This unifies import and re-sync (both read
-the stored `Raw*Names`).
-
-**Multi-frame guarantee:** `buildEntitiesFromRaw` always prepends `domain.RawTagSeparator`
-(`"; "`) to the user delimiters, so two separate `ARTIST` frames always yield two artists
-regardless of the user's delimiter config. The user delimiters only further split *within* a
-frame.
-
-Per-field delimiter settings: `ArtistDelimiters`, `AlbumArtistDelimiters`, `GenreDelimiters`,
-`ComposerDelimiters` (see `catalog/settings` and `catalog/library` for the re-sync flow).
-
-## MetadataWriter Interface
-
-```go
-type MetadataWriter interface {
-    WriteMetadata(ctx context.Context, path string, fields MetadataUpdate) error
-}
-```
-
-### MetadataUpdate
-
-```go
-type MetadataUpdate struct {
-    Title       string
-    Artist      string
-    AlbumArtist string
-    AlbumTitle  string
-    Genre       string
-    Composer    string
-    Year        int
-    TrackNumber int
-    TotalTracks int
-    DiscNumber  int
-    TotalDiscs  int
-    BPM         int
-    Label       string
-    ISRC        string
-    Lyrics      string
-    ArtworkData []byte
-    ArtworkMIME string
-}
-```
-
-After writing tags and optional artwork, `library/service.go` re-extracts the file and upserts the updated track to DB and search index.
-
-### Editing the Current Track During Playback
-
-Writing tags can rewrite the media container, so the Wails metadata binding
-stops a currently playing or paused track before calling `WriteMetadata()`.
-After re-import completes, it reloads the track through `PlayerService` using
-the fresh DTO. A playing track resumes at its prior position (clamped to a
-shorter updated duration); paused and stopped tracks retain their state.
-If the user selected a different track while the write was in progress, the
-new playback is left untouched.
-
-## Raw Metadata Storage
-
-All extracted tags are serialized as JSON and stored in `tracks.other_metadata` (TEXT column). This allows future migrations to re-parse additional fields without re-scanning files.
-
-## Supported Formats
-
-TagLib handles: MP3 (ID3v1/v2), FLAC (Vorbis), M4A/AAC (iTunes atoms), WAV, OGG, Opus, AIFF. For formats TagLib cannot decode (APE, WavPack, DSD), FFmpeg is invoked as a fallback decoder on macOS. On Windows and Linux, FFmpeg is the primary decoder for all formats to ensure consistent and high-performance playback.
+- `LibraryMetadataTests` reads native fixtures without changing their bytes and
+  covers corrupt files, artwork extraction, and partial-date precedence.
+  [LibraryTests](../../AirmedyTests/LibraryTests.swift)
+- `MetadataEditTests` uses temporary files and SQLite to cover round trips,
+  failed writes, explicit lyric clearing, preserved track data, and retry after
+  a catalog commit failure. Playback tests use a fake audio port for restoration
+  and newer-selection behavior. A separate test reopens a replaced WAV with the
+  native decoder.
+  [MetadataEditTests](../../AirmedyTests/MetadataEditTests.swift)
+- `MobileSyncTests` checks the exported dates. Android host tests cover album
+  fallback and deriving Year from a partial release date. For changes to the
+  wire contract, verify a completed sync with a supported Android client.
+  [MobileSyncTests](../../AirmedyTests/MobileSyncTests.swift) ·
+  [LibraryArtistMapperTest](../../mobile/androidApp/src/test/kotlin/me/misa198/airmedy/sync/LibraryArtistMapperTest.kt) ·
+  [TrackInfoContentTest](../../mobile/androidApp/src/test/kotlin/me/misa198/airmedy/ui/components/TrackInfoContentTest.kt) ·
+  [Verification guide](../../.agents/skills/airmedy-verify/references/VERIFICATION.md#match-checks-to-the-change)
