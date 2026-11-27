@@ -17,15 +17,17 @@ final class AppearanceTests: XCTestCase {
         }
     }
 
-    func testFullscreenArtworkCrossfadeDefaultsOnAndPersistsBothChoices() {
+    func testArtworkCrossfadeDefaultsOnAndPersistsBothChoices() {
         let suite = "Airmedy.ArtworkCrossfadeTests.\(UUID().uuidString)"
         let preferences = UserDefaults(suiteName: suite)!
         defer { preferences.removePersistentDomain(forName: suite) }
         let state = AppearanceState(preferences: preferences)
-        XCTAssertTrue(state.fullscreenArtworkCrossfade)
+        XCTAssertTrue(state.artworkCrossfade)
+        preferences.set(false, forKey: "appearance.fullscreenArtworkCrossfade")
+        XCTAssertFalse(AppearanceState(preferences: preferences).artworkCrossfade)
         for enabled in [false, true] {
-            state.fullscreenArtworkCrossfade = enabled
-            XCTAssertEqual(AppearanceState(preferences: preferences).fullscreenArtworkCrossfade, enabled)
+            state.artworkCrossfade = enabled
+            XCTAssertEqual(AppearanceState(preferences: preferences).artworkCrossfade, enabled)
         }
     }
 
@@ -33,11 +35,12 @@ final class AppearanceTests: XCTestCase {
         let start = ContinuousClock.now
         for seconds in [2.0, 8.0] {
             let fade = PlaybackCrossfade(incomingID: "b", duration: seconds, startedAt: start)
-            XCTAssertEqual(FullscreenArtworkBlend.duration(for: fade, currentID: "b", at: start + .seconds(1)), 4)
-            XCTAssertNil(FullscreenArtworkBlend.duration(for: fade, currentID: "c", at: start))
-            XCTAssertNil(FullscreenArtworkBlend.duration(for: fade, currentID: "b", at: start + .seconds(seconds)))
+            XCTAssertEqual(PlaybackArtworkBlend.duration(for: fade, currentID: "b", at: start + .seconds(1)), 4)
+            XCTAssertNil(PlaybackArtworkBlend.duration(for: fade, currentID: "c", at: start))
+            XCTAssertNil(PlaybackArtworkBlend.duration(for: fade, currentID: "b", at: start + .seconds(seconds) - .milliseconds(10)))
+            XCTAssertNil(PlaybackArtworkBlend.duration(for: fade, currentID: "b", at: start + .seconds(seconds)))
         }
-        XCTAssertNil(FullscreenArtworkBlend.duration(for: nil, currentID: "b", at: start))
+        XCTAssertNil(PlaybackArtworkBlend.duration(for: nil, currentID: "b", at: start))
     }
 
     func testAppUsesNativeOverlayScrollbars() {

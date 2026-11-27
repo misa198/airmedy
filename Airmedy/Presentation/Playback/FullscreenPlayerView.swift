@@ -237,7 +237,6 @@ struct FullscreenPlayerView: View {
 
 private struct FullscreenPlayerControls: View {
     @Environment(\.locale) private var locale
-    @Environment(AppearanceState.self) private var appearance
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let player: PlaybackModel?
     let windowHeight: CGFloat
@@ -330,9 +329,10 @@ private struct FullscreenPlayerControls: View {
     }
 
     private var artwork: some View {
-        FullscreenArtworkImage(image: player?.artwork,
-                               crossfade: appearance.fullscreenArtworkCrossfade && !reduceMotion ? snapshot.crossfade : nil,
-                               currentID: snapshot.current?.id)
+        PlaybackArtworkImage(image: player?.artwork, crossfade: snapshot.crossfade, currentID: snapshot.current?.id) {
+            Color.white.opacity(0.05)
+                .overlay { Image(systemName: "music.note").font(.system(size: 80)).foregroundStyle(.white.opacity(0.15)) }
+        }
         .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
         .clipShape(RoundedRectangle(cornerRadius: 16))
         .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(.white.opacity(0.15), lineWidth: 1) }
@@ -397,68 +397,6 @@ private struct FullscreenPlayerControls: View {
         .help(Text(label))
         .accessibilityLabel(Text(label))
         .accessibilityAddTraits(active == true ? .isSelected : [])
-    }
-}
-
-/// Starts a fixed artwork blend when the incoming track is still crossfading.
-enum FullscreenArtworkBlend {
-    static func duration(for crossfade: PlaybackCrossfade?, currentID: String?,
-                         at now: ContinuousClock.Instant) -> Double? {
-        guard let crossfade, crossfade.incomingID == currentID else { return nil }
-        let remaining = crossfade.duration - crossfade.startedAt.duration(to: now) / .seconds(1)
-        return remaining > 0.05 ? 4 : nil
-    }
-}
-
-/// Fades in artwork that arrives during a playback crossfade.
-/// Other artwork changes swap immediately.
-private struct FullscreenArtworkImage: View {
-    let image: NSImage?
-    let crossfade: PlaybackCrossfade?
-    let currentID: String?
-    @State private var outgoing: Layer?
-    @State private var revision = 0
-
-    private struct Layer { let image: NSImage? }
-
-    var body: some View {
-        ZStack {
-            if let outgoing {
-                content(outgoing.image).transition(.identity)
-            }
-            content(image)
-                .id(revision)
-                .transition(.asymmetric(insertion: .opacity, removal: .identity))
-        }
-        .onChange(of: image) { previous, _ in
-            guard let duration = FullscreenArtworkBlend.duration(for: crossfade, currentID: currentID, at: .now) else {
-                var transaction = Transaction()
-                transaction.disablesAnimations = true
-                withTransaction(transaction) {
-                    outgoing = nil
-                    revision &+= 1
-                }
-                return
-            }
-            let blend = revision &+ 1
-            withAnimation(.linear(duration: duration)) {
-                outgoing = Layer(image: previous)
-                revision = blend
-            } completion: {
-                if revision == blend { outgoing = nil }
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func content(_ image: NSImage?) -> some View {
-        if let image {
-            Image(nsImage: image).resizable().scaledToFill()
-                .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
-        } else {
-            Color.white.opacity(0.05)
-                .overlay { Image(systemName: "music.note").font(.system(size: 80)).foregroundStyle(.white.opacity(0.15)) }
-        }
     }
 }
 

@@ -62,7 +62,7 @@ private struct PlaybackPlayerSection: View {
                 PlaybackSettingDivider()
                 PlaybackSettingRow("settings.playback.artwork_crossfade", description: "settings.playback.artwork_crossfade_desc") {
                     Toggle("settings.playback.artwork_crossfade", isOn: Binding(
-                        get: { appearance.fullscreenArtworkCrossfade }, set: { appearance.fullscreenArtworkCrossfade = $0 }
+                        get: { appearance.artworkCrossfade }, set: { appearance.artworkCrossfade = $0 }
                     ))
                     .labelsHidden()
                     .disabled(model.snapshot.crossfadeSeconds == 0)
