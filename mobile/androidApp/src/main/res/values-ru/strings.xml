@@ -292,6 +292,8 @@
     <string name="find_lyrics_search">Поиск</string>
     <string name="find_lyrics_searching">Поиск…</string>
     <string name="find_lyrics_no_results">Текст песни не найден</string>
+    <string name="find_lyrics_search_failed">Не удалось найти текст песни. Попробуйте ещё раз.</string>
+    <string name="find_lyrics_save_failed">Не удалось сохранить текст песни. Попробуйте ещё раз.</string>
     <string name="find_lyrics_preview">Предпросмотр текста</string>
     <string name="find_lyrics_select">Выбрать</string>
     <string name="track_context_add_to_favorites">Добавить в избранное</string>

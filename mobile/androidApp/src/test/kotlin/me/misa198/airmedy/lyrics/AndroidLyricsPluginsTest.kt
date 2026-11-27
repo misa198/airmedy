@@ -122,8 +122,13 @@ class AndroidLyricsPluginsTest {
                 fun ok(body: String) = PluginHttpResponse(200, body.encodeToByteArray())
                 when (uri.host) {
                     "lrclib.net" -> {
-                        val song = """{"trackName":"Hello","artistName":"Adele","duration":295,"syncedLyrics":"$lrc","plainLyrics":"Hi"}"""
-                        ok(if (uri.path == "/api/search") "[$song]" else song)
+                        if (uri.rawQuery.contains("track_name=plain&", ignoreCase = true)) {
+                            val plain = """{"trackName":"Plain","artistName":"Adele","duration":295,"syncedLyrics":null,"plainLyrics":"Only plain"}"""
+                            ok(if (uri.path == "/api/search") "[$plain]" else plain)
+                        } else {
+                            val song = """{"trackName":"Hello","artistName":"Adele","duration":295,"syncedLyrics":"$lrc","plainLyrics":"Hi"}"""
+                            ok(if (uri.path == "/api/search") "[$song]" else song)
+                        }
                     }
                     "lrc.red" -> {
                         val client = headers.getValue("X-Client-ID")
@@ -150,6 +155,8 @@ class AndroidLyricsPluginsTest {
                 val result = plugin.lookup(hello, fetch).first()
                 assertEquals("lrclib-synced", result.source)
                 assertEquals(lrc.replace("&amp;", "&"), result.content)
+                val plain = plugin.lookup(hello.copy(title = "Plain"), fetch).single()
+                assertEquals(Lyric("Only plain", "lrclib-plain", LyricsFormat.PLAIN_TEXT), plain.toLyric())
                 val red = store().inspect("lrc-red")
                 val ttml = checkNotNull(red.provider) { red.info.error.orEmpty() }
                     .lookup(creep, fetch).single { it.format == LyricsFormat.TTML }

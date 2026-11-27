@@ -8,7 +8,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.flow.map
 
 internal val Context.lyricsDataStore by preferencesDataStore("lyrics")
-private val LrclibKey = booleanPreferencesKey("enable_lrclib")
+internal val LegacyLrclibKey = booleanPreferencesKey("enable_lrclib")
 private val GlowKey = booleanPreferencesKey("lyrics_glow")
 private val PreferredSourceKey = stringPreferencesKey("preferred_source")
 
@@ -24,7 +24,6 @@ internal enum class LyricsSource(val storageValue: String) {
 
 internal data class LyricsSettings(
     val preferredSource: LyricsSource = LyricsSource.Desktop,
-    val lrclib: Boolean = true,
     val glowEnabled: Boolean = false,
 )
 
@@ -37,7 +36,6 @@ internal class LyricsPreferences(private val context: Context) {
     val settings = context.lyricsDataStore.data.map {
         LyricsSettings(
             preferredSource = LyricsSource.fromStorage(it[PreferredSourceKey]),
-            lrclib = it[LrclibKey] ?: true,
             glowEnabled = it[GlowKey] ?: false,
         )
     }

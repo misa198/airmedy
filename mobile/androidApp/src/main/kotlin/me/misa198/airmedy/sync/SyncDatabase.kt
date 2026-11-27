@@ -56,7 +56,8 @@ import me.misa198.airmedy.player.DailyTrackListeningStat
 import me.misa198.airmedy.player.DailyPlaybackAttemptStat
 import me.misa198.airmedy.sync.ListeningSyncSnapshot
 import me.misa198.airmedy.sync.ListeningSyncStore
-import me.misa198.airmedy.lyrics.LyricsTrack
+import me.misa198.airmedy.lyrics.LyricsPluginQuery
+import me.misa198.airmedy.lyrics.trackLyricsQuery
 import me.misa198.airmedy.lyrics.Lyric
 import me.misa198.airmedy.lyrics.LyricsFormat
 import me.misa198.airmedy.mood.MoodRadioTrack
@@ -149,7 +150,17 @@ internal data class SyncDocumentEntity(
 )
 
 @Entity(tableName = "provider_lyrics", primaryKeys = ["trackId"])
-internal data class ProviderLyricEntity(val trackId: String, val content: String, val source: String)
+internal data class ProviderLyricEntity(
+    val trackId: String,
+    val content: String,
+    val source: String,
+    val format: String? = null,
+    val credit: String? = null,
+) {
+    fun toLyric() = Lyric(content, source, LyricsFormat.entries.firstOrNull { it.name == format }, credit.orEmpty())
+}
+
+internal data class LyricsTrackRow(val title: String, val artists: String, val album: String, val rawJson: String)
 
 @Entity(tableName = "listening_sessions")
 internal data class ListeningSessionEntity(
@@ -218,6 +229,18 @@ internal interface SyncDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertPlaylistArtwork(value: PlaylistArtworkStagingEntity)
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertDocuments(values: List<SyncDocumentEntity>)
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertProviderLyric(value: ProviderLyricEntity)
+    @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun insertProviderLyricIfAbsent(value: ProviderLyricEntity)
+    @Query("""
+        SELECT t.title, t.artists, t.album, t.rawJson FROM sync_tracks t
+        INNER JOIN sync_plans p ON p.planId = t.planId
+        WHERE p.active = 1 AND t.trackId = :trackId LIMIT 1
+    """)
+    suspend fun lyricsTrack(trackId: String): LyricsTrackRow?
+    @Query("""
+        SELECT EXISTS(SELECT 1 FROM sync_tracks t INNER JOIN sync_plans p ON p.planId = t.planId
+        WHERE p.active = 1 AND t.trackId = :trackId)
+    """)
+    suspend fun hasActiveTrack(trackId: String): Boolean
     @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun insertListeningSession(value: ListeningSessionEntity): Long
     @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun insertPlaybackAttempt(value: PlaybackAttemptEntity): Long
 
@@ -387,7 +410,7 @@ internal interface SyncDao {
 
 @Database(
     entities = [SyncPlanEntity::class, SyncAssetEntity::class, SyncTrackEntity::class, SyncPlaylistEntity::class, LibrarySearchDocumentEntity::class, PlaylistMutationEntity::class, LocalPlaylistEntity::class, PlaylistArtworkStagingEntity::class, SyncDocumentEntity::class, ProviderLyricEntity::class, ListeningSessionEntity::class, PlaybackAttemptEntity::class, DailyTrackListeningStatEntity::class, DailyPlaybackAttemptStatEntity::class],
-    version = 12,
+    version = 13,
     exportSchema = false,
 )
 internal abstract class SyncDatabase : RoomDatabase() {
@@ -395,7 +418,7 @@ internal abstract class SyncDatabase : RoomDatabase() {
 
     companion object {
         fun create(context: Context): SyncDatabase = Room.databaseBuilder(context, SyncDatabase::class.java, "library-sync.db")
-            .addMigrations(Migration2To3, Migration3To4, Migration4To5, Migration5To6, Migration6To7, Migration7To8, Migration8To9, Migration9To10, Migration10To11, Migration11To12)
+            .addMigrations(Migration2To3, Migration3To4, Migration4To5, Migration5To6, Migration6To7, Migration7To8, Migration8To9, Migration9To10, Migration10To11, Migration11To12, Migration12To13)
             .fallbackToDestructiveMigration()
             .build()
 
@@ -450,6 +473,12 @@ internal abstract class SyncDatabase : RoomDatabase() {
         }
         private val Migration11To12 = object : Migration(11, 12) {
             override fun migrate(database: SupportSQLiteDatabase) { database.execSQL("CREATE TABLE IF NOT EXISTS provider_lyrics (trackId TEXT NOT NULL PRIMARY KEY, content TEXT NOT NULL, source TEXT NOT NULL)") }
+        }
+        internal val Migration12To13 = object : Migration(12, 13) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE provider_lyrics ADD COLUMN format TEXT")
+                db.execSQL("ALTER TABLE provider_lyrics ADD COLUMN credit TEXT")
+            }
         }
     }
 }
@@ -788,15 +817,22 @@ internal class AndroidLibrarySyncStore(
     fun desktopLyrics(trackId: String): Flow<Lyric?> = dao.observeLyrics(trackId).map { rawJson ->
         rawJson?.let(::desktopLyric)
     }
-    /** Provider text is stored untagged, so playback detects TTML or LRC as macOS does for untagged lyrics. */
-    fun providerLyrics(trackId: String): Flow<Lyric?> = dao.observeProviderLyrics(trackId).map { row ->
-        row?.let { Lyric(it.content, it.source) }
+    fun providerLyrics(trackId: String): Flow<Lyric?> = dao.observeProviderLyrics(trackId).map { it?.toLyric() }
+
+    suspend fun saveProviderLyrics(trackId: String, lyric: Lyric, replace: Boolean = true) {
+        val row = ProviderLyricEntity(trackId, lyric.content, lyric.source, lyric.format?.name, lyric.credit)
+        database.withTransaction {
+            if (!dao.hasActiveTrack(trackId)) {
+                check(!replace) { "Track is no longer in the library" }
+                return@withTransaction
+            }
+            if (replace) dao.insertProviderLyric(row) else dao.insertProviderLyricIfAbsent(row)
+        }
     }
-    suspend fun saveProviderLyrics(trackId: String, content: String, source: String) = dao.insertProviderLyric(ProviderLyricEntity(trackId, content, source))
-    suspend fun lyricsTrack(trackId: String): LyricsTrack? = tracks.first().firstOrNull { it.id == trackId }?.let { track ->
-        val metadata = track.metadataObject()
-        val artist = ((metadata?.get("artists") as? JsonArray)?.firstOrNull() as? JsonObject)?.string("name").orEmpty().ifBlank { track.artists.substringBefore(',').trim() }
-        LyricsTrack(track.title, artist, track.album, metadata?.get("duration")?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: 0)
+
+    suspend fun lyricsTrack(trackId: String): LyricsPluginQuery? = dao.lyricsTrack(trackId)?.let { row ->
+        val metadata = runCatching { LibrarySyncProtocol.json.parseToJsonElement(row.rawJson) as? JsonObject }.getOrNull()
+        trackLyricsQuery(row.title, row.artists, row.album, metadata)
     }
 
     override suspend fun prepare(request: LibrarySyncRequest, manifest: LibrarySyncManifest) {

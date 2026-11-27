@@ -289,6 +289,8 @@
     <string name="find_lyrics_search">ค้นหา</string>
     <string name="find_lyrics_searching">กำลังค้นหา…</string>
     <string name="find_lyrics_no_results">ไม่พบเนื้อเพลง</string>
+    <string name="find_lyrics_search_failed">ค้นหาเนื้อเพลงไม่ได้ โปรดลองอีกครั้ง</string>
+    <string name="find_lyrics_save_failed">บันทึกเนื้อเพลงไม่ได้ โปรดลองอีกครั้ง</string>
     <string name="find_lyrics_preview">ตัวอย่างเนื้อเพลง</string>
     <string name="find_lyrics_select">เลือก</string>
     <string name="track_context_add_to_favorites">เพิ่มในรายการโปรด</string>

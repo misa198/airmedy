@@ -290,6 +290,8 @@
     <string name="find_lyrics_search">Rechercher</string>
     <string name="find_lyrics_searching">Recherche en cours…</string>
     <string name="find_lyrics_no_results">Aucune parole trouvée</string>
+    <string name="find_lyrics_search_failed">Impossible de rechercher les paroles. Réessayez.</string>
+    <string name="find_lyrics_save_failed">Impossible d’enregistrer les paroles. Réessayez.</string>
     <string name="find_lyrics_preview">Aperçu des paroles</string>
     <string name="find_lyrics_select">Sélectionner</string>
     <string name="track_context_add_to_favorites">Ajouter aux favoris</string>

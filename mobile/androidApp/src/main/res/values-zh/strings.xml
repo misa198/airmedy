@@ -289,6 +289,8 @@
     <string name="find_lyrics_search">搜索</string>
     <string name="find_lyrics_searching">正在搜索…</string>
     <string name="find_lyrics_no_results">未找到歌词</string>
+    <string name="find_lyrics_search_failed">无法搜索歌词。请重试。</string>
+    <string name="find_lyrics_save_failed">无法保存歌词。请重试。</string>
     <string name="find_lyrics_preview">歌词预览</string>
     <string name="find_lyrics_select">选择</string>
     <string name="track_context_add_to_favorites">添加到收藏</string>

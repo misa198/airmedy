@@ -51,8 +51,10 @@ only presentation. Romanization comes from lyric content, not an offline engine.
 
 Lyrics plugin management and lookup live in the shared `LyricsPluginService`.
 Android owns ZIP and file I/O, DataStore, Lua JNI and HTTP. Its build packages the
-macOS plugin bundle and compiles the shared `NativeLua` sandbox. Plugin results
-are raw variants, with parser and playback integration tracked separately.
+macOS plugin bundle and compiles the shared `NativeLua` sandbox. Both automatic
+playback lookup and Find Lyrics use this service.
+Android prepares the returned content through the shared parser and persists
+the chosen variant with its explicit format and credit.
 
 Update notices use the shared `AppReleaseSource` and `UpdateNoticeStore` ports
 and `CheckForAppUpdate` use case. Android owns GitHub HTTP access, DataStore

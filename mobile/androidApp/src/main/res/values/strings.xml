@@ -310,6 +310,8 @@
     <string name="find_lyrics_search">Search</string>
     <string name="find_lyrics_searching">Searching…</string>
     <string name="find_lyrics_no_results">No lyrics found</string>
+    <string name="find_lyrics_search_failed">Could not search for lyrics. Try again.</string>
+    <string name="find_lyrics_save_failed">Could not save lyrics. Try again.</string>
     <string name="find_lyrics_preview">Lyrics preview</string>
     <string name="find_lyrics_select">Select</string>
     <string name="track_context_add_to_favorites">Add to favorites</string>

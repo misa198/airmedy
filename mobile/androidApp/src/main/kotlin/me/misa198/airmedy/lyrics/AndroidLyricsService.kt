@@ -1,226 +1,83 @@
 package me.misa198.airmedy.lyrics
 
-import android.util.Log
-import java.net.HttpURLConnection
-import java.net.URL
-import java.net.URLEncoder
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
-import me.misa198.airmedy.BuildConfig
-import me.misa198.airmedy.lyrics.LyricsCandidate
-import me.misa198.airmedy.lyrics.bestLyricsCandidate
-import me.misa198.airmedy.lyrics.normalizeLyricsText
-import me.misa198.airmedy.lyrics.removeFeaturedLyricsTitle
 import me.misa198.airmedy.sync.AndroidLibrarySyncStore
-
-internal data class FetchedLyric(val content: String, val source: String)
 
 internal data class LyricsSearchResult(
     val provider: String,
     val trackName: String,
     val artistName: String,
     val duration: Int,
-    val content: String,
-    val source: String,
+    val lyric: Lyric,
 )
-
-internal abstract class LyricsProvider {
-    abstract fun enabled(settings: LyricsSettings): Boolean
-    abstract suspend fun fetch(track: LyricsTrack): FetchedLyric?
-    abstract suspend fun search(title: String, artist: String, duration: Int): List<LyricsSearchResult>
-}
 
 internal class AndroidLyricsService(
     private val library: AndroidLibrarySyncStore,
-    private val providers: List<LyricsProvider> = listOf(
-        LrclibLyricsProvider(),
-    ),
+    private val plugins: LyricsPluginService,
 ) {
-    suspend fun fetch(trackId: String, settings: LyricsSettings) {
-        val active = providers.filter { it.enabled(settings) }
-        if (active.isEmpty()) return
-        val track = library.lyricsTrack(trackId) ?: run {
-            Log.w("AirmedyLyrics", "Cannot fetch lyrics: track $trackId is unavailable")
-            return
-        }
-        Log.d("AirmedyLyrics", "Fetching lyrics for ${track.title} from ${active.size} provider(s)")
-        val lyric = coroutineScope {
-            val results = Channel<Result<FetchedLyric?>>(active.size)
-            val jobs =
-                active.map { provider -> async { results.send(runCatching { provider.fetch(track) }) } }
-            repeat(active.size) {
-                val result = results.receive()
-                result.exceptionOrNull()?.let { Log.w("AirmedyLyrics", "Lyrics provider failed", it) }
-                result.getOrNull()?.let {
-                    jobs.forEach { job -> job.cancel() }
-                    return@coroutineScope it
+    suspend fun fetch(trackId: String) {
+        val query = library.lyricsTrack(trackId) ?: return
+        val result = plugins.fetch(query) { candidate ->
+            withContext(Dispatchers.Default) {
+                try {
+                    PrepareLyrics(candidate.toLyric())
+                    true
+                } catch (_: InvalidLyricsException) {
+                    false
                 }
             }
-            null
-        }
-        lyric?.let {
-            library.saveProviderLyrics(trackId, it.content, it.source)
-            Log.d("AirmedyLyrics", "Fetched lyrics from ${it.source}")
-        } ?: Log.d("AirmedyLyrics", "No lyrics found for ${track.title}")
+        }.firstOrNull() ?: return
+        currentCoroutineContext().ensureActive()
+        library.saveProviderLyrics(trackId, result.toLyric(), replace = false)
     }
 
-    suspend fun search(trackId: String, title: String, artist: String, settings: LyricsSettings): List<LyricsSearchResult> {
+    suspend fun search(trackId: String, title: String, artist: String): List<LyricsSearchResult> {
         if (title.isBlank()) return emptyList()
-        val duration = library.lyricsTrack(trackId)?.duration ?: 0
-        return coroutineScope {
-            providers.filter { it.enabled(settings) }.map { provider ->
-                async {
-                    runCatching { provider.search(title.trim(), artist.trim(), duration) }
-                        .onFailure { Log.w("AirmedyLyrics", "Lyrics search provider failed", it) }
-                        .getOrDefault(emptyList())
-                }
-            }.awaitAll().flatten()
-        }
-    }
-
-}
-
-internal class LrclibLyricsProvider : LyricsProvider() {
-    override fun enabled(settings: LyricsSettings) = settings.lrclib
-    override suspend fun fetch(track: LyricsTrack): FetchedLyric? {
-        val title = normalizeLyricsText(removeFeaturedLyricsTitle(track.title));
-        val artist = normalizeLyricsText(track.artist)
-        exact(title, artist, track.album, track.duration)?.let { return it }
-        if (track.album.isNotBlank()) exact(title, artist, "", track.duration)?.let { return it }
-        val candidates = request(
-            "https://lrclib.net/api/search",
-            mapOf("track_name" to title, "artist_name" to artist)
-        ) ?: return null
-        val values = ProviderJson.decodeFromString(ListSerializer, candidates)
-        val best = bestLyricsCandidate(values.map {
-            LyricsCandidate(
-                it.trackName,
-                it.artistName,
-                it.duration
+        val track = library.lyricsTrack(trackId) ?: LyricsPluginQuery("")
+        return plugins.search(track.withSearchTerms(title, artist)).map { candidate ->
+            LyricsSearchResult(
+                candidate.providerName ?: candidate.provider,
+                candidate.title,
+                candidate.artist,
+                candidate.durationSeconds,
+                candidate.toLyric(),
             )
-        }, title, artist, track.duration) ?: return null
-        return values.firstOrNull { it.trackName == best.title && it.artistName == best.artist && it.duration == best.durationSeconds }
-            ?.toLyric()
-    }
-
-    override suspend fun search(title: String, artist: String, duration: Int): List<LyricsSearchResult> = request(
-        "https://lrclib.net/api/search",
-        mapOf("track_name" to title, "artist_name" to artist),
-    )?.let { response ->
-        ProviderJson.decodeFromString(ListSerializer, response).mapNotNull { candidate ->
-            candidate.toLyric()?.let { lyric ->
-                LyricsSearchResult("lrclib", candidate.trackName, candidate.artistName, candidate.duration.toInt(), lyric.content, lyric.source)
-            }
-        }
-    } ?: emptyList()
-
-    private suspend fun exact(
-        title: String,
-        artist: String,
-        album: String,
-        duration: Int
-    ): FetchedLyric? {
-        val params = mutableMapOf(
-            "track_name" to title,
-            "artist_name" to artist
-        ).apply {
-            if (album.isNotBlank()) put(
-                "album_name",
-                album
-            ); if (duration > 0) put("duration", duration.toString())
-        }
-        return request(
-            "https://lrclib.net/api/get",
-            params
-        )?.let {
-            ProviderJson.decodeFromString(LrclibCandidate.serializer(), it).toLyric()
-        }
-    }
-
-    private fun LrclibCandidate.toLyric(): FetchedLyric? = syncedLyrics.takeIf(String::isNotBlank)
-        ?.let {
-            FetchedLyric(
-                decodeLyricsHtml(it),
-                "lrclib-synced"
-            )
-        } ?: plainLyrics.takeIf(String::isNotBlank)?.let {
-        FetchedLyric(
-            decodeLyricsHtml(it),
-            "lrclib-plain"
-        )
-    }
-}
-
-private suspend fun request(base: String, params: Map<String, String>): String? =
-    withContext(Dispatchers.IO) {
-        val query = params.entries.joinToString("&") {
-            "${
-                URLEncoder.encode(
-                    it.key,
-                    "UTF-8"
-                )
-            }=${URLEncoder.encode(it.value, "UTF-8")}"
-        }
-        (URL("$base?$query").openConnection() as HttpURLConnection).run {
-            try {
-                connectTimeout = 30_000; readTimeout = 30_000; setRequestProperty(
-                    "User-Agent",
-                    "Airmedy-Android/${BuildConfig.VERSION_NAME}"
-                ); if (responseCode !in 200..299) null else inputStream.bufferedReader()
-                    .use { it.readText() }
-            } finally {
-                disconnect()
-            }
-        }
-    }
-
-private val HtmlEntity = Regex("&(#(?:x[0-9a-fA-F]+|\\d+)|amp|apos|lt|gt|quot|nbsp);")
-private val ListSerializer =
-    kotlinx.serialization.builtins.ListSerializer(LrclibCandidate.serializer())
-internal val ProviderJson = Json {
-    ignoreUnknownKeys = true
-    coerceInputValues = true
-}
-
-/** Matches desktop html.UnescapeString without treating LRC line breaks as HTML whitespace. */
-internal fun decodeLyricsHtml(content: String): String = HtmlEntity.replace(content) { match ->
-    when (val entity = match.groupValues[1]) {
-        "amp" -> "&"
-        "apos" -> "'"
-        "lt" -> "<"
-        "gt" -> ">"
-        "quot" -> "\""
-        "nbsp" -> " "
-        else -> entity.removePrefix("#").let { value ->
-            val radix = if (value.startsWith("x", ignoreCase = true)) 16 else 10
-            value.removePrefix("x").removePrefix("X").toIntOrNull(radix)?.toChar()?.toString() ?: match.value
         }
     }
 }
 
-internal data class LyricsTrack(
-    val title: String,
-    val artist: String,
-    val album: String,
-    val duration: Int
-)
+internal fun RawPluginLyric.toLyric() = Lyric(content, source, format, credit)
 
-@Serializable
-internal data class LrclibCandidate(
-    val trackName: String = "",
-    val artistName: String = "",
-    val duration: Double = 0.0,
-    val syncedLyrics: String = "",
-    val plainLyrics: String = ""
-)
+internal fun LyricsPluginQuery.withSearchTerms(title: String, artist: String): LyricsPluginQuery {
+    val enteredTitle = title.trim()
+    val enteredArtist = artist.trim()
+    return copy(
+        title = enteredTitle,
+        artist = enteredArtist,
+        isrc = isrc.takeIf { enteredTitle == this.title.trim() && enteredArtist == this.artist.trim() }.orEmpty(),
+    )
+}
+
+internal fun trackLyricsQuery(
+    title: String,
+    artists: String,
+    album: String,
+    metadata: JsonObject?,
+): LyricsPluginQuery {
+    val firstArtist = (metadata?.get("artists") as? JsonArray)?.firstOrNull() as? JsonObject
+    fun JsonObject?.text(key: String) = (this?.get(key) as? JsonPrimitive)?.contentOrNull.orEmpty()
+    return LyricsPluginQuery(
+        title = title,
+        artist = firstArtist.text("name").ifBlank { artists.substringBefore(',').trim() },
+        album = album,
+        isrc = metadata.text("isrc").trim(),
+        durationSeconds = metadata.text("duration").toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0 }?.toInt() ?: 0,
+    )
+}
