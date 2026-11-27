@@ -387,10 +387,12 @@ private nonisolated struct TTMLReader {
     }
 
     private func processLineElement(_ paragraph: XMLNodeTree, sidecar: [String: Sidecar]) -> Content? {
-        guard let id = Self.attribute(paragraph, NS.itunes, "key"), !id.isEmpty else { return nil }
+        // `itunes:key` only links Apple's head translations; generic TTML lines carry timing alone.
+        let id = Self.attribute(paragraph, NS.itunes, "key").flatMap { $0.isEmpty ? nil : $0 }
         let line = parseCommonContent(paragraph)
+        if id == nil, line.endTime <= line.startTime { return nil }
         if let agentID = Self.attribute(paragraph, NS.ttm, "agent"), !agentID.isEmpty { line.agentID = agentID }
-        if let external = sidecar[id] {
+        if let id, let external = sidecar[id] {
             if !external.translations.isEmpty { line.translations = (line.translations ?? []) + external.translations }
             if !external.romanizations.isEmpty {
                 line.romanizations = (line.romanizations ?? []) + external.romanizations

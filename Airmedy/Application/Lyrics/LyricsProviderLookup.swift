@@ -35,6 +35,11 @@ nonisolated struct LyricsProviderLookup: Sendable {
         try await lookup(operation: "fetch") { try await $0.fetch(track) }
     }
 
+    /// The saved global format order, completed with any format it lacks.
+    func formatOrder() async throws -> [LyricsFormat] {
+        LyricsPluginPreferences.completing(try await readPreferences().formats)
+    }
+
     /// Manual search: same scheduling and ranking, but collects every result within the budget.
     func search(title: String, artist: String, duration: Int, isrc: String) async throws -> [LyricsSearchResult] {
         try await lookup(operation: "search") {

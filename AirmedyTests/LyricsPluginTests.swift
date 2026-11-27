@@ -1328,20 +1328,103 @@ final class LyricsPlaybackTests: XCTestCase {
         try Data("sibling".utf8).write(to: sibling)
         try Data("   ".utf8).write(to: trackDirectory.appendingPathComponent("Song.lrc"))
 
-        var lyric = try await reader.read(path: path, libraryFolder: library, settings: settings)
+        var lyric = try await reader.read(path: path, libraryFolder: library, settings: settings,
+                                          formats: LyricsPluginPreferences.defaultFormats)
         XCTAssertEqual(lyric?.content, "sibling")
         try FileManager.default.removeItem(at: sibling)
-        lyric = try await reader.read(path: path, libraryFolder: library, settings: settings)
+        lyric = try await reader.read(path: path, libraryFolder: library, settings: settings,
+                                          formats: LyricsPluginPreferences.defaultFormats)
         XCTAssertEqual(lyric?.content, "subfolder")
         settings.subfolderName = "../Dedicated"
-        lyric = try await reader.read(path: path, libraryFolder: library, settings: settings)
+        lyric = try await reader.read(path: path, libraryFolder: library, settings: settings,
+                                          formats: LyricsPluginPreferences.defaultFormats)
         XCTAssertEqual(lyric?.content, raw)
         let broken = AccessibleFolder(id: "bad", path: trackDirectory.path, bookmark: Data())
-        lyric = try await reader.read(path: path, libraryFolder: broken, settings: settings)
+        lyric = try await reader.read(path: path, libraryFolder: broken, settings: settings,
+                                          formats: LyricsPluginPreferences.defaultFormats)
         XCTAssertEqual(lyric?.content, raw)
         try FileManager.default.removeItem(at: dedicated)
-        lyric = try await reader.read(path: path, libraryFolder: broken, settings: settings)
+        lyric = try await reader.read(path: path, libraryFolder: broken, settings: settings,
+                                          formats: LyricsPluginPreferences.defaultFormats)
         XCTAssertNil(lyric)
+    }
+
+    func testTTMLSidecarWinsOverLrcAndTextWithTTMLFormat() async throws {
+        let root = try temporaryDirectory()
+        let files = NativeLibraryFiles()
+        let library = try await files.select(root)
+        let reader = FileLocalLyricsStore(files: files)
+        let path = root.appendingPathComponent("Song.flac").path
+        let settings = LocalLyricsSettings()
+        let ttml = root.appendingPathComponent("Song.ttml")
+        let content = "\u{FEFF}<tt xmlns=\"http://www.w3.org/ns/ttml\"><body><div><p begin=\"1s\" end=\"2s\">line</p></div></body></tt>"
+        try Data(content.utf8).write(to: ttml)
+        try Data("[00:01]lrc".utf8).write(to: root.appendingPathComponent("Song.lrc"))
+        try Data("text".utf8).write(to: root.appendingPathComponent("Song.txt"))
+
+        var lyric = try await reader.read(path: path, libraryFolder: library, settings: settings,
+                                          formats: LyricsPluginPreferences.defaultFormats)
+        XCTAssertEqual(lyric?.content, String(content.dropFirst()))
+        XCTAssertEqual(lyric?.format, .ttml)
+        XCTAssertEqual(lyric?.source, "local-ttml")
+
+        try Data(" \n".utf8).write(to: ttml)
+        lyric = try await reader.read(path: path, libraryFolder: library, settings: settings,
+                                          formats: LyricsPluginPreferences.defaultFormats)
+        XCTAssertEqual(lyric?.format, .lrc)
+        XCTAssertEqual(lyric?.source, "local-lrc")
+    }
+
+    func testLocalSidecarsFollowSavedFormatOrderWithinEachLocation() async throws {
+        let root = try temporaryDirectory()
+        let dedicated = try directory("Dedicated", inside: root)
+        let database = root.appendingPathComponent("library.sqlite")
+        let track = Track(id: "song", path: root.appendingPathComponent("Song.flac").path, title: "Song")
+        let store = SQLiteStore()
+        try await store.open(url: database)
+        try insert(track, into: try SQLiteConnection(url: database))
+        let files = NativeLibraryFiles()
+        let library = try await files.select(root)
+        let folder = try await files.select(dedicated)
+        try Data("<tt xmlns=\"http://www.w3.org/ns/ttml\"><body><p begin=\"1s\" end=\"2s\">ttml</p></body></tt>".utf8)
+            .write(to: root.appendingPathComponent("Song.ttml"))
+        try Data("[00:01]lrc".utf8).write(to: root.appendingPathComponent("Song.lrc"))
+        try Data("dedicated".utf8).write(to: dedicated.appendingPathComponent("Song.txt"))
+
+        let counter = ActiveCounter()
+        let provider = FakeProvider("test", .ttml, counter: counter)
+        func lyrics(_ preferences: @escaping @Sendable () async throws -> LyricsPluginPreferences,
+                    report: (@Sendable (String, String) -> Void)? = nil) -> LyricsService {
+            LyricsService(repository: store, localFiles: FileLocalLyricsStore(files: files), files: files,
+                          providers: LyricsProviderLookup(store: LookupStore(providers: [provider]), preferences: preferences),
+                          parser: NativeLyricsContentParser(), report: report)
+        }
+        let lrcFirst = MemorySettings(LyricsPluginPreferences(providers: [.init(id: provider.id, enabled: true)],
+                                                              formats: [.lrc, .ttml, .plainText]))
+        let ordered = lyrics(lrcFirst.lyricsPluginPreferences)
+        let resolved = try await ordered.resolve(track, libraryFolder: library)
+        XCTAssertEqual(resolved?.source, "local-lrc")
+        let formats = await ordered.localFormatOrder()
+        XCTAssertEqual(formats, [.lrc, .ttml, .plainText])
+        let synced = try await ordered.storedLyric(track, libraryFolder: library, settings: LocalLyricsSettings(),
+                                                   formats: formats)
+        XCTAssertEqual(synced?.source, "local-lrc")
+        XCTAssertEqual(counter.max, 0)
+
+        // A partial order is completed, and the sibling location still beats the dedicated folder.
+        let reader = FileLocalLyricsStore(files: files)
+        let settings = LocalLyricsSettings(folderEnabled: true, folder: folder)
+        let textFirst = try await reader.read(path: track.path, libraryFolder: library, settings: settings,
+                                              formats: [.plainText])
+        XCTAssertEqual(textFirst?.source, "local-ttml")
+
+        let reports = Mutex<[String]>([])
+        let broken = lyrics({ throw LyricsPluginError("corrupt settings") },
+                            report: { message, _ in reports.withLock { $0.append(message) } })
+        let fallback = try await broken.resolve(track, libraryFolder: library)
+        XCTAssertEqual(fallback?.source, "local-ttml")
+        XCTAssertEqual(reports.withLock { $0 }, ["lyrics settings load failed operation=local"])
+        await store.close()
     }
 
     func testV8UpgradePreservesEmbeddedLyricsAndCachesProviderResults() async throws {

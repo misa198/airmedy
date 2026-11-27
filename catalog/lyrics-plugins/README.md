@@ -74,7 +74,7 @@ Settings › Integrations › Lyrics sends install, remove, enablement and prior
 - The store validates a staged copy offline and publishes it by renaming the directory into `<data directory>/plugins/lyrics/<id>/`. Installation fails if the destination already exists. A new ID is appended enabled. Installing files for an ID still present in preferences preserves its position and enablement.
 - File publication and the SQLite write are separate. If saving a new preference fails, the service attempts to remove the newly installed files and reports any cleanup error with the save failure. Removal deletes files before saving preferences, so a failed save can leave a missing entry. Cached track lyrics survive removal.
 - Both bundled IDs must stay in preferences and can be reordered or disabled. Settings lists configured entries as ready, missing or invalid. The store revalidates files at inspection and returns a manifest and script snapshot for the call. An edit or removal on disk affects subsequent inspections.
-- The default provider order is lrc.red then LRCLIB, both enabled. The default format order is TTML, LRC, then plain text. Global format priority wins before provider priority. A saved format order retains existing positions when missing formats are appended.
+- The default provider order is lrc.red then LRCLIB, both enabled. The default format order is TTML, LRC, then plain text. Global format priority wins before provider priority. The same format priority ranks local sidecar files within each location; see [Lyrics](../lyrics/README.md). A saved format order retains existing positions when missing formats are appended.
 
 ## Automatic provider lookup
 
