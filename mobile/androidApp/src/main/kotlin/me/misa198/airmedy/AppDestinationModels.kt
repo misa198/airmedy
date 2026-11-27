@@ -11,6 +11,7 @@ import me.misa198.airmedy.lyrics.LyricsSource
 import me.misa198.airmedy.lyrics.LyricsSearchResult
 import me.misa198.airmedy.player.ArtworkCrossfadeTransition
 import me.misa198.airmedy.player.EqualizerSettings
+import me.misa198.airmedy.player.LivingArtworkStyle
 import me.misa198.airmedy.player.NormalizationSettings
 import me.misa198.airmedy.player.PlaybackQueueSnapshot
 import me.misa198.airmedy.player.PlaybackState
@@ -175,6 +176,8 @@ internal data class SettingsDestinationModel(
     val livingArtworkBackground: Boolean = true,
     val showFullscreenQualityBadge: Boolean = true,
     val onLivingArtworkBackgroundChanged: (Boolean) -> Unit = {},
+    val livingArtworkStyle: LivingArtworkStyle = LivingArtworkStyle.Mesh,
+    val onLivingArtworkStyleChanged: (LivingArtworkStyle) -> Unit = {},
     val onShowFullscreenQualityBadgeChanged: (Boolean) -> Unit = {},
     val keepScreenOnForLyrics: Boolean = false,
     val onKeepScreenOnForLyricsChanged: (Boolean) -> Unit = {},
@@ -209,6 +212,7 @@ internal data class PlaybackModel(
     val artworkCrossfade: ArtworkCrossfadeTransition? = null,
     val blendArtworkDuringCrossfade: Boolean = true,
     val livingArtworkBackground: Boolean = true,
+    val livingArtworkStyle: LivingArtworkStyle = LivingArtworkStyle.Mesh,
     val showFullscreenQualityBadge: Boolean = true,
     val keepScreenOnForLyrics: Boolean = false,
     val systemVolume: Float = 0f,

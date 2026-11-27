@@ -28,6 +28,7 @@ import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.test.platform.app.InstrumentationRegistry
 import me.misa198.airmedy.R
+import me.misa198.airmedy.player.LivingArtworkStyle
 import me.misa198.airmedy.settings.ThemeMode
 import me.misa198.airmedy.ui.theme.AirmedyTheme
 import org.junit.Assert.assertTrue
@@ -51,6 +52,7 @@ class PlaybackSettingsContentTest {
                         showFullscreenQualityBadge = true, onShowFullscreenQualityBadgeChanged = {},
                         keepScreenOnForLyrics = false, onKeepScreenOnForLyricsChanged = {},
                         onSongTransitionSelected = {}, onVolumeNormalizationSelected = {}, onEqualizerSelected = {},
+                        livingArtworkBackground = false,
                         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
                     )
                 }
@@ -105,5 +107,36 @@ class PlaybackSettingsContentTest {
         compose.onNodeWithText(animated).assertIsNotSelected()
         compose.onNodeWithText(solid).performClick()
         compose.runOnIdle { assertFalse("Tapping a selected radio must keep it selected", living) }
+    }
+
+    @Test fun livingStyleSelectionAppearsOnlyForLivingArtwork() {
+        var living by mutableStateOf(true)
+        var style by mutableStateOf(LivingArtworkStyle.Mesh)
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val title = context.getString(R.string.playback_living_style)
+        val mesh = context.getString(R.string.playback_living_style_mesh)
+        val blurred = context.getString(R.string.playback_living_style_blurred)
+        compose.setContent {
+            AirmedyTheme(themeMode = ThemeMode.Dark) {
+                PlaybackSettingsContent(
+                    showFullscreenQualityBadge = true, onShowFullscreenQualityBadgeChanged = {},
+                    keepScreenOnForLyrics = false, onKeepScreenOnForLyricsChanged = {},
+                    onSongTransitionSelected = {}, onVolumeNormalizationSelected = {}, onEqualizerSelected = {},
+                    livingArtworkBackground = living, onLivingArtworkBackgroundChanged = { living = it },
+                    livingArtworkStyle = style, onLivingArtworkStyleChanged = { style = it },
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                )
+            }
+        }
+        val background = compose.onNodeWithText(context.getString(R.string.playback_fullscreen_background)).fetchSemanticsNode().boundsInRoot
+        val styleBounds = compose.onNodeWithText(title).fetchSemanticsNode().boundsInRoot
+        assertTrue("Style selection must follow the background selection", styleBounds.top >= background.bottom)
+        compose.onNodeWithText(mesh).assertIsSelected()
+        compose.onNodeWithText(blurred).assertIsNotSelected().performClick()
+        compose.runOnIdle { assertEquals(LivingArtworkStyle.Blurred, style) }
+        compose.onNodeWithText(blurred).assertIsSelected()
+        compose.onNodeWithText(context.getString(R.string.playback_background_solid)).performClick()
+        compose.onNodeWithText(title).assertDoesNotExist()
+        compose.runOnIdle { assertEquals("Solid keeps the saved style", LivingArtworkStyle.Blurred, style) }
     }
 }

@@ -406,6 +406,8 @@ internal fun AppDestinationContent(
                             AppStackPage.SettingsPlayback -> PlaybackSettingsContent(
                                 livingArtworkBackground = settings.livingArtworkBackground,
                                 onLivingArtworkBackgroundChanged = settings.onLivingArtworkBackgroundChanged,
+                                livingArtworkStyle = settings.livingArtworkStyle,
+                                onLivingArtworkStyleChanged = settings.onLivingArtworkStyleChanged,
                                 showFullscreenQualityBadge = showFullscreenQualityBadge,
                                 onShowFullscreenQualityBadgeChanged = onShowFullscreenQualityBadgeChanged,
                                 keepScreenOnForLyrics = keepScreenOnForLyrics,

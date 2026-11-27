@@ -645,6 +645,7 @@ internal fun App(
                 artworkCrossfade = playback.artworkCrossfade,
                 blendArtworkDuringCrossfade = playback.blendArtworkDuringCrossfade,
                 livingArtworkBackground = playback.livingArtworkBackground,
+                livingArtworkStyle = playback.livingArtworkStyle,
                 showQualityBadge = playback.showFullscreenQualityBadge,
                 keepScreenOnForLyrics = playback.keepScreenOnForLyrics,
                 volume = playback.systemVolume,

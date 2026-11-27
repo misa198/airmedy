@@ -34,6 +34,7 @@ import me.misa198.airmedy.ui.components.AirmedyTrackSlider
 import me.misa198.airmedy.ui.theme.LocalAirmedyColors
 import me.misa198.airmedy.player.EqualizerFrequenciesHz
 import me.misa198.airmedy.player.EqualizerSettings
+import me.misa198.airmedy.player.LivingArtworkStyle
 import me.misa198.airmedy.player.normalizeEqGain
 
 @Composable
@@ -47,6 +48,8 @@ internal fun PlaybackSettingsContent(
     onEqualizerSelected: () -> Unit,
     livingArtworkBackground: Boolean = true,
     onLivingArtworkBackgroundChanged: (Boolean) -> Unit = {},
+    livingArtworkStyle: LivingArtworkStyle = LivingArtworkStyle.Mesh,
+    onLivingArtworkStyleChanged: (LivingArtworkStyle) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -106,6 +109,19 @@ internal fun PlaybackSettingsContent(
                 stringResource(R.string.playback_background_solid),
             ),
         )
+        if (livingArtworkBackground) {
+            LabeledCard(label = stringResource(R.string.playback_living_style)) {
+                RadioList(
+                    options = listOf(
+                        SelectionOption(LivingArtworkStyle.Mesh, R.string.playback_living_style_mesh),
+                        SelectionOption(LivingArtworkStyle.Blurred, R.string.playback_living_style_blurred),
+                    ),
+                    selectedValue = livingArtworkStyle,
+                    onValueSelected = onLivingArtworkStyleChanged,
+                )
+            }
+            TextHelper(text = stringResource(R.string.playback_living_style_helper))
+        }
     }
 }
 

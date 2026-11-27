@@ -312,45 +312,65 @@ The shadow uses the themed player backdrop and sits outside the image clip, so
 artwork crossfades share one stable silhouette. `FullScreenPlayerArtworkTest`
 compares pixels outside the cover for Living/Solid in Light and Dark themes.
 
-Fullscreen artwork decoding also extracts a small three-cluster palette on a
-background dispatcher using the desktop area-weighted vibrant/muted rules.
-`LivingArtworkBackground` renders the desktop simplex-noise color fields through
-an offscreen OpenGL ES pbuffer, at reduced resolution and at most 30fps.
-The GL thread reads each small frame into an immutable bitmap; a Compose Image
-owns the displayed pixels. There is no AndroidView/TextureView in the player
-background, so Haze recording and panel transforms use the same Compose draw
-graph. Readback happens off the UI thread; frame delivery keeps only the latest
-pending image. Published bitmaps must not be mutated or recycled manually.
-It uses the existing artwork crossfade progress and equal-power weights when
-artwork blending is enabled; ordinary track changes approach the next
-palette smoothly. Paused playback slows the field to one tenth speed.
+When Living artwork is selected, Playback Settings shows a second labeled card,
+Living artwork style, with Mesh gradient and Blurred radio rows and a helper
+line. It persists in `PlaybackPreferences` under `living_artwork_style` using
+the macOS storage values `mesh`/`blurred`; absent or unknown values mean Mesh
+gradient. Choosing Solid hides the card but keeps the saved style.
+
+`LivingArtworkBackground` ports both macOS renderers and takes the displayed
+cover itself, not a palette. During a playback crossfade it receives the
+incoming cover early; the renderer then fades between covers on its own.
+`FullScreenArtwork.source` (the artwork path) identifies a cover, so bitmaps
+re-decoded from the same file never restart a fade.
+
+- **Mesh gradient** (`LivingArtworkMesh`, `LivingArtworkImage`,
+  `LivingArtworkFades`): the cover is reduced to 32×32, color-adjusted and
+  box-blurred, then sampled through a randomly chosen bicubic Hermite mesh
+  (one of six presets, or a generated 6×6 layout 20% of the time) whose texture
+  coordinates rotate slowly, with a vignette. Each cover fades in over 500ms
+  with ease-in-out-sine; older layers are released once the newest settles.
+  Removing the cover fades everything out to transparency.
+- **Blurred** (`BlurredArtworkScene`, `BlurredArtworkFilters`): four rotating
+  cover sprites on a downsampled stage, one dense Gaussian with the variance of
+  the macOS stacked blur chain, the saturation/brightness/contrast matrices, a
+  final Gaussian, then two bulge warps with bicubic filtering over opaque black.
+  Covers crossfade over one second; a missing cover keeps the previous one.
+  The filter chain is sized from the canvas in dp, as macOS uses points.
+
+Both run in an OpenGL ES 3.0 context on a dedicated `HandlerThread`, render into
+framebuffer objects at 20% of the view's pixels and about 30fps, and read each
+frame back into an immutable bitmap that a Compose `Image` displays without
+further blur. The mesh pass and the blurred stage use up to 4× MSAA; blurred
+intermediates are RGBA16F with an RGBA8 fallback. There is no
+AndroidView/TextureView in the player background, so Haze recording and panel
+transforms use the same Compose draw graph. Readback happens off the UI thread
+and frame delivery keeps only the latest pending image. Published bitmaps must
+not be mutated or recycled manually. `ArtworkDither` adds stable achromatic
+noise at display-pixel resolution over the upscaled frame; it must not share the
+image's scale layer. Its pixel values are procedural post-processing data, not
+theme colors.
 
 The renderer exists only while its background is composed. It stops scheduling
-frames below lifecycle STARTED, renders statically when system animations are
-disabled, and releases its callbacks, GL thread, EGL resources and surface on
-disposal. Until the first artwork palette is decoded, the renderer stays idle
-and transparent over the themed player backdrop; its first colored frame uses
-the decoded palette immediately. Before any palette is available, missing
-artwork remains neutral. Compose clips the scaled and blurred Image to its
-background bounds during open/close and drag transforms. High-precision shading
-with sub-LSB dithering limits quantization in the small source frame.
-`ArtworkDither` adds stable achromatic noise at display-pixel resolution after
-the Image blur; it must not share the image's scale or blur layer, which would
-average the noise away and expose 8-bit contour bands again. Its pixel values
-are procedural post-processing data, not theme colors. Shader/EGL failures
-fall back to Solid without changing the saved preference. Artwork palettes are
-Android UI presentation data, not shared playback or sync state.
+frames below lifecycle STARTED and releases its callbacks, GL thread, EGL
+context, framebuffers, textures and buffers on disposal. With system animations
+disabled it renders until cover fades settle, then stops. Until the first cover
+is prepared it stays transparent over the themed player backdrop and its
+dominant-color fallback. Shader/EGL/framebuffer failures fall back to Solid
+without changing the saved preference. Covers and render state are Android UI
+presentation data, not shared playback or sync state.
 
-Host coverage lives in `ArtworkPaletteTest`; Android tests cover preference
+`LivingArtworkTest` checks mesh tessellation, seeded layout generation, layout
+choice, the cover pixel filter, fades, sprite motion and the blurred filter chain
+on the host against the macOS test vectors. Android tests cover preference
 persistence, Playback Settings selection and adaptive player background choice.
-`LivingArtworkBackgroundTest` samples the GPU output before/after the first
-palette to guard against placeholder-color flashes, and above a moving panel
-with Haze recording enabled to guard against artwork escaping its bounds.
-It also checks that a flat-color frame retains subtle pixel-level dither after
-blur, without changing its mean artwork color. `ArtworkDitherTest` checks the
-noise distribution, achromatic channels and stable seed on the host.
-The test APK can be built on the host; GPU appearance, Haze integration and power
-usage require explicitly authorized device/emulator verification.
+`LivingArtworkBackgroundTest` samples both styles before and after the first
+cover, checks that Mesh fades out when the cover is removed, and checks above a
+moving panel with Haze recording enabled that artwork never escapes its bounds.
+`ArtworkDitherTest` checks the noise distribution, achromatic channels and stable
+seed on the host. The test APK can be built on the host; GPU appearance, Haze
+integration and power usage require explicitly authorized device/emulator
+verification.
 
 ### Adaptive fullscreen layout
 

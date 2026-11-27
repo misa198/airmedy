@@ -447,6 +447,10 @@
     <string name="playback_background_solid">Сплошной</string>
     <string name="playback_background_living">Живая обложка</string>
     <string name="playback_background_helper">%1$s использует больше ресурсов GPU. На менее мощных устройствах рекомендуется %2$s.</string>
+    <string name="playback_living_style">Стиль живой обложки</string>
+    <string name="playback_living_style_mesh">Сетчатый градиент</string>
+    <string name="playback_living_style_blurred">Размытый</string>
+    <string name="playback_living_style_helper">Анимация для фонов с режимом «Живая обложка».</string>
     <string name="app_update_title">Доступно обновление</string>
     <string name="app_update_version">Версия %1$s</string>
     <string name="app_update_no_notes">Описание обновления недоступно.</string>

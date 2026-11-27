@@ -36,6 +36,7 @@ import androidx.compose.ui.semantics.testTag
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import me.misa198.airmedy.player.ArtworkCrossfadeTransition
+import me.misa198.airmedy.player.LivingArtworkStyle
 import me.misa198.airmedy.ui.components.MaterialSymbol
 import me.misa198.airmedy.ui.components.MaterialSymbols
 import me.misa198.airmedy.ui.theme.LocalAirmedyColors
@@ -46,7 +47,8 @@ private val FullScreenArtworkShape = RoundedCornerShape(16.dp)
 internal data class FullScreenArtwork(
     val image: androidx.compose.ui.graphics.ImageBitmap,
     val dominant: Color,
-    val palette: ArtworkPalette? = null,
+    /** The artwork path; living backgrounds treat bitmaps from the same source as one cover. */
+    val source: String? = null,
 )
 
 @Composable
@@ -59,7 +61,7 @@ internal fun FullScreenPlayerBackground(
     modifier: Modifier,
     showArtwork: Boolean = false,
     livingArtworkBackground: Boolean = true,
-    isPlaying: Boolean = false,
+    livingArtworkStyle: LivingArtworkStyle = LivingArtworkStyle.Mesh,
     crossfade: ArtworkCrossfadeTransition? = null,
 ) {
     val colors = LocalAirmedyColors.current
@@ -84,13 +86,10 @@ internal fun FullScreenPlayerBackground(
                 PlayerBackgroundGradient(dominantColor, 1f)
             }
             if (livingArtworkBackground && !livingFailed) {
-                val palette = if (crossfade != null) incomingArtwork?.palette ?: artwork?.palette else artwork?.palette
+                // The renderer fades between covers itself; a playback crossfade only picks the incoming one early.
                 LivingArtworkBackground(
-                    palette = palette?.shaderColors(),
-                    outgoingPalette = (outgoingArtwork?.palette ?: artwork?.palette)?.shaderColors(),
-                    isPlaying = isPlaying,
-                    crossfadeId = crossfade?.id,
-                    crossfadeProgress = crossfadeProgress,
+                    style = livingArtworkStyle,
+                    artwork = if (crossfade != null) incomingArtwork ?: artwork else artwork,
                     onFailure = { livingFailed = true },
                 )
             }
@@ -193,15 +192,7 @@ internal fun rememberFullscreenArtwork(artworkPath: String?, keepPrevious: Boole
                     inSampleSize = sample
                     inPreferredConfig = Bitmap.Config.ARGB_8888
                 }) ?: return@runCatching null
-                val thumbnail = Bitmap.createScaledBitmap(bitmap, 64, 64, false)
-                val pixels = IntArray(64 * 64)
-                thumbnail.getPixels(pixels, 0, 64, 0, 0, 64, 64)
-                if (thumbnail !== bitmap) thumbnail.recycle()
-                val backdropSample = Bitmap.createScaledBitmap(bitmap, 24, 24, false)
-                val backdropPixels = IntArray(24 * 24)
-                backdropSample.getPixels(backdropPixels, 0, 24, 0, 0, 24, 24)
-                if (backdropSample !== bitmap) backdropSample.recycle()
-                FullScreenArtwork(bitmap.asImageBitmap(), dominantColor(bitmap), extractArtworkPalette(pixels, backdropPixels))
+                FullScreenArtwork(bitmap.asImageBitmap(), dominantColor(bitmap), artworkPath)
             }.getOrNull()
         }
     }

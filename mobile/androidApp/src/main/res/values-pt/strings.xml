@@ -431,6 +431,10 @@
     <string name="playback_background_solid">Sólido</string>
     <string name="playback_background_living">Capa viva</string>
     <string name="playback_background_helper">%1$s usa mais recursos da GPU. Para dispositivos menos potentes, recomenda-se %2$s.</string>
+    <string name="playback_living_style">Estilo da capa viva</string>
+    <string name="playback_living_style_mesh">Gradiente de malha</string>
+    <string name="playback_living_style_blurred">Desfocado</string>
+    <string name="playback_living_style_helper">Animação usada nos fundos definidos como Capa viva.</string>
     <string name="app_update_title">Atualização disponível</string>
     <string name="app_update_version">Versão %1$s</string>
     <string name="app_update_no_notes">As notas da versão não estão disponíveis.</string>
