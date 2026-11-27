@@ -73,6 +73,20 @@ class LyricsPluginServiceTest {
     }
 
     @Test
+    fun rejectedTtmlDoesNotCancelValidLrcAndSearchKeepsResultsAfterProviderFailure() = runTest {
+        val store = Store(mapOf(
+            "lrc-red" to provider(LyricsFormat.TTML) { lyric(LyricsFormat.TTML) },
+            "lrclib" to provider(LyricsFormat.LRC) { delay(20); lyric(LyricsFormat.LRC) },
+            "other" to provider(LyricsFormat.TTML) { throw LyricsPluginException("Offline") },
+        ))
+        val service = LyricsPluginService(store, Settings(withOther()))
+        val query = LyricsPluginQuery("Song")
+        val result = service.fetch(query) { it.format == LyricsFormat.LRC }
+        assertEquals(listOf("lrclib-synced"), result.map { it.source })
+        assertEquals(listOf("lrc-red-ttml", "lrclib-synced"), service.search(query).map { it.source })
+    }
+
+    @Test
     fun preservesLegacyFormatOrderAndDefaultsToAllEnabled() {
         val legacy = """{"formats":["LRC","TTML","PLAIN_TEXT"]}"""
         val preferences = Json.decodeFromString<LyricsPluginPreferences>(legacy)
@@ -127,7 +141,7 @@ class LyricsPluginServiceTest {
 
     @Test
     fun budgetReturnsFallbackButCallerCancellationDiscardsIt() = runTest {
-        val started = CompletableDeferred<Unit>()
+        var started = CompletableDeferred<Unit>()
         val store = Store(mapOf(
             "lrc-red" to provider(LyricsFormat.TTML) { started.complete(Unit); awaitCancellation() },
             "lrclib" to provider(LyricsFormat.LRC) { lyric(LyricsFormat.LRC) },
@@ -135,9 +149,9 @@ class LyricsPluginServiceTest {
         val service = LyricsPluginService(store, Settings(), budgetMillis = 50)
         assertEquals("lrclib", service.fetch(LyricsPluginQuery("Song")).single().provider)
 
+        started = CompletableDeferred()
         val fetch = async { service.fetch(LyricsPluginQuery("Song")) }
-        delay(1)
-        assertTrue(started.isCompleted)
+        started.await()
         fetch.cancel()
         assertFailsWith<CancellationException> { fetch.await() }
     }

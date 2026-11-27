@@ -624,14 +624,19 @@ interludes, credit, invalid lyrics and typography across resize.
 Bottom sheets may use `AirmedyBottomSheetStack`: only its top entry renders;
 popping removes that entry while the entry below retains its data. Find Lyrics
 uses it for a full-height, prefilled search sheet with leading input icons and
-placeholders (not separate labels), and a lyric-content-only preview sheet.
+placeholders (not separate labels), and a preview sheet that renders the lyric
+text without TTML markup or LRC timestamps. Results show provider and format
+in configured priority order. A lookup error and a clean miss have distinct
+messages. The preview enables selection after parsing succeeds and stays open
+if saving fails.
 The read-only duration field sizes to its displayed value or localized placeholder;
 the artist field takes the remaining row width. `FindLyricsContentTest` covers
 long placeholders and duration values at increased font scale.
-Selecting
-a candidate saves the Android provider cache. If that track is playing, the
-shell uses the selection for the current playback session only; later plays
-continue to follow the configured Desktop sync or Auto fetch preference.
+Selecting a candidate saves the Android provider cache with its format and
+credit. If that track is playing, the shell uses the selection immediately.
+Later plays follow the configured Desktop sync or Auto fetch preference.
+Provider and format preference changes apply to new lookups and preserve
+cached lyrics.
 
 ## Tests and safe changes
 

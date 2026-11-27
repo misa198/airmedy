@@ -289,6 +289,8 @@
     <string name="find_lyrics_search">検索</string>
     <string name="find_lyrics_searching">検索中…</string>
     <string name="find_lyrics_no_results">歌詞が見つかりません</string>
+    <string name="find_lyrics_search_failed">歌詞を検索できませんでした。もう一度お試しください。</string>
+    <string name="find_lyrics_save_failed">歌詞を保存できませんでした。もう一度お試しください。</string>
     <string name="find_lyrics_preview">歌詞のプレビュー</string>
     <string name="find_lyrics_select">選択</string>
     <string name="track_context_add_to_favorites">お気に入りに追加</string>

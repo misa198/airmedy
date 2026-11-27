@@ -40,15 +40,26 @@ private val PluginJson = Json { ignoreUnknownKeys = true }
 private val PluginSettingsKey = stringPreferencesKey("lyrics_plugin_preferences")
 
 private class AndroidLyricsPluginSettings(private val context: Context) : LyricsPluginSettings {
-    override suspend fun read(): LyricsPluginPreferences =
-        (context.lyricsDataStore.data.first()[PluginSettingsKey]?.let { PluginJson.decodeFromString<LyricsPluginPreferences>(it) }
-            ?: LyricsPluginPreferences()).completeFormats().also { it.validate() }
+    override suspend fun read(): LyricsPluginPreferences {
+        val saved = context.lyricsDataStore.data.first()
+        return readPluginPreferences(saved[PluginSettingsKey], saved[LegacyLrclibKey])
+    }
 
     override suspend fun save(preferences: LyricsPluginPreferences) {
         preferences.validate()
         context.lyricsDataStore.edit { it[PluginSettingsKey] = PluginJson.encodeToString(preferences) }
     }
 }
+
+internal fun readPluginPreferences(json: String?, legacyLrclib: Boolean?): LyricsPluginPreferences =
+    (json?.let { PluginJson.decodeFromString<LyricsPluginPreferences>(it) }
+        ?: LyricsPluginPreferences().let { defaults ->
+            defaults.copy(providers = defaults.providers.map {
+                if (it.id == "lrclib" && legacyLrclib == false) it.copy(enabled = false) else it
+            })
+        }).completeFormats().also { it.validate() }
+
+private val InstallationIdLock = Any()
 
 private const val ManifestName = "plugin.json"
 private const val ScriptName = "main.lua"
@@ -171,25 +182,21 @@ internal class AndroidLyricsPluginStore(
         require(Files.isDirectory(root, NOFOLLOW_LINKS)) { "Invalid plugin root" }
     }
 
-    private fun installationId(): String {
+    private fun installationId(): String = synchronized(InstallationIdLock) {
         ensureRoot()
         val path = root.resolve(".installation-id")
         if (Files.notExists(path, NOFOLLOW_LINKS)) {
             val temporary = Files.createTempFile(root, ".installation-id-", null)
             try {
                 Files.write(temporary, UUID.randomUUID().toString().encodeToByteArray())
-                try {
-                    Files.createLink(path, temporary)
-                } catch (_: java.nio.file.FileAlreadyExistsException) {
-                    // Another lookup published the ID.
-                }
+                Files.move(temporary, path, ATOMIC_MOVE)
             } finally {
                 Files.deleteIfExists(temporary)
             }
         }
         val id = Files.newInputStream(path, NOFOLLOW_LINKS).use { it.readBounded(36).decodeToString() }
         require(UUID.fromString(id).toString().equals(id, ignoreCase = true)) { "Invalid installation ID" }
-        return id
+        id
     }
 
     private fun requireCustomId(id: String) {

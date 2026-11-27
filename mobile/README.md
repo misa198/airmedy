@@ -276,7 +276,7 @@ feature-specific Android host or UI test task.
 Android. It lists, installs, uninstalls, enables and reorders desktop API v1
 providers, and returns ranked raw TTML, LRC and plain-text variants from fetch
 and search. Plugin ZIPs follow the macOS rules in
-`catalog/lyrics-plugins/README.md`: `plugin.json` and `main.lua` at the root or in
+[lyrics plugin contract](../catalog/lyrics-plugins/README.md): `plugin.json` and `main.lua` at the root or in
 one wrapping top-level folder, with any extra files copied alongside.
 The Android build packages LRCLIB and lrc.red directly from the macOS
 bundle. The shared C sandbox runs the same scripts through Android JNI. CMake
@@ -289,9 +289,23 @@ and change priority via the grip next to each switch. **Install plugin** in the
 Providers card opens Android's file picker for a plugin ZIP. An installed
 provider appears enabled at the end of the list. Both lists start fully
 enabled. Provider priority defaults to lrc.red, then LRCLIB. Format
-priority defaults to TTML, LRC, then plain text. These preferences apply to
-`LyricsPluginService`. The Android player's auto-fetch and manual search still
-use the existing Android lyrics flow.
+priority defaults to TTML, LRC, then plain text.
+The player and Find Lyrics both use these preferences. Format priority comes
+before provider priority. Users upgrading from the old LRCLIB toggle keep that
+setting until plugin preferences are saved for the first time.
+
+Desktop sync is the default source. Android looks up lyrics through enabled
+plugins when no provider lyric is saved and either Desktop sync has no lyrics
+or Auto fetch is preferred. Automatic lookup caches the
+highest-ranked playable variant. Find Lyrics shows ranked candidates with
+provider and format and previews their lyric text. Edited search terms omit
+the original track's ISRC so providers can match the entered title and artist.
+A provider error leaves successful candidates available.
+
+The provider cache keeps the source, explicit format, and credit with the lyric
+text. Room schema 13 adds these fields to the existing cache and older entries
+retain format detection. Switching provider or format preferences affects new
+lookups. Previously saved lyrics remain available offline.
 
 To exercise Lua and the HTTP adapter with a fake transport on macOS, run from
 the repository root with the JDK selected in `JAVA_HOME`:

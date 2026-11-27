@@ -12,6 +12,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import me.misa198.airmedy.settings.ThemeMode
+import me.misa198.airmedy.lyrics.Lyric
+import me.misa198.airmedy.lyrics.LyricsFormat
 import me.misa198.airmedy.lyrics.LyricsSearchResult
 import me.misa198.airmedy.sync.LibraryPlaylist
 import me.misa198.airmedy.sync.LibraryTrack
@@ -91,7 +93,13 @@ class TrackContextBottomSheetTest {
     @Test
     fun findLyricsPreviewPopRestoresSearchThenSavesTheSelectedResult() {
         var selected: LyricsSearchResult? = null
-        val result = LyricsSearchResult("lrclib", "Found track", "Found artist", 245, "Preview lyrics", "lrclib-plain")
+        val result = LyricsSearchResult(
+            "lrc.red", "Found track", "Found artist", 245,
+            Lyric(
+                """<tt><body><div><p begin="1s" end="2s">Preview lyrics</p></div></body></tt>""",
+                "lrc-red-ttml", LyricsFormat.TTML, "[lrc.red](https://lrc.red)",
+            ),
+        )
         composeTestRule.setContent {
             AirmedyTheme(themeMode = ThemeMode.Dark) {
                 TrackContextBottomSheet(

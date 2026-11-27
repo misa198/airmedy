@@ -184,7 +184,7 @@ private val PluginHtmlNames = mapOf(
     "ndash" to "–", "mdash" to "—", "lsquo" to "‘", "rsquo" to "’", "ldquo" to "“", "rdquo" to "”",
     "hellip" to "…", "middot" to "·", "copy" to "©", "reg" to "®", "trade" to "™", "laquo" to "«", "raquo" to "»",
 )
-private fun pluginHtmlUnescape(input: String): String = PluginHtmlReference.replace(input) { match ->
+internal fun pluginHtmlUnescape(input: String): String = PluginHtmlReference.replace(input) { match ->
     val name = match.groupValues[1]
     if (name.startsWith('#')) {
         val hex = name.getOrNull(1)?.lowercaseChar() == 'x'

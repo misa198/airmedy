@@ -156,13 +156,20 @@ class LyricsPluginService(
         }
     }
 
-    suspend fun fetch(query: LyricsPluginQuery): List<RawPluginLyric> = lookup(query, fetch = true)
+    suspend fun fetch(
+        query: LyricsPluginQuery,
+        accepts: suspend (RawPluginLyric) -> Boolean = { true },
+    ): List<RawPluginLyric> = lookup(query, fetch = true, accepts)
     suspend fun search(query: LyricsPluginQuery): List<RawPluginLyric> = lookup(query, fetch = false)
 
     private data class Job(val info: LyricsPluginInfo, val provider: LyricsPluginProvider)
     private data class Response(val index: Int, val lyrics: List<RawPluginLyric>, val failure: Exception? = null)
 
-    private suspend fun lookup(query: LyricsPluginQuery, fetch: Boolean): List<RawPluginLyric> {
+    private suspend fun lookup(
+        query: LyricsPluginQuery,
+        fetch: Boolean,
+        accepts: suspend (RawPluginLyric) -> Boolean = { true },
+    ): List<RawPluginLyric> {
         var preferences: LyricsPluginPreferences? = null
         val failures = mutableListOf<String>()
         val results = mutableListOf<RawPluginLyric>()
@@ -182,7 +189,7 @@ class LyricsPluginService(
                     null
                 }
             }
-            collect(jobs, saved, query, fetch, results, failures)
+            collect(jobs, saved, query, fetch, results, failures, accepts)
             true
         }
         if (finished == null) failures += "Lyrics lookup timed out"
@@ -209,6 +216,7 @@ class LyricsPluginService(
         fetch: Boolean,
         results: MutableList<RawPluginLyric>,
         failures: MutableList<String>,
+        accepts: suspend (RawPluginLyric) -> Boolean,
     ) = coroutineScope {
         val responses = Channel<Response>(3)
         val running = mutableMapOf<Int, kotlinx.coroutines.Job>()
@@ -237,8 +245,11 @@ class LyricsPluginService(
                 running.remove(response.index)
                 val info = jobs[response.index].info
                 response.failure?.let { failures += "${info.id}: ${it.message}" }
-                results += response.lyrics.filter { it.format !in preferences.disabledFormats }
-                    .map { it.copy(provider = info.id, providerName = if (fetch) null else info.name) }
+                for (variant in response.lyrics) {
+                    if (variant.format in preferences.disabledFormats) continue
+                    val lyric = variant.copy(provider = info.id, providerName = if (fetch) null else info.name)
+                    if (accepts(lyric)) results += lyric
+                }
                 if (fetch && results.isNotEmpty()) {
                     val best = results.minWith(compare)
                     val bestProvider = jobs.indexOfFirst { it.info.id == best.provider }

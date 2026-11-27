@@ -33,6 +33,8 @@ import androidx.lifecycle.lifecycleScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -42,6 +44,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.tooling.preview.Preview
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import android.os.Handler
@@ -381,7 +384,10 @@ class MainActivity : ComponentActivity() {
             val normalizationPreferences = remember { me.misa198.airmedy.player.NormalizationPreferences(applicationContext) }
             val equalizerPreferences = remember { me.misa198.airmedy.player.EqualizerPreferences(applicationContext) }
             val lyricsPreferences = remember { LyricsPreferences(applicationContext) }
-            val lyricsService = remember { AndroidLyricsService(AndroidSyncRuntime.syncStore()) }
+            val lyricsLibrary = AndroidSyncRuntime.syncStore()
+            val lyricsService = remember(lyricsLibrary) {
+                AndroidLyricsService(lyricsLibrary, (application as AirmedyApplication).lyricsPlugins)
+            }
             val preferenceScope = rememberCoroutineScope()
             val crossfadeSettings by playbackPreferences.settings.collectAsStateWithLifecycle(
                 initialValue = me.misa198.airmedy.player.CrossfadeSettings(0, 4, true),
@@ -398,7 +404,8 @@ class MainActivity : ComponentActivity() {
             val equalizerSettings by equalizerPreferences.settings.collectAsStateWithLifecycle(
                 initialValue = me.misa198.airmedy.player.EqualizerSettings(),
             )
-            val lyricsSettings by lyricsPreferences.settings.collectAsStateWithLifecycle(initialValue = me.misa198.airmedy.lyrics.LyricsSettings())
+            val savedLyricsSettings by lyricsPreferences.settings.collectAsStateWithLifecycle(initialValue = null)
+            val lyricsSettings = savedLyricsSettings ?: me.misa198.airmedy.lyrics.LyricsSettings()
             // Avoid clearing a valid preference while Room is still loading the active manifest.
             val normalizationAvailable by AndroidSyncRuntime.syncStore().analysisAvailable.collectAsStateWithLifecycle(initialValue = true)
             LaunchedEffect(normalizationAvailable) {
@@ -414,28 +421,39 @@ class MainActivity : ComponentActivity() {
                 is PlaybackState.Paused -> state.item.trackId
                 else -> null
             }
-            val desktopLyricsFlow = remember(lyricsTrackId) {
-                lyricsTrackId?.let(AndroidSyncRuntime.syncStore()::desktopLyrics) ?: flowOf(null)
+            val storedLyricsFlow = remember(lyricsTrackId, lyricsLibrary) {
+                lyricsTrackId?.let { id ->
+                    combine(lyricsLibrary.desktopLyrics(id), lyricsLibrary.providerLyrics(id)) { desktop, provider ->
+                        desktop to provider
+                    }
+                } ?: flowOf(null)
             }
-            val providerLyricsFlow = remember(lyricsTrackId) {
-                lyricsTrackId?.let(AndroidSyncRuntime.syncStore()::providerLyrics) ?: flowOf(null)
+            val storedLyrics = key(lyricsTrackId) {
+                storedLyricsFlow.collectAsStateWithLifecycle(initialValue = null).value
             }
-            val desktopLyrics by desktopLyricsFlow.collectAsStateWithLifecycle(initialValue = null)
-            val providerLyrics by providerLyricsFlow.collectAsStateWithLifecycle(initialValue = null)
+            val desktopLyrics = storedLyrics?.first
+            val providerLyrics = storedLyrics?.second
             var manualLyricsOverride by remember { mutableStateOf<ManualLyricsOverride?>(null) }
+            val currentLyricsTrackId by rememberUpdatedState(lyricsTrackId)
             LaunchedEffect(lyricsTrackId) {
                 if (manualLyricsOverride?.trackId != lyricsTrackId) manualLyricsOverride = null
             }
-            val lyrics = manualLyricsOverride?.takeIf { it.trackId == lyricsTrackId }?.lyric
+            val manualLyrics = manualLyricsOverride?.takeIf { it.trackId == lyricsTrackId }?.lyric
+            val lyrics = manualLyrics
                 ?: me.misa198.airmedy.lyrics.preferredLyrics(lyricsSettings.preferredSource, desktopLyrics, providerLyrics)
+            val needsProviderLyrics = savedLyricsSettings != null && storedLyrics != null && manualLyrics == null &&
+                providerLyrics == null &&
+                (lyricsSettings.preferredSource == me.misa198.airmedy.lyrics.LyricsSource.AutoFetch || desktopLyrics?.content.isNullOrBlank())
             var lyricsLoadingTrackId by remember { mutableStateOf<String?>(null) }
-            LaunchedEffect(lyricsTrackId, desktopLyrics, providerLyrics, lyricsSettings, manualLyricsOverride) {
-                if (lyricsTrackId == null || manualLyricsOverride?.trackId == lyricsTrackId || !providerLyrics?.content.isNullOrBlank() ||
-                    (lyricsSettings.preferredSource == me.misa198.airmedy.lyrics.LyricsSource.Desktop && !desktopLyrics?.content.isNullOrBlank())
-                ) return@LaunchedEffect
+            LaunchedEffect(lyricsTrackId, needsProviderLyrics) {
+                if (lyricsTrackId == null || !needsProviderLyrics) return@LaunchedEffect
                 lyricsLoadingTrackId = lyricsTrackId
                 try {
-                    lyricsService.fetch(lyricsTrackId, lyricsSettings)
+                    lyricsService.fetch(lyricsTrackId)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    android.util.Log.w("AirmedyLyrics", "Automatic lyrics lookup failed", failure)
                 } finally {
                     if (lyricsLoadingTrackId == lyricsTrackId) lyricsLoadingTrackId = null
                 }
@@ -632,12 +650,12 @@ class MainActivity : ComponentActivity() {
                 queue = playbackQueue,
                 queueTracks = allTracks,
                 lyrics = lyrics,
-                lyricsLoading = lyricsLoadingTrackId == lyricsTrackId,
+                lyricsLoading = lyricsTrackId != null && lyricsLoadingTrackId == lyricsTrackId,
                 lyricsGlowEnabled = lyricsSettings.glowEnabled,
-                onSearchLyrics = { track, title, artist -> lyricsService.search(track.id, title, artist, lyricsSettings) },
+                onSearchLyrics = { track, title, artist -> lyricsService.search(track.id, title, artist) },
                 onLyricsSelected = { trackId, lyric ->
-                    AndroidSyncRuntime.syncStore().saveProviderLyrics(trackId, lyric.content, lyric.source)
-                    if (trackId == lyricsTrackId) manualLyricsOverride = ManualLyricsOverride(trackId, me.misa198.airmedy.lyrics.Lyric(lyric.content, lyric.source))
+                    lyricsLibrary.saveProviderLyrics(trackId, lyric.lyric)
+                    if (trackId == currentLyricsTrackId) manualLyricsOverride = ManualLyricsOverride(trackId, lyric.lyric)
                 },
                 artworkCrossfade = artworkCrossfade,
                 blendArtworkDuringCrossfade = crossfadeSettings.blendArtworkDuringCrossfade,

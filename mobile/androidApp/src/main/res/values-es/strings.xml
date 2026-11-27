@@ -290,6 +290,8 @@
     <string name="find_lyrics_search">Buscar</string>
     <string name="find_lyrics_searching">Buscando…</string>
     <string name="find_lyrics_no_results">No se encontraron letras</string>
+    <string name="find_lyrics_search_failed">No se pudo buscar la letra. Inténtalo de nuevo.</string>
+    <string name="find_lyrics_save_failed">No se pudo guardar la letra. Inténtalo de nuevo.</string>
     <string name="find_lyrics_preview">Vista previa de la letra</string>
     <string name="find_lyrics_select">Seleccionar</string>
     <string name="track_context_add_to_favorites">Añadir a favoritos</string>
