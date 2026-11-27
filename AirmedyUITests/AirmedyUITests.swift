@@ -2498,6 +2498,66 @@ final class AirmedyUITests: XCTestCase {
         XCTAssertTrue(current.exists)
     }
 
+    func testMiniPlayerTrackMenusHideMainWindowActions() {
+        let app = XCUIApplication()
+        app.launchEnvironment["AIRMEDY_UI_TEST_PREFERENCES"] = "Airmedy.MiniPlayerQueueMenu.\(UUID().uuidString)"
+        app.launchEnvironment["AIRMEDY_UI_TEST_QUEUE_FIXTURE"] = "1"
+        app.launchArguments = ["-AppleLanguages", "(en)", "-ApplePersistenceIgnoreState", "YES"]
+        app.launch()
+        defer { app.terminate() }
+        let restoreError = app.buttons["OK"].firstMatch
+        XCTAssertTrue(restoreError.waitForExistence(timeout: 5))
+        restoreError.click()
+
+        let mainWindowActions = ["Track info", "Find Lyrics", "Go to Album", "Go to Artist", "Edit Metadata"]
+        let remove = app.buttons["Remove from Queue"].firstMatch
+        app.buttons["layout.toggle.queue"].click()
+        let mainTrack = app.groups["layout.drawer"].staticTexts["Queue Track 33"].firstMatch
+        XCTAssertTrue(mainTrack.waitForExistence(timeout: 5))
+        mainTrack.rightClick()
+        XCTAssertTrue(remove.waitForExistence(timeout: 5))
+        for title in mainWindowActions {
+            XCTAssertTrue(app.buttons[title].firstMatch.exists, title)
+        }
+        app.buttons["sidebar.home"].click()
+        XCTAssertTrue(remove.waitForNonExistence(timeout: 5))
+
+        app.buttons["player.miniPlayer"].click()
+        // The mini player's playback model also received the fixture's missing-file error.
+        XCTAssertTrue(restoreError.waitForExistence(timeout: 5))
+        restoreError.click()
+        let mini = app.windows["miniPlayer.window"]
+        XCTAssertTrue(mini.waitForExistence(timeout: 5))
+        mini.hover()
+        let playPause = mini.buttons["miniPlayer.control.playPause"]
+        XCTAssertTrue(playPause.waitForExistence(timeout: 5))
+        playPause.rightClick()
+        let refresh = app.buttons["Refresh Lyrics"].firstMatch
+        XCTAssertTrue(refresh.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Show in Finder"].firstMatch.exists)
+        XCTAssertFalse(remove.exists)
+        XCTAssertFalse(app.buttons["Play Next"].exists)
+        for title in mainWindowActions {
+            XCTAssertFalse(app.buttons[title].firstMatch.exists, title)
+        }
+
+        let queue = mini.buttons["miniPlayer.queue"]
+        XCTAssertTrue(queue.waitForExistence(timeout: 5))
+        queue.click()
+        XCTAssertTrue(refresh.waitForNonExistence(timeout: 5))
+        queue.click()
+        let miniTrack = mini.staticTexts["Queue Track 33"].firstMatch
+        XCTAssertTrue(miniTrack.waitForExistence(timeout: 5))
+        miniTrack.rightClick()
+        XCTAssertTrue(remove.waitForExistence(timeout: 5))
+        for title in mainWindowActions {
+            XCTAssertFalse(app.buttons[title].firstMatch.exists, title)
+        }
+        for title in ["Play Next", "Refresh Lyrics", "Show in Finder"] {
+            XCTAssertTrue(app.buttons[title].firstMatch.exists, title)
+        }
+    }
+
     func testQueueDrawerClickPlaysWithoutLeavingRowSelected() {
         let app = XCUIApplication()
         app.launchEnvironment["AIRMEDY_UI_TEST_PREFERENCES"] = "Airmedy.QueueClick.\(UUID().uuidString)"
