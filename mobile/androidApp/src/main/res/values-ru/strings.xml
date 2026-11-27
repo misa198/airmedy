@@ -131,6 +131,14 @@
     <string name="player_repeat_one">Повторять один трек</string>
     <string name="player_lyrics">Текст песни</string>
     <string name="player_lyrics_not_available">Текст песни недоступен для этого трека.</string>
+    <string name="player_lyrics_invalid">Некорректный текст песни</string>
+    <string name="player_lyrics_credit_prefix">"Источник: "</string>
+    <string name="player_lyrics_interlude">Инструментальный проигрыш</string>
+    <string name="player_lyrics_auxiliary_menu">Языки текста песни</string>
+    <string name="player_show_controls">Показать элементы управления</string>
+    <string name="player_lyrics_auxiliary_romanization">Транслитерация</string>
+    <string name="player_lyrics_auxiliary_translation">Перевод</string>
+    <string name="player_lyrics_auxiliary_option_number">Вариант %1$d</string>
     <string name="player_cast">Трансляция</string>
     <string name="player_queue">Очередь</string>
     <string name="player_queue_drag_handle">Изменить порядок трека</string>
@@ -413,7 +421,6 @@
     <string name="lyrics_title">Тексты песен</string>
     <string name="lyrics_data_sources">Источники данных</string>
     <string name="lyrics_preferred_source">Предпочтительный источник</string>
-    <string name="lyrics_romanization">Включить романизацию</string>
     <string name="lyrics_glow">Свечение текста песни</string>
     <string name="lyrics_plugin_providers">Поставщики</string>
     <string name="lyrics_plugin_formats">Форматы</string>
@@ -431,12 +438,6 @@
     <string name="lyrics_info_action">Информация о текстах</string>
     <string name="lyrics_info_title">Источники текстов</string>
     <string name="lyrics_info_description">Можно выбрать: отдавать приоритет текстам с компьютера или получать их автоматически. Тексты, автоматически полученные на мобильном устройстве, не синхронизируются обратно с компьютером.</string>
-    <string name="player_romanization_show">Показать романизацию</string>
-    <string name="player_romanization_hide">Скрыть романизацию</string>
-    <string name="player_romanization_loading">Романизация…</string>
-    <string name="player_romanization_error">Ошибка романизации. Выключите и включите, чтобы повторить.</string>
-    <string name="player_romanization_hint">Романизация офлайн: китайский и корейский.</string>
-    <string name="player_romanization_mandarin">Текст только с иероглифами Han читается на мандаринском. Имена могут читаться иначе.</string>
     <string name="player_layout_square">Square player layout</string>
     <string name="player_layout_wide">Wide player layout</string>
     <string name="player_posture_normal">Normal</string>

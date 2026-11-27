@@ -57,7 +57,8 @@ import me.misa198.airmedy.player.DailyPlaybackAttemptStat
 import me.misa198.airmedy.sync.ListeningSyncSnapshot
 import me.misa198.airmedy.sync.ListeningSyncStore
 import me.misa198.airmedy.lyrics.LyricsTrack
-import me.misa198.airmedy.lyrics.TtmlLyrics
+import me.misa198.airmedy.lyrics.Lyric
+import me.misa198.airmedy.lyrics.LyricsFormat
 import me.misa198.airmedy.mood.MoodRadioTrack
 
 @Entity(tableName = "sync_plans", primaryKeys = ["planId"])
@@ -370,7 +371,7 @@ internal interface SyncDao {
         LIMIT 1
     """)
     fun observeLyrics(trackId: String): Flow<String?>
-    @Query("SELECT content FROM provider_lyrics WHERE trackId = :trackId LIMIT 1") fun observeProviderLyrics(trackId: String): Flow<String?>
+    @Query("SELECT * FROM provider_lyrics WHERE trackId = :trackId LIMIT 1") fun observeProviderLyrics(trackId: String): Flow<ProviderLyricEntity?>
 
     @Query("SELECT d.documentKey, d.rawJson FROM sync_documents d INNER JOIN sync_plans p ON p.planId = d.planId WHERE p.active = 1 AND d.kind = 'analysis'")
     suspend fun activeAnalysisDocuments(): List<AnalysisDocumentRow>
@@ -784,10 +785,13 @@ internal class AndroidLibrarySyncStore(
         }
     }
 
-    fun desktopLyrics(trackId: String): Flow<String?> = dao.observeLyrics(trackId).map { rawJson ->
-        rawJson?.let(::desktopLyricContent)
+    fun desktopLyrics(trackId: String): Flow<Lyric?> = dao.observeLyrics(trackId).map { rawJson ->
+        rawJson?.let(::desktopLyric)
     }
-    fun providerLyrics(trackId: String): Flow<String?> = dao.observeProviderLyrics(trackId)
+    /** Provider text is stored untagged, so playback detects TTML or LRC as macOS does for untagged lyrics. */
+    fun providerLyrics(trackId: String): Flow<Lyric?> = dao.observeProviderLyrics(trackId).map { row ->
+        row?.let { Lyric(it.content, it.source) }
+    }
     suspend fun saveProviderLyrics(trackId: String, content: String, source: String) = dao.insertProviderLyric(ProviderLyricEntity(trackId, content, source))
     suspend fun lyricsTrack(trackId: String): LyricsTrack? = tracks.first().firstOrNull { it.id == trackId }?.let { track ->
         val metadata = track.metadataObject()
@@ -1409,13 +1413,17 @@ internal fun searchFtsMatch(query: String): String? = SearchIndexTokens.findAll(
     .takeIf(String::isNotEmpty)
 
 /**
- * Playable text of a synced desktop lyric document (`content`, `source`, `format`,
- * `meta`). TTML is converted to enhanced LRC for the Android player; untagged
- * embedded or sidecar text keeps the existing LRC/plain detection.
+ * A synced desktop lyric document (`content`, `source`, `format`, `meta.credit`). An empty or unknown
+ * `format` stays untagged.
  */
-internal fun desktopLyricContent(rawJson: String): String? = runCatching {
+internal fun desktopLyric(rawJson: String): Lyric? = runCatching {
     val document = LibrarySyncProtocol.json.parseToJsonElement(rawJson).jsonObject
     val content = document["content"]?.jsonPrimitive?.contentOrNull ?: return@runCatching null
-    val format = document["format"]?.jsonPrimitive?.contentOrNull.orEmpty()
-    if (format == "TTML" || (format.isEmpty() && TtmlLyrics.isTtml(content))) TtmlLyrics.toEnhancedLrc(content) else content
+    val format = document["format"]?.jsonPrimitive?.contentOrNull?.let { name -> LyricsFormat.entries.firstOrNull { it.name == name } }
+    Lyric(
+        content = content,
+        source = document["source"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+        format = format,
+        credit = (document["meta"] as? JsonObject)?.get("credit")?.jsonPrimitive?.contentOrNull.orEmpty(),
+    )
 }.getOrNull()

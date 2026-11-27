@@ -94,10 +94,12 @@ release date when the original date is missing, and the displayed Year derives
 from the release date. See the [macOS date rules](../catalog/metadata/README.md)
 and the [macOS sync contract](../catalog/mobile-sync/README.md).
 
-Desktop lyric documents are `{track_id, content, source, format, meta}`. When
-`format` is `TTML` (or untagged content has a TTML root), `TtmlLyrics` converts
-line and word timing to enhanced LRC for the player and skips head translations
-and background vocals; other content keeps the existing LRC/plain detection.
+Desktop lyric documents are `{track_id, content, source, format, meta}`.
+Android keeps them as a shared `Lyric` with its `format` (`TTML`, `LRC`,
+`PLAIN_TEXT`; empty or unknown stays untagged) and `meta.credit`. Provider
+lyrics are stored untagged. `PrepareLyrics` in shared logic ports the macOS
+`LyricsService.playbackContent` rules and the macOS LRC and TTML parsers,
+timeline and auxiliary tracks; see [Lyrics](#lyrics).
 
 On Android 17 and newer, open Sync Settings and allow local network access
 before pairing or connecting to a desktop. If permission is permanently denied,
@@ -305,26 +307,30 @@ cmake --build mobile/androidApp/build/lyrics-plugin-host
 Use `libairmedy_lyrics.so` on Linux. The host library enables the real JNI
 cases, while the regular host tests cover adapter and service behavior.
 
-## Offline lyric romanization
+## Lyrics
 
-The first Lyrics Settings card groups the source, romanization and Lyrics glow
-controls. Glow defaults off and persists on
-Android; turning it off removes the enhanced LRC word glow while keeping the
-timed word highlight.
+The fullscreen lyrics panel follows the macOS fullscreen lyrics. Shared logic
+owns `LrcLyricsParser`, `TtmlLyricsParser` (with a DTD-free XML reader),
+`LyricsTimeline` and `LyricsAuxiliaryTracks`; Android owns presentation.
 
-Lyrics Settings keeps Chinese and Korean romanization disabled by default;
-enabling it reveals a floating show/hide button in the fullscreen lyrics panel.
-It works offline with synced or plain lyrics and preserves
-the original text and timing. Converted text replaces the bilingual secondary
-line; disabling it restores that line. The choice lasts for the app process and
-defaults off at the next launch. Han-only lyrics use Mandarin; Japanese/kana
-lines are unsupported. Names can have different readings.
-
-Shared logic owns validation, conversion contracts and Korean rules; Android
-owns dictionary loading, Unicode normalization and presentation. The build
-packages pinned desktop phrase/OpenCC data without requiring a desktop
-connection. Provenance and the optional regeneration command are in
-[`tools/romanization/ATTRIBUTION.md`](tools/romanization/ATTRIBUTION.md).
+- Explicit formats parse as declared. Untagged text with a TTML root parses as
+  TTML; other untagged text tries LRC and falls back to plain text. Empty,
+  oversized (over 1 MiB), malformed or untimed tagged lyrics show the invalid
+  state.
+- Rows are line groups (a background vocal joins its lead) plus interlude dots
+  for gaps of 7 s or more. Opacity and blur fade with distance from the focused
+  row; a line-timed active row scales 1.06. Duet lines align right, background
+  vocals use 60% of the main size.
+- Karaoke sweep applies only to word-timed TTML, as on macOS; word-synced LRC
+  stays line-timed. The off-by-default Lyrics glow setting adds a glow to the
+  sung region.
+- Translations and romanizations come from the lyric (TTML head or inline
+  content, LRC follow-up lines). The fullscreen languages button selects one
+  of each; the choice carries across tracks. Word-timed romanization aligns
+  under each word.
+- Follow mode anchors the focused row 40dp from the top, below a 32dp top fade (96dp at the bottom), with staggered
+  critically damped springs; dragging browses and following resumes after 3 s.
+- The lyric credit renders after the lyrics; only http(s) links are tappable.
 
 ## Last.fm
 

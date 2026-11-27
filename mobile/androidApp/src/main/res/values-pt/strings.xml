@@ -131,6 +131,14 @@
     <string name="player_repeat_one">Repetir uma</string>
     <string name="player_lyrics">Letras</string>
     <string name="player_lyrics_not_available">As letras não estão disponíveis para esta faixa.</string>
+    <string name="player_lyrics_invalid">Letra inválida</string>
+    <string name="player_lyrics_credit_prefix">"Créditos: "</string>
+    <string name="player_lyrics_interlude">Interlúdio instrumental</string>
+    <string name="player_lyrics_auxiliary_menu">Idiomas da letra</string>
+    <string name="player_show_controls">Mostrar controles de reprodução</string>
+    <string name="player_lyrics_auxiliary_romanization">Romanização</string>
+    <string name="player_lyrics_auxiliary_translation">Tradução</string>
+    <string name="player_lyrics_auxiliary_option_number">Opção %1$d</string>
     <string name="player_cast">Transmitir</string>
     <string name="player_queue">Fila</string>
     <string name="player_queue_drag_handle">Reordenar faixa</string>
@@ -397,7 +405,6 @@
     <string name="lyrics_title">Letras</string>
     <string name="lyrics_data_sources">Fontes de dados</string>
     <string name="lyrics_preferred_source">Fonte preferida</string>
-    <string name="lyrics_romanization">Ativar romanização</string>
     <string name="lyrics_glow">Brilho da letra</string>
     <string name="lyrics_plugin_providers">Provedores</string>
     <string name="lyrics_plugin_formats">Formatos</string>
@@ -415,12 +422,6 @@
     <string name="lyrics_info_action">Informações das letras</string>
     <string name="lyrics_info_title">Fontes das letras</string>
     <string name="lyrics_info_description">Pode escolher entre dar prioridade às letras do desktop ou obtê-las automaticamente. As letras obtidas automaticamente no telemóvel não são sincronizadas de volta para o desktop.</string>
-    <string name="player_romanization_show">Mostrar romanização</string>
-    <string name="player_romanization_hide">Ocultar romanização</string>
-    <string name="player_romanization_loading">Romanizando…</string>
-    <string name="player_romanization_error">Falha na romanização. Desative e ative para tentar novamente.</string>
-    <string name="player_romanization_hint">Romanização offline: chinês e coreano.</string>
-    <string name="player_romanization_mandarin">Letras apenas com caracteres Han usam mandarim. Nomes podem ter outras leituras.</string>
     <string name="player_layout_square">Square player layout</string>
     <string name="player_layout_wide">Wide player layout</string>
     <string name="player_posture_normal">Normal</string>

@@ -211,7 +211,7 @@ class WidePlayerSwipeTest {
                 playbackState = PlaybackState.Paused(PlaybackItem(ids.first(), "Title", "Artist", "/audio.flac"), 60_000L, 120_000L),
                 queue = PlaybackQueueSnapshot(activeTrackIds = ids, currentIndex = 0),
                 queueTracks = ids.map { LibraryTrack(id = it, title = it, artists = "Artist") },
-                lyrics = (1..60).joinToString("\n") { "Line $it" },
+                lyrics = me.misa198.airmedy.lyrics.Lyric((1..60).joinToString("\n") { "Line $it" }, "test"),
                 volume = 0.5f, onSeek = { onSeek() }, onVolumeChange = { onVolume() },
                 onPrevious = onPrevious, onNext = onNext, onPlayPause = onPlay,
                 onFavoriteToggle = { _, _ -> onFavorite() }, onOpenMediaOutputSwitcher = onOutput,

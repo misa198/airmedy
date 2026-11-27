@@ -243,7 +243,6 @@ internal fun AppDestinationContent(
     val onLastFmConnect = settings.onLastFmConnect
     val onLastFmDisconnect = settings.onLastFmDisconnect
     val lyricsSettings = settings.lyricsSettings
-    val onRomanizationEnabledChanged = settings.onRomanizationEnabledChanged
     val onLyricsGlowChanged = settings.onLyricsGlowChanged
     val onLyricsSourceChanged = settings.onLyricsSourceChanged
     val crossfadeSeconds = settings.crossfadeSeconds
@@ -466,7 +465,6 @@ internal fun AppDestinationContent(
                             AppStackPage.SettingsLyrics -> LyricsContent(
                                 lyricsSettings,
                                 onLyricsSourceChanged,
-                                onRomanizationEnabledChanged,
                                 onLyricsGlowChanged,
                                 settingsPageModifier,
                                 settings.lyricsPluginSettings,

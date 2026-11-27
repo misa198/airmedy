@@ -131,6 +131,14 @@
     <string name="player_repeat_one">Répéter un morceau</string>
     <string name="player_lyrics">Paroles</string>
     <string name="player_lyrics_not_available">Les paroles ne sont pas disponibles pour ce morceau.</string>
+    <string name="player_lyrics_invalid">Paroles non valides</string>
+    <string name="player_lyrics_credit_prefix">"Crédits : "</string>
+    <string name="player_lyrics_interlude">Interlude instrumental</string>
+    <string name="player_lyrics_auxiliary_menu">Langues des paroles</string>
+    <string name="player_show_controls">Afficher les commandes de lecture</string>
+    <string name="player_lyrics_auxiliary_romanization">Romanisation</string>
+    <string name="player_lyrics_auxiliary_translation">Traduction</string>
+    <string name="player_lyrics_auxiliary_option_number">Option %1$d</string>
     <string name="player_cast">Diffuser</string>
     <string name="player_queue">File d\'attente</string>
     <string name="player_queue_drag_handle">Réorganiser le morceau</string>
@@ -397,7 +405,6 @@
     <string name="lyrics_title">Paroles</string>
     <string name="lyrics_data_sources">Sources de données</string>
     <string name="lyrics_preferred_source">Source privilégiée</string>
-    <string name="lyrics_romanization">Activer la romanisation</string>
     <string name="lyrics_glow">Lueur des paroles</string>
     <string name="lyrics_plugin_providers">Fournisseurs</string>
     <string name="lyrics_plugin_formats">Formats</string>
@@ -415,12 +422,6 @@
     <string name="lyrics_info_action">Informations sur les paroles</string>
     <string name="lyrics_info_title">Sources des paroles</string>
     <string name="lyrics_info_description">Vous pouvez choisir de privilégier les paroles du bureau ou de les récupérer automatiquement. Les paroles récupérées automatiquement sur mobile ne sont pas synchronisées vers le bureau.</string>
-    <string name="player_romanization_show">Afficher la romanisation</string>
-    <string name="player_romanization_hide">Masquer la romanisation</string>
-    <string name="player_romanization_loading">Romanisation en cours…</string>
-    <string name="player_romanization_error">Échec de la romanisation. Désactivez puis réactivez pour réessayer.</string>
-    <string name="player_romanization_hint">Romanisation hors ligne : chinois et coréen.</string>
-    <string name="player_romanization_mandarin">Les paroles en caractères Han seuls utilisent le mandarin. Les noms peuvent avoir une autre lecture.</string>
     <string name="player_layout_square">Square player layout</string>
     <string name="player_layout_wide">Wide player layout</string>
     <string name="player_posture_normal">Normal</string>

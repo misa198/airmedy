@@ -131,6 +131,14 @@
     <string name="player_repeat_one">单曲循环</string>
     <string name="player_lyrics">歌词</string>
     <string name="player_lyrics_not_available">暂无此曲目的歌词。</string>
+    <string name="player_lyrics_invalid">歌词无效</string>
+    <string name="player_lyrics_credit_prefix">来源：</string>
+    <string name="player_lyrics_interlude">间奏</string>
+    <string name="player_lyrics_auxiliary_menu">歌词语言</string>
+    <string name="player_show_controls">显示播放控件</string>
+    <string name="player_lyrics_auxiliary_romanization">音译</string>
+    <string name="player_lyrics_auxiliary_translation">翻译</string>
+    <string name="player_lyrics_auxiliary_option_number">选项 %1$d</string>
     <string name="player_cast">投播</string>
     <string name="player_queue">播放队列</string>
     <string name="player_queue_drag_handle">调整曲目顺序</string>
@@ -389,7 +397,6 @@
     <string name="lyrics_title">歌词</string>
     <string name="lyrics_data_sources">数据源</string>
     <string name="lyrics_preferred_source">首选来源</string>
-    <string name="lyrics_romanization">启用罗马化</string>
     <string name="lyrics_glow">歌词辉光</string>
     <string name="lyrics_plugin_providers">提供方</string>
     <string name="lyrics_plugin_formats">格式</string>
@@ -407,12 +414,6 @@
     <string name="lyrics_info_action">歌词信息</string>
     <string name="lyrics_info_title">歌词数据源</string>
     <string name="lyrics_info_description">你可以选择优先使用桌面端的歌词，或自动获取歌词。在移动端自动获取的歌词不会同步回桌面端。</string>
-    <string name="player_romanization_show">显示罗马化</string>
-    <string name="player_romanization_hide">隐藏罗马化</string>
-    <string name="player_romanization_loading">正在罗马化…</string>
-    <string name="player_romanization_error">罗马化失败。关闭后重新开启以重试。</string>
-    <string name="player_romanization_hint">离线罗马化：中文和韩语。</string>
-    <string name="player_romanization_mandarin">仅含汉字的歌词默认按普通话处理。姓名的读音可能不同。</string>
     <string name="player_layout_square">Square player layout</string>
     <string name="player_layout_wide">Wide player layout</string>
     <string name="player_posture_normal">Normal</string>

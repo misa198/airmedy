@@ -49,6 +49,13 @@ import android.view.Window
 import android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
 import androidx.test.platform.app.InstrumentationRegistry
 import me.misa198.airmedy.R
+import me.misa198.airmedy.lyrics.Lyric
+import me.misa198.airmedy.lyrics.LyricsAuxiliaryChoices
+import me.misa198.airmedy.lyrics.LyricsAuxiliaryTrackId
+import me.misa198.airmedy.lyrics.LyricsFormat
+
+private const val WordTimedTtml =
+    """<tt xmlns="http://www.w3.org/ns/ttml"><body><div><p begin="1s" end="3s"><span begin="1s" end="2s">Hello</span> <span begin="2s" end="3s">world</span></p></div></body></tt>"""
 
 class FullScreenPlayerTest {
     @get:Rule
@@ -97,159 +104,6 @@ class FullScreenPlayerTest {
         composeTestRule.runOnIdle { enabled = true }
         composeTestRule.runOnIdle { visible = false }
         composeTestRule.runOnIdle { assertFalse(window.attributes.flags and FLAG_KEEP_SCREEN_ON != 0) }
-    }
-
-    @Test
-    fun romanizationToggleReplacesAndRestoresSecondary() {
-        var enabled by mutableStateOf(false)
-        composeTestRule.setContent {
-            AirmedyTheme(themeMode = ThemeMode.Dark) {
-                FullScreenPlayerLyricsPanel(
-                    trackId = "test", lyrics = "你好 ^ Hello", currentPositionMs = 0L, onSeek = {},
-                    romanization = me.misa198.airmedy.lyrics.RomanizationUiState(
-                        input = listOf("你好"), supported = true, enabled = enabled, secondary = listOf("nǐ hǎo"),
-                    ),
-                    romanizationAllowed = true,
-                    onRomanizationToggle = { enabled = !enabled },
-                    modifier = Modifier.width(320.dp).height(400.dp),
-                )
-            }
-        }
-        composeTestRule.onNodeWithText("Hello").assertExists()
-        composeTestRule.onNodeWithTag("romanization_toggle").performClick().assertIsSelected()
-        composeTestRule.onNodeWithText("nǐ hǎo").assertExists()
-        composeTestRule.onNodeWithText("Hello").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("romanization_toggle").performClick()
-        composeTestRule.onNodeWithText("Hello").assertExists()
-    }
-
-    @Test
-    fun romanizationHeightChangesMoveFollowingRowsSmoothly() {
-        var enabled by mutableStateOf(false)
-        var visible by mutableStateOf(true)
-        composeTestRule.setContent {
-            AirmedyTheme(themeMode = ThemeMode.Dark) {
-                FullScreenPlayerLyricsPanel(
-                    trackId = "test", lyrics = "你好\nNext line\nLast line", currentPositionMs = 0L, onSeek = {},
-                    romanization = me.misa198.airmedy.lyrics.RomanizationUiState(
-                        input = listOf("你好", "Next line", "Last line"), supported = true,
-                        enabled = enabled, secondary = listOf("nǐ hǎo", null, null),
-                    ),
-                    visible = visible,
-                    romanizationAllowed = true,
-                    onRomanizationToggle = { enabled = !enabled },
-                    modifier = Modifier.width(320.dp).height(400.dp),
-                )
-            }
-        }
-        fun nextLineTop() = composeTestRule.onNodeWithText("Next line").fetchSemanticsNode().boundsInRoot.top
-        val before = nextLineTop()
-        composeTestRule.mainClock.autoAdvance = false
-        composeTestRule.onNodeWithTag("romanization_toggle").performClick()
-        composeTestRule.mainClock.advanceTimeByFrame()
-        composeTestRule.waitForIdle()
-        composeTestRule.mainClock.advanceTimeBy(96L)
-        val during = nextLineTop()
-        composeTestRule.mainClock.advanceTimeBy(500L)
-        val after = nextLineTop()
-        assertTrue("Following rows should move through intermediate positions", during > before && during < after)
-        composeTestRule.onNodeWithTag("romanization_toggle").performClick()
-        composeTestRule.mainClock.advanceTimeByFrame()
-        composeTestRule.waitForIdle()
-        composeTestRule.mainClock.advanceTimeBy(96L)
-        val hiding = nextLineTop()
-        composeTestRule.mainClock.advanceTimeBy(500L)
-        assertTrue(hiding > before && hiding < after)
-        assertEquals(before, nextLineTop(), 1f)
-
-        // Closing/reopening clears the toggle animation even if results arrive later.
-        composeTestRule.runOnIdle { visible = false }
-        composeTestRule.mainClock.advanceTimeByFrame()
-        composeTestRule.waitForIdle()
-        composeTestRule.runOnIdle { visible = true }
-        composeTestRule.mainClock.advanceTimeByFrame()
-        composeTestRule.waitForIdle()
-        composeTestRule.runOnIdle { enabled = true }
-        composeTestRule.mainClock.advanceTimeByFrame()
-        composeTestRule.waitForIdle()
-        assertEquals(after, nextLineTop(), 1f)
-        composeTestRule.mainClock.advanceTimeBy(500L)
-        assertEquals(after, nextLineTop(), 1f)
-    }
-
-    @Test
-    fun returningToForegroundRestoresRomanizationWithoutPlacementAnimation() {
-        val lifecycleOwner = object : androidx.lifecycle.LifecycleOwner {
-            override val lifecycle = androidx.lifecycle.LifecycleRegistry(this)
-        }
-        composeTestRule.runOnIdle {
-            lifecycleOwner.lifecycle.currentState = androidx.lifecycle.Lifecycle.State.RESUMED
-        }
-        val primary = listOf("你好", "Next line", "Last line")
-        var state by mutableStateOf(me.misa198.airmedy.lyrics.RomanizationUiState(
-            input = primary, supported = true, secondary = listOf("nǐ hǎo", null, null),
-        ))
-        composeTestRule.setContent {
-            CompositionLocalProvider(androidx.lifecycle.compose.LocalLifecycleOwner provides lifecycleOwner) {
-                AirmedyTheme(themeMode = ThemeMode.Dark) {
-                    FullScreenPlayerLyricsPanel(
-                        trackId = "test", lyrics = "你好\nNext line\nLast line", currentPositionMs = 0L, onSeek = {},
-                        romanization = state,
-                        romanizationAllowed = true,
-                        onRomanizationToggle = { state = state.copy(enabled = !state.enabled) },
-                        onRomanizationInput = { lines, visible ->
-                            state = state.copy(input = lines, secondary = emptyList(), supported = visible)
-                        },
-                        modifier = Modifier.width(320.dp).height(400.dp),
-                    )
-                }
-            }
-        }
-        composeTestRule.onNodeWithTag("romanization_toggle").performClick()
-        composeTestRule.runOnIdle { state = state.copy(secondary = listOf("nǐ hǎo", null, null)) }
-        fun nextLineTop() = composeTestRule.onNodeWithText("Next line").fetchSemanticsNode().boundsInRoot.top
-        val restoredTop = nextLineTop()
-        composeTestRule.runOnIdle {
-            lifecycleOwner.lifecycle.currentState = androidx.lifecycle.Lifecycle.State.CREATED
-        }
-        composeTestRule.waitForIdle()
-        composeTestRule.runOnIdle {
-            lifecycleOwner.lifecycle.currentState = androidx.lifecycle.Lifecycle.State.RESUMED
-        }
-        composeTestRule.waitForIdle()
-        assertTrue(state.enabled)
-        assertTrue(state.secondary.isEmpty())
-        composeTestRule.mainClock.autoAdvance = false
-        composeTestRule.runOnIdle { state = state.copy(secondary = listOf("nǐ hǎo", null, null)) }
-        composeTestRule.mainClock.advanceTimeByFrame()
-        composeTestRule.waitForIdle()
-        assertEquals(restoredTop, nextLineTop(), 1f)
-        composeTestRule.mainClock.advanceTimeBy(96L)
-        assertEquals(restoredTop, nextLineTop(), 1f)
-        composeTestRule.mainClock.advanceTimeBy(500L)
-        assertEquals(restoredTop, nextLineTop(), 1f)
-    }
-
-    @Test
-    fun disabledRomanizationHidesTheToggleAndRestoresSecondaryLyrics() {
-        var allowed by mutableStateOf(true)
-        composeTestRule.setContent {
-            AirmedyTheme(themeMode = ThemeMode.Dark) {
-                FullScreenPlayerLyricsPanel(
-                    trackId = "test", lyrics = "你好 ^ Hello", currentPositionMs = 0L, onSeek = {},
-                    romanization = me.misa198.airmedy.lyrics.RomanizationUiState(
-                        input = listOf("你好"), supported = true, enabled = true, secondary = listOf("nǐ hǎo"),
-                    ),
-                    romanizationAllowed = allowed,
-                    modifier = Modifier.width(320.dp).height(400.dp),
-                )
-            }
-        }
-
-        composeTestRule.onNodeWithText("nǐ hǎo").assertExists()
-        allowed = false
-        composeTestRule.onNodeWithText("Hello").assertExists()
-        composeTestRule.onAllNodesWithTag("romanization_toggle").assertCountEquals(0)
     }
 
     @Test
@@ -767,49 +621,72 @@ class FullScreenPlayerTest {
     }
 
     @Test
-    fun syncedLyricsShowsBilingualLyricsAndSeeksOnLineTap() {
+    fun lrcTranslationAppearsOnlyWhenSelectedAndLinesSeek() {
         var seekPositionMs: Long? = null
+        var choices by mutableStateOf(LyricsAuxiliaryChoices())
         composeTestRule.setContent {
             AirmedyTheme(themeMode = ThemeMode.Dark) {
                 FullScreenPlayerLyricsPanel(
                     trackId = "track-1",
-                    lyrics = "[00:01.00]Primary ^ Translation\n[00:03.00]Next line",
+                    lyric = Lyric("[00:01.00]Primary\n[00:01.00]Translation\n[00:03.00]Next line", "test", LyricsFormat.LRC),
+                    auxiliaryChoices = choices,
                     currentPositionMs = 1_000L,
                     onSeek = { seekPositionMs = it },
-                    modifier = Modifier.height(180.dp),
+                    modifier = Modifier.height(240.dp),
                 )
             }
         }
 
         composeTestRule.onNodeWithTag("synced_lyrics_list").assertExists()
+        composeTestRule.onNodeWithTag("lyrics_auxiliary_menu").assertExists()
+        composeTestRule.onNodeWithText("Translation").assertDoesNotExist()
+        composeTestRule.runOnIdle { choices = LyricsAuxiliaryChoices(translation = LyricsAuxiliaryTrackId.Untagged(1)) }
         composeTestRule.onNodeWithText("Translation").assertExists()
-        composeTestRule.onNodeWithTag("synced_lyric_3.0").performClick()
+        composeTestRule.onNodeWithTag("lyrics_line_1").performClick()
         composeTestRule.runOnIdle { assertEquals(3_000L, seekPositionMs) }
     }
 
     @Test
-    fun enhancedLyricsRenderTimedWordsAndKeepLineSeeking() {
+    fun wordSyncedLrcStaysLineTimedLikeTheMacApp() {
+        composeTestRule.setContent {
+            AirmedyTheme(themeMode = ThemeMode.Dark) {
+                FullScreenPlayerLyricsPanel(
+                    trackId = "track-1",
+                    lyric = Lyric("[00:01]Hello <00:02>world<00:03>", "test"),
+                    currentPositionMs = 1_500L,
+                    onSeek = {},
+                    modifier = Modifier.height(240.dp),
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithText("Hello world").assertExists()
+        composeTestRule.onAllNodesWithTag("lyrics_karaoke").assertCountEquals(0)
+    }
+
+    @Test
+    fun wordTimedTtmlRendersKaraokeAndSeeks() {
         var seekPositionMs: Long? = null
         composeTestRule.setContent {
             AirmedyTheme(themeMode = ThemeMode.Dark) {
                 FullScreenPlayerLyricsPanel(
                     trackId = "track-1",
-                    lyrics = "[00:01]Hello <00:02>world<00:03>",
+                    lyric = Lyric(WordTimedTtml, "local-ttml", LyricsFormat.TTML),
                     currentPositionMs = 1_500L,
                     onSeek = { seekPositionMs = it },
-                    modifier = Modifier.height(180.dp),
+                    modifier = Modifier.width(180.dp).height(300.dp),
                 )
             }
         }
 
-        composeTestRule.onNodeWithTag("karaoke_word_0").assertExists()
-        composeTestRule.onNodeWithTag("karaoke_word_1").assertExists()
-        composeTestRule.onNodeWithTag("synced_lyric_1.0").performClick()
+        assertTrue(composeTestRule.onAllNodesWithTag("lyrics_karaoke").fetchSemanticsNodes().isNotEmpty())
+        composeTestRule.onAllNodesWithTag("lyrics_karaoke_glow").assertCountEquals(0)
+        composeTestRule.onNodeWithTag("lyrics_line_0").performClick()
         composeTestRule.runOnIdle { assertEquals(1_000L, seekPositionMs) }
     }
 
     @Test
-    fun fullScreenPlayerShowsEnhancedLyricsAndSeeks() {
+    fun fullScreenPlayerShowsTtmlLyricsWithGlowAndSeeks() {
         var seekPositionMs: Long? = null
         composeTestRule.setContent {
             AirmedyTheme(themeMode = ThemeMode.Dark) {
@@ -820,7 +697,7 @@ class FullScreenPlayerTest {
                     isDragging = false,
                     openingFromMiniPlayerSwipe = false,
                     playbackState = PlaybackState.Playing(item, 1_500L, 120_000L),
-                    lyrics = "[00:01]Hello <00:02>world<00:03>",
+                    lyrics = Lyric(WordTimedTtml, "local-ttml", LyricsFormat.TTML),
                     lyricsGlowEnabled = true,
                     volume = 0.5f,
                     onSeek = { seekPositionMs = it },
@@ -831,161 +708,51 @@ class FullScreenPlayerTest {
         }
 
         composeTestRule.onNodeWithContentDescription("Lyrics").performClick()
-        composeTestRule.onNodeWithTag("karaoke_word_0").assertExists()
-        composeTestRule.onNodeWithTag("karaoke_glow_0").assertExists()
-        composeTestRule.onNodeWithTag("synced_lyric_1.0").performClick()
+        composeTestRule.waitForIdle()
+        assertTrue(composeTestRule.onAllNodesWithTag("lyrics_karaoke_glow").fetchSemanticsNodes().isNotEmpty())
+        composeTestRule.onNodeWithTag("lyrics_line_0").performClick()
         composeTestRule.runOnIdle { assertEquals(1_000L, seekPositionMs) }
     }
 
     @Test
-    fun glowDefaultsOffAndKeepsEnhancedWordFill() {
-        composeTestRule.setContent {
-            AirmedyTheme(themeMode = ThemeMode.Dark) {
-                FullScreenPlayer(
-                    modifier = Modifier.width(400.dp).height(900.dp),
-                    visible = true,
-                    dragProgress = 0f,
-                    isDragging = false,
-                    openingFromMiniPlayerSwipe = false,
-                    playbackState = PlaybackState.Playing(item, 1_500L, 120_000L),
-                    lyrics = "[00:01]Hello <00:02>world<00:03>",
-                    volume = 0.5f,
-                    onSeek = {},
-                    onVolumeChange = {}, onPrevious = {}, onPlayPause = {}, onNext = {},
-                    onOpenMediaOutputSwitcher = {}, onDismiss = {},
-                )
-            }
-        }
-
-        composeTestRule.onNodeWithContentDescription("Lyrics").performClick()
-        composeTestRule.onNodeWithTag("karaoke_word_0").assertExists()
-        composeTestRule.onAllNodesWithTag("karaoke_glow_0").assertCountEquals(0)
-    }
-
-    @Test
-    fun wrappedEnhancedLyricKeepsTheWholeWordAndSeekTarget() {
-        var seekPositionMs: Long? = null
+    fun longGapShowsInterludeAndCreditFollowsTheLyrics() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
         composeTestRule.setContent {
             AirmedyTheme(themeMode = ThemeMode.Dark) {
                 FullScreenPlayerLyricsPanel(
-                    trackId = "wrapped",
-                    lyrics = "[00:01]A long phrase with several words that wraps<00:03>",
-                    currentPositionMs = 2_000L,
-                    onSeek = { seekPositionMs = it },
-                    modifier = Modifier.width(180.dp).height(300.dp),
+                    trackId = "track-1",
+                    lyric = Lyric(
+                        """<tt xmlns="http://www.w3.org/ns/ttml"><body><div><p begin="9s" end="10s">Late start</p></div></body></tt>""",
+                        "lrc-red-ttml", LyricsFormat.TTML, credit = "[lrc.red](https://lrc.red)",
+                    ),
+                    currentPositionMs = 0L,
+                    onSeek = {},
+                    modifier = Modifier.height(400.dp),
                 )
             }
         }
 
-        composeTestRule.onNodeWithTag("karaoke_word_0").assertExists()
-        composeTestRule.onNodeWithTag("synced_lyric_1.0").performClick()
-        composeTestRule.runOnIdle { assertEquals(1_000L, seekPositionMs) }
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.player_lyrics_interlude)).assertExists()
+        composeTestRule.onNodeWithTag("lyrics_credit").assertExists()
+        composeTestRule.onNodeWithText(context.getString(R.string.player_lyrics_credit_prefix) + "lrc.red").assertExists()
     }
 
     @Test
-    fun enhancedLyricsFadeWithoutFillingTheOutgoingWords() {
-        var position by mutableStateOf<Float?>(1.5f)
-        val observed = mutableListOf<KaraokeLinePresentation>()
+    fun malformedTaggedLyricsShowTheInvalidState() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
         composeTestRule.setContent {
-            val presentation = rememberKaraokeLinePresentation(position, if (position != null) 1f else .25f)
-            SideEffect { observed += presentation }
-        }
-        composeTestRule.mainClock.autoAdvance = false
-        composeTestRule.runOnIdle { position = 1.9f }
-        composeTestRule.mainClock.advanceTimeByFrame()
-        // A line boundary must use the latest playback position, with no trailing fill animation.
-        composeTestRule.runOnIdle { assertEquals(1.9f, observed.last().positionSeconds) }
-        composeTestRule.runOnIdle { position = null; observed.clear() }
-        composeTestRule.mainClock.advanceTimeBy(160)
-        composeTestRule.runOnIdle {
-            assertEquals(1f, observed.first().sungOpacity)
-            assertTrue(observed.last().sungOpacity > .25f && observed.last().sungOpacity < 1f)
-        }
-        composeTestRule.mainClock.advanceTimeBy(400)
-        composeTestRule.runOnIdle {
-            val frozenPosition = observed.first().positionSeconds
-            assertEquals(1.9f, frozenPosition)
-            observed.forEach {
-                assertEquals(frozenPosition, it.positionSeconds)
-                assertTrue(it.sungOpacity in .25f..1f)
-                assertTrue(it.unsungOpacity >= .25f && it.unsungOpacity <= .35f)
+            AirmedyTheme(themeMode = ThemeMode.Dark) {
+                FullScreenPlayerLyricsPanel(
+                    trackId = "track-1",
+                    lyric = Lyric("<tt><body></tt>", "test", LyricsFormat.TTML),
+                    currentPositionMs = 0L,
+                    onSeek = {},
+                    modifier = Modifier.height(180.dp),
+                )
             }
-            observed.zipWithNext().forEach { (before, after) ->
-                assertTrue(after.sungOpacity <= before.sungOpacity)
-                assertTrue(after.unsungOpacity <= before.unsungOpacity)
-            }
-            assertEquals(.25f, observed.last().sungOpacity)
-            assertEquals(.25f, observed.last().unsungOpacity)
         }
 
-        // Seeking back into this row starts at the new position while brightness fades in.
-        composeTestRule.runOnIdle { position = 1.2f; observed.clear() }
-        composeTestRule.mainClock.advanceTimeBy(160)
-        composeTestRule.runOnIdle {
-            assertEquals(.25f, observed.first().sungOpacity)
-            assertTrue(observed.last().sungOpacity > .25f && observed.last().sungOpacity < 1f)
-            assertEquals(1.2f, observed.last().positionSeconds)
-        }
-        composeTestRule.mainClock.advanceTimeBy(400)
-        composeTestRule.runOnIdle {
-            assertEquals(1f, observed.last().sungOpacity)
-            assertEquals(.35f, observed.last().unsungOpacity)
-        }
-    }
-
-    @Test
-    fun lyricsClockFinishesLastWordAtNextLineBoundary() {
-        var displayedPositionMs = 0L
-        composeTestRule.mainClock.autoAdvance = false
-        composeTestRule.setContent {
-            val position = rememberLyricsDisplayPosition("track-1", 1_800L, null, true)
-            SideEffect { displayedPositionMs = position }
-        }
-        composeTestRule.mainClock.advanceTimeBy(240)
-        composeTestRule.runOnIdle {
-            assertEquals(2_000L, displayedPositionMs)
-            assertEquals(1f, karaokeWordProgress(PlayerLyricWord("last", 1.8f, 2f), displayedPositionMs / 1_000f))
-        }
-    }
-
-    @Test
-    fun enhancedLyricsBrowseAndResumeWithoutResettingTheFill() {
-        var position by mutableStateOf<Float?>(1.5f)
-        val observed = mutableListOf<KaraokeLinePresentation>()
-        composeTestRule.setContent {
-            val presentation = rememberKaraokeLinePresentation(position, 1f)
-            SideEffect { observed += presentation }
-        }
-        composeTestRule.mainClock.autoAdvance = false
-        composeTestRule.runOnIdle { position = null; observed.clear() }
-        composeTestRule.mainClock.advanceTimeBy(160)
-        composeTestRule.runOnIdle {
-            assertEquals(.35f, observed.first().unsungOpacity)
-            assertTrue(observed.last().unsungOpacity > .35f && observed.last().unsungOpacity < 1f)
-            observed.forEach { assertEquals(1.5f, it.positionSeconds) }
-        }
-        // Reverse the transition before browsing has finished fading in.
-        composeTestRule.runOnIdle { position = 1.8f }
-        composeTestRule.mainClock.advanceTimeBy(400)
-        composeTestRule.runOnIdle {
-            assertEquals(1.8f, observed.last().positionSeconds)
-            assertEquals(1f, observed.last().sungOpacity)
-            assertEquals(.35f, observed.last().unsungOpacity)
-        }
-    }
-
-    @Test
-    fun enhancedLyricsJumpToNewPositionOnSeek() {
-        var position by mutableStateOf<Float?>(1.5f)
-        var presented = 0f
-        composeTestRule.setContent {
-            val presentation = rememberKaraokeLinePresentation(position, 1f)
-            SideEffect { presented = presentation.positionSeconds }
-        }
-        composeTestRule.mainClock.autoAdvance = false
-        composeTestRule.runOnIdle { position = 8f }
-        composeTestRule.mainClock.advanceTimeByFrame()
-        composeTestRule.runOnIdle { assertEquals(8f, presented) }
+        composeTestRule.onNodeWithText(context.getString(R.string.player_lyrics_invalid)).assertExists()
     }
 
     @Test
@@ -994,7 +761,7 @@ class FullScreenPlayerTest {
             AirmedyTheme(themeMode = ThemeMode.Dark) {
                 FullScreenPlayerLyricsPanel(
                     trackId = "track-1",
-                    lyrics = null,
+                    lyric = null,
                     loading = true,
                     currentPositionMs = 0L,
                     onSeek = {},
@@ -1019,7 +786,7 @@ class FullScreenPlayerTest {
             AirmedyTheme(themeMode = ThemeMode.Dark) {
                 FullScreenPlayerLyricsPanel(
                     trackId = "track-1",
-                    lyrics = "[00:03.00]Seekable line",
+                    lyric = Lyric("[00:03.00]Seekable line", "test"),
                     currentPositionMs = 1_000L,
                     onSeek = onSeek,
                     modifier = Modifier.height(180.dp),
@@ -1028,7 +795,7 @@ class FullScreenPlayerTest {
         }
 
         composeTestRule.runOnIdle { callbackGeneration = 2 }
-        composeTestRule.onNodeWithTag("synced_lyric_3.0").performTouchInput { click() }
+        composeTestRule.onNodeWithTag("lyrics_line_0").performTouchInput { click() }
 
         composeTestRule.runOnIdle { assertEquals(2, invokedGeneration) }
     }

@@ -46,6 +46,7 @@ private val FullScreenPlayerCompactGap = 24.dp
 internal fun PhonePlayerLayout(
     isPanelOpen: Boolean,
     isQueueReordering: Boolean,
+    controlsCollapsed: Boolean,
     artworkScale: Float,
     artworkTransformOrigin: Float,
     horizontalSwipeState: FullScreenPlayerSwipeState,
@@ -97,9 +98,11 @@ internal fun PhonePlayerLayout(
         )
         // Keep the top block's expanded footprint reserved while a panel is open.
         // During a queue reorder, it temporarily grows through the controls area
-        // so the list can use the complete safe fullscreen height.
+        // so the list can use the complete safe fullscreen height; idle Lyrics
+        // collapses the controls the same way.
+        val controlsHidden = !areFullScreenPlayerControlsVisible(isQueueReordering, controlsCollapsed)
         val topBlockHeight by animateDpAsState(
-            targetValue = if (isQueueReordering) maxHeight else restingTopBlockHeight,
+            targetValue = if (controlsHidden) maxHeight else restingTopBlockHeight,
             animationSpec = tween(QueueReorderTransitionDurationMs, easing = FastOutSlowInEasing),
             label = "full-screen-queue-reorder-height",
         )
@@ -177,7 +180,7 @@ internal fun PhonePlayerLayout(
                 }
             }
             controls(Modifier.wrapContentHeight(unbounded = true).onSizeChanged {
-                if (!isQueueReordering) controlsHeightPx = it.height
+                if (!controlsHidden) controlsHeightPx = it.height
             })
         }
     }

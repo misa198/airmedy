@@ -121,7 +121,6 @@ internal fun LastFmContent(
 internal fun LyricsContent(
     settings: LyricsSettings,
     onSourceChanged: (LyricsSource) -> Unit,
-    onRomanizationEnabledChanged: (Boolean) -> Unit,
     onGlowChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     plugins: LyricsPluginSettingsState = LyricsPluginSettingsState(),
@@ -142,7 +141,6 @@ internal fun LyricsContent(
             ActionListDivider(style = ActionListDividerStyle.FullWidth)
             ActionList(
                 items = listOf(
-                    ActionListItem(R.string.lyrics_romanization, trailingContent = { Switch(checked = settings.romanizationEnabled, onCheckedChange = onRomanizationEnabledChanged) }, onClick = { onRomanizationEnabledChanged(!settings.romanizationEnabled) }),
                     ActionListItem(
                         R.string.lyrics_glow,
                         trailingContent = { Switch(checked = settings.glowEnabled, onCheckedChange = onGlowChanged) },

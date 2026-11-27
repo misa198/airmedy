@@ -174,7 +174,7 @@ than hard-coded bottom padding.
 | Insight | `InsightContent`, `InsightViewModel` | Derived listening/library analytics; filters and periods stay in the ViewModel. |
 | Library | `LibraryContent` and `Library*Content/ViewModel` | Virtualized lists; sort, filter, and page state belong to the ViewModel. |
 | Details | `Album/Artist/Genre/Composer/PlaylistDetailsContent` | ID selection is in `AppUiState`; playback builds its queue through the ViewModel/controller. |
-| Settings | `SettingsContent`, `AppearanceContent`, playback/sync/integration screens | Preferences and Android adapters are in the host/ViewModel. Lyrics Settings groups the source, romanization and glow above the Providers and Formats cards. Desktop sync remains the default source. |
+| Settings | `SettingsContent`, `AppearanceContent`, playback/sync/integration screens | Preferences and Android adapters are in the host/ViewModel. Lyrics Settings groups the source and glow above the Providers and Formats cards. Desktop sync remains the default source. |
 | Player | `MiniPlayer`, `FullScreenPlayer`, Queue/Lyrics panels | Render `PlaybackModel`; all mutations use playback actions. |
 
 Mood Radio is enabled only by the active sync manifest's
@@ -456,7 +456,7 @@ reserves room for this compact arrangement.
 The right column always shows Lyrics or Queue. A null shared selection displays
 Lyrics only in Wide without changing Phone/Square's Main selection. Tapping an
 active panel button does nothing. Queue reordering stays in the right column,
-leaving left controls visible; lyrics keep-awake and romanization work normally.
+leaving left controls visible; lyrics keep-awake works normally.
 
 Wide supports swipe left for Next and right for Previous in the left column's
 artwork/metadata region, using Phone's thresholds, haptics, and metadata drag
@@ -496,7 +496,7 @@ panel is shared across layouts. Queue scroll is independent of the current track
 lyrics state is scoped to track and text. Initial queue positioning runs once per
 panel opening, not on layout restoration. Pending seek confirmation runs in the
 host even when controls are absent. Layout/size changes reset transient gestures
-and context menus; queue commits after closing the panel/fullscreen are ignored. Lyrics keep-awake and romanization run only while their
+and context menus; queue commits after closing the panel/fullscreen are ignored. Lyrics keep-awake runs only while their
 UI is actually present.
 
 `MainActivity` collects Jetpack WindowManager folding features with lifecycle
@@ -551,71 +551,55 @@ Update the window flag directly rather than `View.keepScreenOn` during
 `BoxWithConstraints` subcomposition; tests assert the window flag across
 play/pause, panel changes, fullscreen dismissal, and layout changes.
 
-Lyrics parsing and display helpers live in `FullScreenPlayerLyricsPanel.kt`.
+`FullScreenPlayerLyricsPanel.kt` owns the panel, follow state and the
+languages menu; `FullScreenPlayerLyricLine.kt` owns row appearance, lines,
+karaoke, interlude dots, credit text and `LyricsLineSpring`. Parsing and
+timing come from shared `PrepareLyrics`/`LyricsTimeline`, prepared off the main
+thread per `Lyric`.
 
-Wide with at least 480dp safe height uses 28sp synced lyrics and 20sp secondary
-or plain lyrics, with 38sp and 30sp line heights respectively. Karaoke text and glow use the
-same typography. When `isLargeWidePlayer` is true, the lyrics panel multiplies
-these font sizes and line heights by 1.6: synced lyrics use 44.8sp/60.8sp,
-secondary/plain lyrics use 32sp/48sp. The override applies to primary,
-translation/romanization, plain text and every karaoke/glow layer, and resets
-when resizing below either large-window threshold. Compact Wide, Phone, and
-Square retain their existing sizes; loading/empty states and the romanization
-toggle are unchanged. `AdaptivePlayerTest` covers typography
-across resize, bilingual/plain lyrics, and karaoke layers.
-Playback position is authoritative for the active line; browsing or dragging
-only pauses auto-follow and changes playback only when a valid lyric tap
-dispatches seek.
-Enhanced LRC inline `<mm:ss.xxx>` timestamps are parsed into primary-word
-segments for the active follow-mode row only. A shared lyrics clock advances
-between playback samples and drives both the word sweep and active line, so
-the last word completes at the next line boundary. Pauses freeze it and seeks
-update it immediately;
-ordinary or malformed timing retains normal line highlighting. Timing tags are
-removed before display and romanization, while translations remain line-level.
-Enhanced rows animate sung and unsung opacity independently over 320ms. While
-following, the sung region has a short glow that fades after the word ends.
-Lyrics Settings persists a glow switch in Android DataStore; it defaults off
-and changes only the glow layer, leaving the timed word fill visible. The glow
-follows the displayed playback position, stops in browse mode, and is disabled
-when Android's animation scale is zero; the karaoke fill remains visible.
-Leaving the active state holds its last displayed fill while both regions fade
-to the inactive opacity; never replace that fill
-with a fully highlighted line at the old active opacity. The two text regions
-use complementary clips so translucent glyphs do not overlap and brighten.
-Entering follow mode starts at the current playback position; browsing fades
-both regions to full opacity. Blur remains animated. `FullScreenPlayerTest`
-samples the presentation through outgoing/incoming fades and interrupted
-browse transitions.
+Typography: the main line uses `headlineSmall` (24sp/32sp), or 28sp/38sp in
+Wide with at least 480dp safe height, multiplied by 1.6 when
+`isLargeWidePlayer`. Background vocals and translations use 0.6x, romanization
+0.5x of its line, credit 0.7x and plain text 0.75x at Medium weight and 70%
+opacity (larger than the macOS 0.5x for phone legibility).
 
-Chinese/Korean romanization is gated by the persisted Lyrics Settings switch,
-which defaults off. Disabling it cancels conversion, restores the original
-secondary lyrics, and hides the fullscreen toggle. While enabled, it runs
-offline while fullscreen lyrics are visible and the lifecycle is started.
-`RomanizationViewModel` owns inspection, cancellable conversion and current
-results; its process-local show/hide preference defaults off and survives
-Activity/player recreation, not process restart. The Android engine implements
-the shared `RomanizationEngine` port; `RomanizeLyrics`
-validates input and caches only the last successful result. Dictionaries load
-lazily and are released after two idle minutes.
+Rows follow macOS `FullscreenLyricAppearance`: opacity 1/0.25/0.15/0.1 and blur
+up to 6dp by distance, both 1 while browsing; a highlighted line-timed row
+scales 1.06 from the edge its text aligns to (duet: trailing). `lyricScaleInset` always reserves `width - width / 1.06` on the opposite side, so the scaled row stays inside the panel and never rewraps; the credit row reserves the same inset. Interludes count as a
+neighbouring row. Changes animate over 320ms with a (0.4, 0, 0.2, 1) curve and
+snap when Android's animation scale is zero.
 
-The panel sends only displayed primary lines and passes romanization separately
-to its rows. Converted lines replace bilingual secondary text; unsupported or
-failed lines retain it. Primary identity, timestamps and browse/seek state are
-preserved. Show/hide retains completed results for the current input, without
-reinspection or an intermediate loading state; input changes and disabling the
-setting clear them, and failed conversion still retries on the next show.
-Secondary height changes animate row placement in synced and plain lists only
-after a show/hide tap in the visible panel. Opening/reopening the panel or
-loading another track or stopping the Activity resets this opt-in, so initial/restored results use no
-placement animation and auto-follow aligns immediately. After a toggle,
-auto-follow realigns with the normal scroll animation. Browse and tap-to-seek state remain unchanged. The show/hide
-button stays at the viewport's bottom-right, outside the scroll list. Active
-styling matches the bottom lyrics control; inactive styling matches track More.
-Loading does not disable toggling; after errors, toggling off/on retries. Han
-defaults to Mandarin; kana-containing lines are unsupported. Host fixtures live
-in shared/Android lyrics tests; the fullscreen Compose test covers replacement
-and restoration of secondary text and intermediate row positions during toggles.
+Follow mode anchors the focus `min(40dp, height/2)` from the top. Like the macOS mask, the timed list fades to transparent over its top 32dp and bottom 96dp (offscreen layer, `DstIn` gradient). When the
+previous focus is visible, the list jumps and `LyricsLineSpring` animates rows
+from their old slots with a 50ms stagger; otherwise it jumps, or animates the
+scroll when resuming. Dragging enters browse mode, stops springs and restores
+follow 3 s after scrolling stops. Tapping a line seeks to its group and holds
+following until playback leaves the previous focus (at most 1 s). A slider
+seek always repositions. The clock extrapolates between playback samples and
+holds backward corrections under 250ms.
+
+Karaoke uses one text layout per line with complementary sung/unsung clips, so
+wrapped words fill continuously; unsung text is 35% inside the row opacity and
+brightens while browsing. Glow (Lyrics Settings, default off) is a blurred,
+clipped copy that fades 500ms after each word. The languages button sits at the
+bottom-right only when the lyric has translations or romanizations. Its menu
+matches the track context menu: 272dp `AnchoredPopupMenu` with the fullscreen
+haze state, `ContextActionMenu` rows led by an Abc (romanization) or Translate
+icon, a full-width divider between the two groups, and a trailing primary check
+on the selected option; choosing it again clears it.
+In Phone Lyrics, `LyricsControlsAutoHideState` collapses the fullscreen controls
+after 5s without pointer input on them (observed, not consumed; a held pointer
+pauses the timer). They slide down like a queue reorder, the panel takes the
+freed height, and a 48dp glass Keyboard Arrow Up button styled like the
+languages button appears at the bottom-right, below it with an 8dp gap when both
+exist. Tapping it slides the controls back up and restarts the timer; leaving
+Lyrics, Phone layout or the fullscreen player always restores them. Wide and
+Square never auto-hide. Tests use
+`lyrics_line_<group>`, `lyrics_karaoke`, `lyrics_karaoke_glow`,
+`lyrics_credit`, `lyrics_auxiliary_menu`, `lyrics_show_controls` and
+`lyrics_invalid`; `LyricsControlsAutoHideTest` covers the idle timer.
+`FullScreenPlayerTest` and `AdaptivePlayerTest` cover seeking, karaoke, glow,
+interludes, credit, invalid lyrics and typography across resize.
 
 Bottom sheets may use `AirmedyBottomSheetStack`: only its top entry renders;
 popping removes that entry while the entry below retains its data. Find Lyrics

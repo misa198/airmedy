@@ -13,6 +13,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -26,6 +27,9 @@ internal sealed interface ContextActionMenuEntry {
         val symbol: String,
         val enabled: Boolean = true,
         val destructive: Boolean = false,
+        /** Non-null marks a choice: true shows a trailing check and selected semantics. */
+        val selected: Boolean? = null,
+        val accessibilityLabel: String = label,
         val onClick: () -> Unit,
     ) : ContextActionMenuEntry
 }
@@ -50,7 +54,10 @@ private fun ContextActionMenuAction(entry: ContextActionMenuEntry.Action) {
         Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
-            .semantics { contentDescription = entry.label }
+            .semantics {
+                contentDescription = entry.accessibilityLabel
+                entry.selected?.let { selected = it }
+            }
             .clickable(enabled = entry.enabled, role = Role.Button, onClick = entry.onClick)
             .padding(horizontal = 20.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -64,5 +71,8 @@ private fun ContextActionMenuAction(entry: ContextActionMenuEntry.Action) {
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+        if (entry.selected == true) {
+            MaterialSymbol(MaterialSymbols.Check, null, size = 20.dp, tint = colors.primary, modifier = Modifier.padding(start = 12.dp))
+        }
     }
 }
