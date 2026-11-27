@@ -11,6 +11,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -39,6 +40,8 @@ class LyricsPluginSettingsViewModelTest {
             assertEquals(settings.saved, model.uiState.value.preferences)
             assertEquals(LyricsPluginSettingsFailure.Save, model.uiState.value.failure)
             assertFalse(model.uiState.value.busy)
+            model.dispatch(LyricsPluginSettingsAction.DismissInstallError)
+            assertEquals(LyricsPluginSettingsFailure.Save, model.uiState.value.failure)
         } finally {
             Dispatchers.resetMain()
         }
@@ -69,6 +72,49 @@ class LyricsPluginSettingsViewModelTest {
             assertEquals(settings.saved, model.uiState.value.preferences)
             assertEquals(LyricsPluginSettingsFailure.Install, model.uiState.value.failure)
             assertFalse(model.uiState.value.busy)
+
+            model.dispatch(LyricsPluginSettingsAction.DismissInstallError)
+            assertNull(model.uiState.value.failure)
+            assertEquals(settings.saved, model.uiState.value.preferences)
+
+            model.install { byteArrayOf() }
+            runCurrent()
+            assertEquals(LyricsPluginSettingsFailure.Install, model.uiState.value.failure)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun removesOnlyInstalledProviderAndReportsFailureWithoutDroppingItsRow() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val settings = Settings()
+            val store = Store()
+            val model = LyricsPluginSettingsViewModel(LyricsPluginService(store, settings))
+            model.install { byteArrayOf(1) }
+            runCurrent()
+
+            model.dispatch(LyricsPluginSettingsAction.RemoveProvider("lrclib"))
+            runCurrent()
+            assertTrue(store.removed.isEmpty())
+
+            store.failRemoval = true
+            model.dispatch(LyricsPluginSettingsAction.RemoveProvider("custom"))
+            assertTrue(model.uiState.value.busy)
+            runCurrent()
+            assertEquals(LyricsPluginSettingsFailure.Save, model.uiState.value.failure)
+            assertEquals("Custom provider", model.uiState.value.providerNames["custom"])
+
+            store.failRemoval = false
+            model.dispatch(LyricsPluginSettingsAction.RemoveProvider("custom"))
+            runCurrent()
+            assertEquals(listOf("custom"), store.removed)
+            assertEquals(LyricsPluginPreferences(), settings.saved)
+            assertEquals(settings.saved, model.uiState.value.preferences)
+            assertNull(model.uiState.value.providerNames["custom"])
+            assertNull(model.uiState.value.failure)
+            assertFalse(model.uiState.value.busy)
         } finally {
             Dispatchers.resetMain()
         }
@@ -90,6 +136,9 @@ class LyricsPluginSettingsViewModelTest {
     }
 
     private class Store : LyricsPluginStore {
+        val removed = mutableListOf<String>()
+        var failRemoval = false
+
         override suspend fun inspect(id: String) =
             LyricsPluginInspection(
                 LyricsPluginInfo(
@@ -104,6 +153,9 @@ class LyricsPluginSettingsViewModelTest {
             require(archive.isNotEmpty())
             return "custom"
         }
-        override suspend fun remove(id: String): Unit = error("Unexpected removal")
+        override suspend fun remove(id: String) {
+            if (failRemoval) throw IOException("Removal failed")
+            removed += id
+        }
     }
 }

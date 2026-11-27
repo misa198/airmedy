@@ -123,7 +123,7 @@ internal fun LyricsContent(
     onPluginAction: (LyricsPluginSettingsAction) -> Unit = {},
     onInstallPlugin: () -> Unit = {},
 ) {
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(SettingsSectionSpacing)) {
         LabeledCard(label = stringResource(R.string.lyrics_data_sources)) {
             Selection(
                 labelRes = R.string.lyrics_preferred_source,

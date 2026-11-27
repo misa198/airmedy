@@ -21,10 +21,12 @@ internal enum class LyricsPluginSettingsFailure { Load, Save, Install }
 
 internal sealed interface LyricsPluginSettingsAction {
     data object Reload : LyricsPluginSettingsAction
+    data object DismissInstallError : LyricsPluginSettingsAction
     data class ToggleProvider(val id: String, val enabled: Boolean) : LyricsPluginSettingsAction
     data class ToggleFormat(val format: LyricsFormat, val enabled: Boolean) : LyricsPluginSettingsAction
     data class MoveProvider(val id: String, val to: Int) : LyricsPluginSettingsAction
     data class MoveFormat(val format: LyricsFormat, val to: Int) : LyricsPluginSettingsAction
+    data class RemoveProvider(val id: String) : LyricsPluginSettingsAction
 }
 
 internal class LyricsPluginSettingsViewModel(private val service: LyricsPluginService) : ViewModel() {
@@ -34,12 +36,30 @@ internal class LyricsPluginSettingsViewModel(private val service: LyricsPluginSe
     fun dispatch(action: LyricsPluginSettingsAction) {
         val previous = state.value
         if (previous.busy) return
+        if (action == LyricsPluginSettingsAction.DismissInstallError) {
+            if (previous.failure == LyricsPluginSettingsFailure.Install) {
+                state.value = previous.copy(failure = null)
+            }
+            return
+        }
         if (action == LyricsPluginSettingsAction.Reload) {
             state.value = previous.copy(busy = true, failure = null)
             viewModelScope.launch { state.value = load(previous) }
             return
         }
         val preferences = previous.preferences ?: return
+        if (action is LyricsPluginSettingsAction.RemoveProvider) {
+            val id = action.id
+            if (id in LyricsPluginPreferences.bundledIds || preferences.providers.none { it.id == id }) return
+            state.value = previous.copy(busy = true, failure = null)
+            viewModelScope.launch {
+                state.value = recover(previous, LyricsPluginSettingsFailure.Save) {
+                    service.remove(id)
+                    load(previous)
+                }
+            }
+            return
+        }
         val preview = preferences.applying(action)
         if (preview == preferences) return
         state.value = previous.copy(preferences = preview, busy = true, failure = null)
@@ -88,7 +108,8 @@ internal class LyricsPluginSettingsViewModel(private val service: LyricsPluginSe
 
 private fun LyricsPluginPreferences.applying(action: LyricsPluginSettingsAction): LyricsPluginPreferences =
     when (action) {
-        LyricsPluginSettingsAction.Reload -> this
+        LyricsPluginSettingsAction.Reload, LyricsPluginSettingsAction.DismissInstallError,
+        is LyricsPluginSettingsAction.RemoveProvider -> this
         is LyricsPluginSettingsAction.ToggleProvider -> copy(
             providers = providers.map { if (it.id == action.id) it.copy(enabled = action.enabled) else it },
         )

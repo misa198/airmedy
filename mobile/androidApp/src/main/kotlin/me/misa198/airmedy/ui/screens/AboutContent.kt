@@ -32,7 +32,7 @@ internal fun AboutContent(
     val colors = LocalAirmedyColors.current
     Column(
         modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(SettingsSectionSpacing),
     ) {
         HeroCard(
             title = stringResource(R.string.app_name),

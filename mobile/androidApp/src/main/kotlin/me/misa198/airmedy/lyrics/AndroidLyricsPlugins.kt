@@ -4,7 +4,6 @@ import android.content.Context
 import android.net.Uri
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
-import java.io.ByteArrayInputStream
 import java.io.InputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -14,7 +13,8 @@ import java.nio.file.Path
 import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 import java.nio.file.attribute.BasicFileAttributes
 import java.util.UUID
-import java.util.zip.ZipInputStream
+import java.util.zip.CRC32
+import java.util.zip.Inflater
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -232,7 +232,7 @@ private const val MaxArchiveTotalBytes = 8 shl 20
  */
 internal fun readPluginArchive(archive: ByteArray): Map<String, ByteArray> {
     require(archive.size in 22..MaxArchiveBytes) { "Invalid plugin ZIP size" }
-    // ZipInputStream checks local entries and CRC. Check central Unix file types separately.
+    // Like macOS, use the central directory to locate and bound each file's data.
     val directory = ByteBuffer.wrap(archive).order(ByteOrder.LITTLE_ENDIAN)
     fun short(offset: Int) = directory.getShort(offset).toInt() and 0xffff
     val end = (archive.size - 22 downTo maxOf(0, archive.size - 22 - 0xffff)).firstOrNull {
@@ -242,10 +242,12 @@ internal fun readPluginArchive(archive: ByteArray): Map<String, ByteArray> {
     require(short(end + 4) == 0 && short(end + 6) == 0 && short(end + 8) == count && count in 1..MaxArchiveEntries) {
         "Unsupported plugin ZIP directory"
     }
-    var offset = directory.getInt(end + 16)
-    require(offset in 0..end && directory.getInt(end + 12) == end - offset) { "Invalid ZIP directory size" }
-    data class Entry(val size: Int, val crc: Long, val method: Int)
-    val entries = mutableMapOf<String, Entry>()
+    val centralStart = directory.getInt(end + 16)
+    require(centralStart in 0..end && directory.getInt(end + 12) == end - centralStart) {
+        "Invalid ZIP directory size"
+    }
+    var offset = centralStart
+    val files = mutableMapOf<String, ByteArray>()
     val folded = mutableSetOf<String>()
     var total = 0L
     repeat(count) {
@@ -259,40 +261,46 @@ internal fun readPluginArchive(archive: ByteArray): Map<String, ByteArray> {
         val attributes = directory.getInt(offset + 38)
         val mode = if (short(offset + 4) ushr 8 == 3) attributes ushr 16 and 0xf000 else 0
         val size = directory.getInt(offset + 24)
+        val compressedSize = directory.getInt(offset + 20)
+        val local = directory.getInt(offset + 42)
+        require(short(offset + 8) and 1 == 0 && short(offset + 34) == 0 &&
+            compressedSize in 0..archive.size && local >= 0
+        ) { "Unsupported ZIP entry" }
         if (folder) {
             require(size == 0 && (mode == 0 || mode == 0x4000)) { "Invalid ZIP folder entry" }
         } else {
             val method = short(offset + 10)
-            val local = directory.getInt(offset + 42)
             val crc = directory.getInt(offset + 16).toLong() and 0xffffffffL
             total += size
             require((mode == 0 || mode == 0x8000) && attributes and 0x10 == 0 &&
-                short(offset + 8) and 1 == 0 && short(offset + 34) == 0 &&
-                method in listOf(0, 8) && directory.getInt(offset + 20) in 0..archive.size &&
-                local in 0..end - 30 && directory.getInt(local) == 0x04034b50 &&
-                size in 0..MaxLyricBytes && total <= MaxArchiveTotalBytes &&
-                folded.add(name.lowercase()) && entries.put(name, Entry(size, crc, method)) == null
-            ) { "Invalid, duplicate or oversized ZIP entry" }
+                size in 0..MaxLyricBytes && total <= MaxArchiveTotalBytes
+            ) { "Invalid or oversized ZIP entry" }
+            require(local <= centralStart - 30 && directory.getInt(local) == 0x04034b50 &&
+                short(local + 6) and 1 == 0 && short(local + 8) == method
+            ) { "Invalid ZIP local header" }
+            val nameStart = local + 30
+            val nameEnd = nameStart + short(local + 26)
+            val start = nameEnd + short(local + 28)
+            require(start <= centralStart - compressedSize &&
+                archive.decodeToString(nameStart, nameEnd, throwOnInvalidSequence = true) == name
+            ) { "ZIP entry disagrees with its directory" }
+            val data = when (method) {
+                0 -> {
+                    require(compressedSize == size) { "Invalid stored ZIP entry size" }
+                    archive.copyOfRange(start, start + size)
+                }
+                8 -> inflateZipEntry(archive, start, compressedSize, size)
+                else -> throw LyricsPluginException("Unsupported ZIP compression")
+            }
+            require(CRC32().apply { update(data) }.value == crc) { "ZIP checksum mismatch" }
+            if (!name.startsWith("__MACOSX/") && name != ".DS_Store" && !name.endsWith("/.DS_Store")) {
+                require(folded.add(name.lowercase())) { "Duplicate ZIP entry" }
+                files[name] = data
+            }
         }
         offset = next
     }
     require(offset == end) { "Invalid ZIP directory" }
-    val files = mutableMapOf<String, ByteArray>()
-    ZipInputStream(ByteArrayInputStream(archive)).use { zip ->
-        while (true) {
-            val entry = zip.nextEntry ?: break
-            if (entry.isDirectory) continue
-            val metadata = entries[entry.name] ?: throw LyricsPluginException("Unexpected ZIP path")
-            require(entry.name !in files) { "Duplicate ZIP entry" }
-            val data = zip.readBounded(metadata.size)
-            require(data.size == metadata.size && entry.crc == metadata.crc && entry.method == metadata.method) {
-                "ZIP entry disagrees with its directory"
-            }
-            files[entry.name] = data
-        }
-    }
-    require(files.keys == entries.keys) { "ZIP entries disagree with its directory" }
-    files.keys.removeAll { it.startsWith("__MACOSX/") || it == ".DS_Store" || it.endsWith("/.DS_Store") }
     val prefix = if (files.keys.containsAll(FileLimits.keys)) "" else {
         val folders = files.keys.mapNotNull { name -> name.split('/').takeIf { it.size == 2 }?.first() }.toSet()
             .filter { folder -> FileLimits.keys.all { "$folder/$it" in files } }
@@ -310,6 +318,19 @@ internal fun readPluginArchive(archive: ByteArray): Map<String, ByteArray> {
             .forEach { parent -> if (parent in plugin) throw LyricsPluginException("ZIP path is both a file and a folder") }
     }
     return plugin
+}
+
+private fun inflateZipEntry(archive: ByteArray, start: Int, compressedSize: Int, size: Int): ByteArray {
+    val inflater = Inflater(true)
+    try {
+        inflater.setInput(archive, start, compressedSize)
+        val output = ByteArray(size + 1)
+        val written = inflater.inflate(output)
+        require(written == size && inflater.finished() && inflater.remaining == 0) { "Invalid deflated ZIP entry" }
+        return output.copyOf(size)
+    } finally {
+        inflater.end()
+    }
 }
 
 /** Relative, normalized paths only: no absolute paths, backslashes, empty, `.` or `..` parts. */

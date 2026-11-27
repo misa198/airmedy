@@ -64,7 +64,7 @@ internal fun SyncContent(
     var showRevokeConfirmation by remember { mutableStateOf(false) }
     Column(
         modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(SettingsSectionSpacing),
     ) {
         if (syncUiState.localNetworkAccess != LocalNetworkAccess.Granted) {
             HeroCard(

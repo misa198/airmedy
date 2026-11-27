@@ -3,11 +3,14 @@ package me.misa198.airmedy.ui.screens
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import me.misa198.airmedy.R
 import me.misa198.airmedy.ui.components.ActionList
 import me.misa198.airmedy.ui.components.ActionListContainerStyle
 import me.misa198.airmedy.ui.components.ActionListItem
 import me.misa198.airmedy.ui.components.MaterialSymbols
+
+internal val SettingsSectionSpacing = 20.dp
 
 @Composable
 internal fun SettingsContent(
