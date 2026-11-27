@@ -280,8 +280,13 @@ feature-specific Android host or UI test task.
 Android. It lists, installs, uninstalls, enables and reorders desktop API v1
 providers, and returns ranked raw TTML, LRC and plain-text variants from fetch
 and search. Plugin ZIPs follow the macOS rules in
-[lyrics plugin contract](../catalog/lyrics-plugins/README.md): `plugin.json` and `main.lua` at the root or in
-one wrapping top-level folder, with any extra files copied alongside.
+[lyrics plugin contract](../catalog/lyrics-plugins/README.md#zip-layout-and-api-v1).
+Android reads the ZIP central directory and validates file types, paths, sizes
+and checksums before staging files. The root pair of `plugin.json` and `main.lua`
+takes precedence. Otherwise, exactly one first-level folder must contain both.
+For example, `Provider/plugin.json` and `Provider/main.lua` select `Provider/`
+and retain `Provider/lib/util.lua`, while a sibling `notes.txt` is skipped.
+Pairs nested two levels deep or found in two first-level folders are rejected.
 The Android build packages LRCLIB and lrc.red directly from the macOS
 bundle. The shared C sandbox runs the same scripts through Android JNI. CMake
 uses the repository's checksum-verified Lua 5.4.7 setup when sources are missing.
@@ -289,9 +294,9 @@ uses the repository's checksum-verified Lua 5.4.7 setup when sources are missing
 The service stores Android plugin files and an installation ID under
 `filesDir/plugins/lyrics`, with independent ordering and enablement in Lyrics
 DataStore. In Lyrics Settings, the Providers and Formats cards toggle entries
-and change priority via the grip next to each switch. **Install plugin** in the
-Providers card opens Android's file picker for a plugin ZIP. An installed
-provider appears enabled at the end of the list. Both lists start fully
+and change priority via the grip next to each switch. **Install plugin** at the
+bottom of the Providers card opens Android's file picker for a plugin ZIP.
+An installed provider appears enabled at the end of the list. Both lists start fully
 enabled. Provider priority defaults to lrc.red, then LRCLIB. Format
 priority defaults to TTML, LRC, then plain text.
 The player and Find Lyrics both use these preferences. Format priority comes

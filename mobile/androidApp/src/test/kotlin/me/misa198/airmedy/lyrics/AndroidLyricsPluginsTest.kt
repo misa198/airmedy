@@ -7,6 +7,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.file.Files
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.zip.CRC32
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import kotlinx.coroutines.CompletableDeferred
@@ -90,6 +91,57 @@ class AndroidLyricsPluginsTest {
             val archive = zipOf(*names.map { it to if (it.endsWith("plugin.json")) manifest() else script }.toTypedArray())
             assertThrows(names.toString(), Exception::class.java) { readPluginArchive(archive) }
         }
+    }
+
+    @Test
+    fun storedZipRootWinsOverWrappedPluginAndSkipsMacMetadata() = runBlocking {
+        val script = "return {fetch=function() return {} end,search=function() return {} end}".encodeToByteArray()
+        val archive = zipOf(
+            "plugin.json" to manifest(),
+            "main.lua" to script,
+            "empty.txt" to byteArrayOf(),
+            "other/plugin.json" to manifest("wrapped"),
+            "other/main.lua" to script,
+            ".DS_Store" to byteArrayOf(1),
+            "__MACOSX/._main.lua" to byteArrayOf(2),
+            "__MACOSX/._MAIN.lua" to byteArrayOf(3),
+            stored = true,
+        )
+        val files = readPluginArchive(archive)
+        assertEquals(setOf("plugin.json", "main.lua", "empty.txt", "other/plugin.json", "other/main.lua"), files.keys)
+        val root = temporary.root.toPath().resolve("plugins")
+        val store = AndroidLyricsPluginStore(root, { throw IOException("No assets") }, metadataOnly)
+        assertEquals("custom", store.install(archive))
+        assertTrue(Files.isRegularFile(root.resolve("custom/other/plugin.json")))
+        assertFalse(Files.exists(root.resolve("wrapped")))
+    }
+
+    @Test
+    fun readsWrappedPluginFromCentralDirectoryOffsets() {
+        val original = zipOf(
+            "pkg/plugin.json" to manifest(),
+            "pkg/main.lua" to "return {}".encodeToByteArray(),
+        )
+        val preamble = "archive preamble\n".encodeToByteArray()
+        val archive = preamble + original
+        val directory = ByteBuffer.wrap(archive).order(ByteOrder.LITTLE_ENDIAN)
+        val end = archive.size - 22
+        var entry = directory.getInt(end + 16) + preamble.size
+        directory.putInt(end + 16, entry)
+        repeat(2) {
+            directory.putInt(entry + 42, directory.getInt(entry + 42) + preamble.size)
+            entry += 46 + directory.getShort(entry + 28).toInt()
+        }
+        assertEquals(setOf("plugin.json", "main.lua"), readPluginArchive(archive).keys)
+    }
+
+    @Test
+    fun rejectsDeflatedEntriesThatExpandBeyondTheDeclaredSize() {
+        val archive = zip()
+        val directory = ByteBuffer.wrap(archive).order(ByteOrder.LITTLE_ENDIAN)
+        val firstEntry = directory.getInt(archive.size - 6)
+        directory.putInt(firstEntry + 24, 1)
+        assertThrows(IllegalArgumentException::class.java) { readPluginArchive(archive) }
     }
 
     @Test
@@ -233,10 +285,16 @@ class AndroidLyricsPluginsTest {
         }
     }.toByteArray()
 
-    private fun zipOf(vararg entries: Pair<String, ByteArray>): ByteArray = ByteArrayOutputStream().apply {
+    private fun zipOf(vararg entries: Pair<String, ByteArray>, stored: Boolean = false): ByteArray = ByteArrayOutputStream().apply {
         ZipOutputStream(this).use { zip ->
             entries.forEach { (name, data) ->
-                zip.putNextEntry(ZipEntry(name))
+                val entry = ZipEntry(name)
+                if (stored) {
+                    entry.method = ZipEntry.STORED
+                    entry.size = data.size.toLong()
+                    entry.crc = CRC32().apply { update(data) }.value
+                }
+                zip.putNextEntry(entry)
                 zip.write(data)
                 zip.closeEntry()
             }

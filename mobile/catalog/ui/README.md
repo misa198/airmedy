@@ -230,7 +230,7 @@ shell renders the transient insufficient-storage sync failure above every
 destination from `AndroidSyncState.Failed`; its Close callback resets the
 runtime state to `Idle`, and the failure is never persisted.
 
-Settings card groups use a consistent 12dp gap between adjacent cards.
+Android Settings uses a 20dp gap between sections.
 `ActionList` also reserves 12dp between row titles and custom trailing content,
 including switches, so wrapping labels cannot touch the control.
 
@@ -240,9 +240,17 @@ while neighboring rows slide aside. Dropping commits the order once, and
 cancellation restores the original order. The grip offers accessible Move up
 and Move down actions. `LyricsPluginSettingsViewModel` loads preferences and
 serializes writes through the shared service, reverting its preview on error.
-The Providers card footer opens Android's file picker for plugin ZIPs.
+The Providers card ends with a centered Install plugin text action that uses
+the primary color when enabled. The row opens Android's file picker for plugin
+ZIPs and is disabled while a plugin operation is in progress.
+Installation failures open an `AirmedyDialog` with a Close action. Dismissal
+clears the installation error without changing provider preferences.
 Successful installation refreshes the cards. Picker cancellation leaves the
 configured providers as they were.
+Swipe a user-installed provider left to reveal Delete, then tap it to remove
+the provider. Swipe right to close the action. The reorder grip also offers
+Delete as an accessibility action. Bundled providers have no Delete action.
+Successful removal refreshes the provider list and leaves cached lyrics available.
 
 `TextHelper(text, modifier)` renders non-interactive, wrapping annotations in
 body-small typography and theme `textMuted`, with horizontal insets aligned to
