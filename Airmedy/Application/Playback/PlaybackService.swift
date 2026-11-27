@@ -72,7 +72,7 @@ actor PlaybackService: MetadataPlayback {
     }
 
     private func remove(_ id: UUID) { subscribers.removeValue(forKey: id) }
-    private func publish(reloadLyrics: Bool = false) {
+    private func publish(reloadLyrics: Bool = false, advancedFrom previousID: String? = nil) {
         refreshTracks()
         if reloadLyrics || lyricsTrackID != state.current?.id {
             requestLyrics(load: reloadLyrics || state.state != .stopped)
@@ -85,6 +85,9 @@ actor PlaybackService: MetadataPlayback {
                                    position: currentState.position, revision: currentRevision)
         }
         for continuation in subscribers.values { continuation.yield(state) }
+        if state.autoAdvanceNotifications, let previousID, let track = state.current, track.id != previousID {
+            Task { [notifier] in await notifier.notify(track) }
+        }
         scheduleMoodRadioRefill()
     }
 
@@ -978,6 +981,7 @@ actor PlaybackService: MetadataPlayback {
     private func load(_ id: String, state requestedState: PlaybackState,
                       ending previous: PlaybackEndReason = .skipped) async throws {
         guard !metadataEdits.contains(id) else { throw LibraryError.busy }
+        let previousID = previous == .completed ? state.current?.id : nil
         generation += 1
         let request = generation
         await finishFade(preload: false)
@@ -1009,7 +1013,7 @@ actor PlaybackService: MetadataPlayback {
         }
         try await preload()
         guard request == generation else { return }
-        publish(reloadLyrics: true)
+        publish(reloadLyrics: true, advancedFrom: previousID)
         try await save()
     }
 
@@ -1054,6 +1058,7 @@ actor PlaybackService: MetadataPlayback {
                 guard request == generation, queue.current == id else { return }
             }
             if handedOff {
+                let request = generation
                 state.position = 0
                 state.current = tracks[id]
                 let now = clock()
@@ -1063,13 +1068,11 @@ actor PlaybackService: MetadataPlayback {
                 }
                 if let track = tracks[id] { try await applyGain(to: track) }
                 try await preload()
-                publish(reloadLyrics: true)
+                guard request == generation, queue.current == id else { return }
+                publish(reloadLyrics: true, advancedFrom: previous)
                 try await save()
             } else {
                 try await load(id, state: .playing, ending: .completed)
-            }
-            if state.autoAdvanceNotifications, id != previous, let track = tracks[id] {
-                Task { [notifier] in await notifier.notify(track) }
             }
         } catch {
             state.error = error.localizedDescription
@@ -1159,11 +1162,8 @@ actor PlaybackService: MetadataPlayback {
                 guard !Task.isCancelled else { return }
                 await self.fadeElapsed()
             }
-            publish()
+            publish(advancedFrom: current.id)
             try await save()
-            if state.autoAdvanceNotifications, next.id != current.id {
-                Task { [notifier] in await notifier.notify(next) }
-            }
         } catch is CancellationError {
             // The ticker was cancelled by a newer transport command; its result is stale.
         } catch {

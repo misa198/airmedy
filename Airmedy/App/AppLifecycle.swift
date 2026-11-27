@@ -1,13 +1,37 @@
 import AppKit
+import UserNotifications
 
 @MainActor
-final class AppLifecycle: NSObject, NSApplicationDelegate {
+final class AppLifecycle: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
     let updates = AppUpdates()
     var bootstrap: AppBootstrap?
     var tray: TrayController?
     var playbackMenuTitle: (() -> String)?
     var audioMenuTitle: (() -> String)?
     private var termination: Task<Void, Never>?
+
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        UNUserNotificationCenter.current().delegate = self
+    }
+
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
+                                           willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
+        notification.request.identifier.hasPrefix(MacTrackNotifier.requestPrefix) ? [.banner, .list] : []
+    }
+
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
+                                           didReceive response: UNNotificationResponse) async {
+        guard response.actionIdentifier == UNNotificationDefaultActionIdentifier,
+              response.notification.request.identifier.hasPrefix(MacTrackNotifier.requestPrefix) else { return }
+        await showMainWindow()
+    }
+
+    private func showMainWindow() {
+        tray?.hidePanel()
+        NSApp.unhide(nil)
+        tray?.openMainWindow?()
+        NSApp.activate()
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         for name in [NSMenu.didAddItemNotification, NSMenu.didChangeItemNotification] {

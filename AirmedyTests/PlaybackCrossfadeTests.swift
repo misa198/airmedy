@@ -86,7 +86,10 @@ private actor CrossfadeRepository: PlaybackRepository {
 }
 
 private actor CrossfadePower: PlaybackPower { func setActive(_ active: Bool) {} }
-private actor CrossfadeNotifier: TrackTransitionNotifier { func notify(_ track: Track) {} }
+private actor CrossfadeNotifier: TrackTransitionNotifier {
+    private(set) var trackIDs: [String] = []
+    func notify(_ track: Track) { trackIDs.append(track.id) }
+}
 
 final class LibraryShuffleTests: XCTestCase {
     func testAlbumPlaybackUsesDiscOrderBeyondDetailPageAndEmptyAlbumKeepsQueue() async throws {
@@ -195,8 +198,9 @@ final class PlaybackCrossfadeTests: XCTestCase {
     /// and stopped playback. The track end must hard-load the next track instead.
     func testRejectedPreloadedHandOffFallsBackToLoadingNextTrack() async throws {
         let audio = RejectingCrossfadeAudio()
+        let notifier = CrossfadeNotifier()
         let playback = PlaybackService(repository: CrossfadeRepository(), audio: audio,
-                                       power: CrossfadePower(), notifier: CrossfadeNotifier())
+                                       power: CrossfadePower(), notifier: notifier)
         try await playback.start()
         try await playback.play()
         var enqueued = await audio.enqueued
@@ -219,7 +223,58 @@ final class PlaybackCrossfadeTests: XCTestCase {
         XCTAssertEqual(hardStarts, 1)
         XCTAssertEqual(loads.last, "/Music/b.mp3")
         XCTAssertEqual(enqueued.last, "/Music/c.mp3")
+        try await assertNotification("b", from: notifier)
         try await playback.shutdown()
+    }
+
+    func testGaplessAdvanceOnlyNotifiesForADifferentTrackWhenEnabled() async throws {
+        let audio = RejectingCrossfadeAudio()
+        let notifier = CrossfadeNotifier()
+        let playback = PlaybackService(repository: CrossfadeRepository(crossfade: 0), audio: audio,
+                                       power: CrossfadePower(), notifier: notifier)
+        try await playback.start()
+        try await playback.play()
+        while !(await audio.subscribed()) { await Task.yield() }
+
+        try await playback.repeatMode(.one)
+        await audio.send(.ended)
+        await audio.send(.pause)
+        try await waitUntilPaused(playback)
+        let repeated = await playback.snapshot()
+        XCTAssertEqual(repeated.current?.id, "a")
+        try await playback.repeatMode(.off)
+        try await playback.next()
+        try await playback.setAutoAdvanceNotifications(false)
+        try await playback.play()
+        await audio.send(.ended)
+        await audio.send(.pause)
+        try await waitUntilPaused(playback)
+        let silent = await playback.snapshot()
+        XCTAssertEqual(silent.current?.id, "c")
+
+        try await playback.setAutoAdvanceNotifications(true)
+        try await playback.repeatMode(.all)
+        try await playback.play()
+        await audio.send(.ended)
+        try await assertNotification("a", from: notifier)
+        try await playback.shutdown()
+    }
+
+    private func waitUntilPaused(_ playback: PlaybackService) async throws {
+        for _ in 0 ..< 100 {
+            if await playback.snapshot().state == .paused { return }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTFail("Playback did not pause after the end event")
+    }
+
+    private func assertNotification(_ id: String, from notifier: CrossfadeNotifier) async throws {
+        for _ in 0 ..< 100 {
+            if !(await notifier.trackIDs).isEmpty { break }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        let trackIDs = await notifier.trackIDs
+        XCTAssertEqual(trackIDs, [id])
     }
 
     /// A seek chosen on a track that a transition (such as the crossfade the seek
@@ -253,8 +308,9 @@ final class PlaybackCrossfadeTests: XCTestCase {
     /// follow-up preload's database read surfaced `CancellationError` to the user.
     func testCompletedFadePreloadsFollowingTrackWithoutError() async throws {
         let audio = RejectingCrossfadeAudio(rejects: false, playhead: 1.5)
+        let notifier = CrossfadeNotifier()
         let playback = PlaybackService(repository: CrossfadeRepository(duration: 2, crossfade: 1), audio: audio,
-                                       power: CrossfadePower(), notifier: CrossfadeNotifier())
+                                       power: CrossfadePower(), notifier: notifier)
         try await playback.start()
         try await playback.play()
 
@@ -265,6 +321,7 @@ final class PlaybackCrossfadeTests: XCTestCase {
         }
         XCTAssertEqual(fading.crossfade?.incomingID, "b")
         XCTAssertEqual(fading.crossfade?.duration, 1)
+        try await assertNotification("b", from: notifier)
 
         var enqueued = await audio.enqueued
         for _ in 0 ..< 60 where enqueued.last != "/Music/c.mp3" {

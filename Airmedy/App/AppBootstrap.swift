@@ -35,7 +35,7 @@ final class AppBootstrap {
     private var lastFmStartup: Task<Void, Never>?
     private let url: URL?
 
-    init(store: SQLiteStore, url: URL? = nil) {
+    init(store: SQLiteStore, url: URL? = nil, notificationLocale: @escaping @MainActor @Sendable () -> Locale = { .current }) {
         self.store = store
         self.url = url
         let database = url ?? SQLiteStore.databaseURL(applicationSupport: .applicationSupportDirectory)
@@ -48,7 +48,8 @@ final class AppBootstrap {
         let audio = SFBAudioOutput(artworkDirectory: artworkDirectory, log: AppLog("audio", file: fileLog))
         let artworkCache = DiskArtworkCache(directory: artworkDirectory)
         let palette = ArtworkPaletteReader(directory: artworkDirectory)
-        let notifier = MacTrackNotifier(artworkDirectory: artworkDirectory, log: AppLog("notifications", file: fileLog))
+        let notifier = MacTrackNotifier(artwork: artworkCache, locale: notificationLocale,
+                                        log: AppLog("notifications", file: fileLog))
         spectrum = audio.spectrum
         // Test hosts use a separate Keychain item so they never read or replace the user's session.
         let keychainService = (Bundle.main.bundleIdentifier ?? "misa198.Airmedy") + (url == nil ? ".lastfm" : ".lastfm.test")
