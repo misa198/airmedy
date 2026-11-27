@@ -5,6 +5,7 @@ import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.unit.dp
 import me.misa198.airmedy.lyrics.LyricsInterlude
 import me.misa198.airmedy.lyrics.LyricsTimeline
+import me.misa198.airmedy.ui.components.lyricsCreditText
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull

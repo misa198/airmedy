@@ -293,6 +293,8 @@
     <string name="find_lyrics_search_failed">Não foi possível pesquisar letras. Tente novamente.</string>
     <string name="find_lyrics_save_failed">Não foi possível guardar a letra. Tente novamente.</string>
     <string name="find_lyrics_preview">Prévia da letra</string>
+    <string name="find_lyrics_mode_editor">Editor</string>
+    <string name="find_lyrics_mode_preview">Prévia</string>
     <string name="find_lyrics_select">Selecionar</string>
     <string name="track_context_add_to_favorites">Adicionar aos favoritos</string>
     <string name="track_context_remove_from_favorites">Remover dos favoritos</string>

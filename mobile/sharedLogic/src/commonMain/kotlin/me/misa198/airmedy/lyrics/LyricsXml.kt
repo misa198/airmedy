@@ -23,6 +23,18 @@ internal class LyricsXmlNode(val kind: Kind) {
     val childElements: List<LyricsXmlNode> get() = children.filter { it.kind == Kind.Element }
 }
 
+/** Formats TTML for the source editor while leaving the selected lyric unchanged. */
+fun formatLyricsSource(lyric: Lyric): String {
+    val content = lyric.content
+    val isTtml = lyric.format == LyricsFormat.TTML || (lyric.format == null && PrepareLyrics.hasTtmlRoot(content))
+    if (!isTtml || content.encodeToByteArray().size > PrepareLyrics.MAX_LYRIC_BYTES) return content
+    return try {
+        LyricsXmlReader.indentTtml(content)
+    } catch (_: LyricsXmlException) {
+        content
+    }
+}
+
 internal class LyricsXmlException(message: String) : Exception(message)
 
 /**
@@ -33,12 +45,19 @@ internal object LyricsXmlReader {
     private const val XmlNamespace = "http://www.w3.org/XML/1998/namespace"
     private const val MaxDepth = 256
 
-    fun parse(source: String): LyricsXmlNode {
-        val text = source.removePrefix("﻿").replace("\r\n", "\n").replace('\r', '\n')
-        return Reader(text).document()
+    fun parse(source: String): LyricsXmlNode = Reader(normalize(source)).document()
+
+    fun indentTtml(source: String): String {
+        val text = normalize(source)
+        val indentation = TtmlIndentation(text)
+        Reader(text, indentation).document()
+        return indentation.finish()
     }
 
-    private class Reader(private val text: String) {
+    private fun normalize(source: String): String =
+        source.removePrefix("\uFEFF").replace("\r\n", "\n").replace('\r', '\n')
+
+    private class Reader(private val text: String, private val indentation: TtmlIndentation? = null) {
         private var index = 0
         private val stack = mutableListOf<LyricsXmlNode>()
         private val scopes = mutableListOf(mapOf("xml" to XmlNamespace))
@@ -46,6 +65,8 @@ internal object LyricsXmlReader {
 
         fun document(): LyricsXmlNode {
             while (index < text.length) {
+                val start = index
+                val depth = stack.size
                 when {
                     text.startsWith("<?", index) -> skipPast("?>")
                     text.startsWith("<!--", index) -> comment()
@@ -54,6 +75,10 @@ internal object LyricsXmlReader {
                     text.startsWith("</", index) -> endTag()
                     text[index] == '<' -> startTag()
                     else -> characters()
+                }
+                if (indentation != null && text[start] == '<') {
+                    val opened = if (stack.size > depth) stack.last() else null
+                    indentation.appendMarkup(start, index, minOf(depth, stack.size), opened, closed = stack.size < depth)
                 }
             }
             if (stack.isNotEmpty()) fail("unclosed element <${stack.last().name}>")
@@ -238,6 +263,51 @@ internal object LyricsXmlReader {
         private fun split(name: String): Pair<String?, String> {
             val colon = name.indexOf(':')
             return if (colon < 0) null to name else name.substring(0, colon) to name.substring(colon + 1)
+        }
+    }
+
+    private val blockElements = setOf(
+        "tt", "head", "body", "div", "styling", "layout", "metadata", "iTunesMetadata",
+        "translations", "translation", "transliterations", "transliteration",
+    )
+
+    private class TtmlIndentation(private val source: String) {
+        private val output = StringBuilder(source.length)
+        private var cursor = 0
+        private var inlineDepth: Int? = null
+
+        fun appendMarkup(start: Int, end: Int, depth: Int, opened: LyricsXmlNode?, closed: Boolean) {
+            if (inlineDepth != null) {
+                if (closed && depth == inlineDepth) {
+                    output.append(source, cursor, end)
+                    cursor = end
+                    inlineDepth = null
+                }
+            } else {
+                if ((cursor until start).all { source[it] in " \t\n" }) {
+                    if (output.isNotEmpty()) output.append('\n')
+                    repeat(depth) { output.append("  ") }
+                } else {
+                    output.append(source, cursor, start)
+                }
+                output.append(source, start, end)
+                cursor = end
+
+                // Keep mixed content and the spacing between timed spans intact.
+                if (opened != null && (opened.localName !in blockElements ||
+                        opened.attributes.any { it.uri == XmlNamespace && it.localName == "space" && it.value == "preserve" })
+                ) {
+                    inlineDepth = depth
+                }
+            }
+            if (output.length > PrepareLyrics.MAX_LYRIC_BYTES) throw LyricsXmlException("formatted lyrics too large")
+        }
+
+        fun finish(): String {
+            if (output.length + source.length - cursor > PrepareLyrics.MAX_LYRIC_BYTES) {
+                throw LyricsXmlException("formatted lyrics too large")
+            }
+            return output.append(source, cursor, source.length).toString()
         }
     }
 }

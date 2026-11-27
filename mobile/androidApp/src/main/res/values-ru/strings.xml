@@ -295,6 +295,8 @@
     <string name="find_lyrics_search_failed">Не удалось найти текст песни. Попробуйте ещё раз.</string>
     <string name="find_lyrics_save_failed">Не удалось сохранить текст песни. Попробуйте ещё раз.</string>
     <string name="find_lyrics_preview">Предпросмотр текста</string>
+    <string name="find_lyrics_mode_editor">Редактор</string>
+    <string name="find_lyrics_mode_preview">Предпросмотр</string>
     <string name="find_lyrics_select">Выбрать</string>
     <string name="track_context_add_to_favorites">Добавить в избранное</string>
     <string name="track_context_remove_from_favorites">Удалить из избранного</string>
