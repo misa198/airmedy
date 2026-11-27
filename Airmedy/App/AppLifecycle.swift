@@ -6,6 +6,7 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
     var bootstrap: AppBootstrap?
     var tray: TrayController?
     var playbackMenuTitle: (() -> String)?
+    var audioMenuTitle: (() -> String)?
     private var termination: Task<Void, Never>?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -13,17 +14,29 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
             NotificationCenter.default.addObserver(self, selector: #selector(mainMenuChanged(_:)), name: name, object: nil)
         }
         hideEmptyViewMenu()
+        updateEqualizerMenuIcon()
         tray?.start()
         updates.start()
     }
 
     func applicationDidBecomeActive(_ notification: Notification) {
         hideEmptyViewMenu()
+        updateEqualizerMenuIcon()
     }
 
     @objc private func mainMenuChanged(_ notification: Notification) {
-        guard let menu = notification.object as? NSMenu, menu === NSApp.mainMenu else { return }
-        hideEmptyViewMenu()
+        guard let menu = notification.object as? NSMenu else { return }
+        if menu === NSApp.mainMenu { hideEmptyViewMenu() }
+        updateEqualizerMenuIcon(changedMenu: menu)
+    }
+
+    private func updateEqualizerMenuIcon(changedMenu: NSMenu? = nil) {
+        guard let title = audioMenuTitle?(), let mainMenu = NSApp.mainMenu,
+              let audioMenu = mainMenu.items.first(where: { $0.title == title })?.submenu,
+              changedMenu == nil || changedMenu === mainMenu || changedMenu === audioMenu,
+              let item = audioMenu.items.first, !item.isSeparatorItem, item.offStateImage == nil else { return }
+        // Set the image before AppKit lays out the state column when the menu opens.
+        item.offStateImage = NSImage(systemSymbolName: "slider.horizontal.3", accessibilityDescription: nil)
     }
 
     private func hideEmptyViewMenu() {

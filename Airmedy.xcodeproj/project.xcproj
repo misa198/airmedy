@@ -27,8 +27,7 @@
       "kind": "remote",
       "repository": "https://github.com/sparkle-project/Sparkle",
       "version": {
-        "version-range-min": "2.10.1",
-        "version-range-max": "2.10.2",
+        "version-range": "2.10.1..<2.10.2",
       },
     },
   ],

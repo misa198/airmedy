@@ -29,6 +29,7 @@ struct SettingsView: View {
     var pairing: PairingService? = nil
     var mobileSync: MobileLibrarySyncService? = nil
     var playlists: PlaylistService? = nil
+    let dataDirectory: URL?
     @Environment(\.themePalette) private var palette
     @Environment(AppearanceState.self) private var appearance
     @State private var selection: SettingsCategory
@@ -36,7 +37,7 @@ struct SettingsView: View {
     init(library: LibraryService?, analysis: AnalysisService?, player: PlaybackModel?,
          lastFm: LastFmService? = nil, lyricsPlugins: LyricsPluginService? = nil, lyrics: LyricsService? = nil,
          pairing: PairingService? = nil, mobileSync: MobileLibrarySyncService? = nil, playlists: PlaylistService? = nil,
-         initialCategory: SettingsCategory = .general) {
+         dataDirectory: URL? = nil, initialCategory: SettingsCategory = .general) {
         self.pairing = pairing
         self.mobileSync = mobileSync
         self.playlists = playlists
@@ -46,6 +47,7 @@ struct SettingsView: View {
         self.lastFm = lastFm
         self.lyricsPlugins = lyricsPlugins
         self.lyrics = lyrics
+        self.dataDirectory = dataDirectory
         _selection = State(initialValue: initialCategory)
     }
 
@@ -106,6 +108,8 @@ struct SettingsView: View {
                     PlaybackSettingsView(model: player)
                 } else if selection == .mobileDevices, let pairing, let mobileSync, let library, let playlists {
                     MobileDevicesSettingsView(pairing: pairing, sync: mobileSync, library: library, playlists: playlists)
+                } else if selection == .about {
+                    AboutSettingsView(dataDirectory: dataDirectory)
                 } else {
                     placeholder
                 }

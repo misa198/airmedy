@@ -1135,7 +1135,6 @@ final class AirmedyUITests: XCTestCase {
         defer { app.terminate() }
 
         app.buttons["sidebar.settings"].click()
-        let title = app.staticTexts["settings.category.title"]
         XCTAssertTrue(app.buttons["appearance.language"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["settings.category.general"].isSelected)
         XCTAssertFalse(app.buttons["settings.category.remote"].exists)
@@ -1150,11 +1149,9 @@ final class AirmedyUITests: XCTestCase {
             } else if key == "playback" {
                 XCTAssertFalse(app.buttons["equalizer.open"].exists)
             } else if key == "mobile_devices" {
-                XCTAssertTrue(app.scrollViews["settings.mobile_devices"].exists)
+                XCTAssertTrue(app.staticTexts["TRUSTED DEVICES"].exists)
             } else if key == "general" {
                 XCTAssertTrue(app.buttons["appearance.language"].exists)
-            } else {
-                XCTAssertEqual(title.value as? String, "About")
             }
             XCTAssertTrue(button.isSelected)
         }
@@ -1163,9 +1160,36 @@ final class AirmedyUITests: XCTestCase {
         XCTAssertEqual(categories.frame.width, 224, accuracy: 1)
         XCTAssertGreaterThan(content.frame.minX, categories.frame.maxX)
         XCTAssertTrue(app.buttons["layout.toggle.queue"].exists)
+    }
+
+    func testAboutSettings() {
+        let app = XCUIApplication()
+        app.launchEnvironment["AIRMEDY_UI_TEST_PREFERENCES"] = "Airmedy.AboutSettings.\(UUID().uuidString)"
+        app.launchArguments = ["-AppleLanguages", "(en)", "-ApplePersistenceIgnoreState", "YES"]
+        app.launch()
+        defer { app.terminate() }
+
+        let settings = app.buttons["sidebar.settings"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 5))
+        settings.click()
+        app.buttons["settings.category.about"].click()
+
+        let content = app.descendants(matching: .any)["settings.content"].firstMatch
+        let version = content.staticTexts["settings.about.version"]
+        XCTAssertTrue(version.waitForExistence(timeout: 5))
+        XCTAssertTrue((version.value as? String)?.hasPrefix("Version ") == true)
+        XCTAssertTrue(content.buttons["GitHub Repository"].isHittable)
+        let license = content.buttons["License Info"]
+        let thirdPartyLicenses = content.buttons["Third-Party Licenses"]
+        XCTAssertTrue(license.isHittable)
+        XCTAssertTrue(thirdPartyLicenses.isHittable)
+        XCTAssertGreaterThan(thirdPartyLicenses.frame.minY, license.frame.minY)
+        XCTAssertTrue(content.buttons["Open Application Data Folder"].isEnabled)
+        XCTAssertFalse(content.buttons["Check for updates"].exists)
+        XCTAssertFalse(content.staticTexts["Support Development"].exists)
 
         let screenshot = XCTAttachment(screenshot: app.windows.firstMatch.screenshot())
-        screenshot.name = "Settings categories and placeholder"
+        screenshot.name = "About settings"
         screenshot.lifetime = .keepAlways
         add(screenshot)
     }

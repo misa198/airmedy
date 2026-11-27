@@ -33,6 +33,7 @@ struct AirmedyApp: App {
         lifecycle.bootstrap = storage
         lifecycle.tray = tray
         lifecycle.playbackMenuTitle = { appearance.language.localized("menu.playback") }
+        lifecycle.audioMenuTitle = { appearance.language.localized("menu.audio") }
         storage.start()
     }
 
@@ -74,7 +75,7 @@ struct AirmedyApp: App {
                                 lyricsSelection: lyricsSelection,
                                 playlists: storage.playlists, search: storage.search,
                                 pairing: storage.pairing, mobileSync: storage.mobileSync,
-                                pendingSettings: $pendingSettings)
+                                dataDirectory: storage.dataDirectory, pendingSettings: $pendingSettings)
                         .modifier(MiniPlayerWindowSwitch(miniPlayer: miniPlayer))
                 case .loading:
                     StorageStartupView(error: nil, retry: storage.start)

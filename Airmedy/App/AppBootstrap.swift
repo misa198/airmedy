@@ -26,6 +26,7 @@ final class AppBootstrap {
     let pairing: PairingService
     let mobileSync: MobileLibrarySyncService
     let spectrum: any PlaybackSpectrum
+    let dataDirectory: URL
     private let listening: ListeningRecorder
     private let store: SQLiteStore
     private let fileLog: RotatingLogFile
@@ -39,6 +40,7 @@ final class AppBootstrap {
         self.url = url
         let database = url ?? SQLiteStore.databaseURL(applicationSupport: .applicationSupportDirectory)
         let dataDirectory = database.deletingLastPathComponent()
+        self.dataDirectory = dataDirectory
         let fileLog = RotatingLogFile(dataDirectory: dataDirectory)
         self.fileLog = fileLog
         let files = NativeLibraryFiles()
