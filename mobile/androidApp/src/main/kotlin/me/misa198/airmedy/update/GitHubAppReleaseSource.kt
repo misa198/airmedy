@@ -18,11 +18,11 @@ internal class GitHubAppReleaseSource(
         json.decodeFromString<ReleaseManifest>(fetch(ManifestUrl)).android.tag
 
     override suspend fun androidRelease(tag: String): AppUpdate? {
-        require(tag.startsWith("mobile-v") && AppVersion.parse(tag.removePrefix("mobile-v")) != null)
+        require(tag.startsWith("android-v") && AppVersion.parse(tag.removePrefix("android-v")) != null)
         val release = json.decodeFromString<GitHubRelease>(fetch("$ReleasesUrl/$tag"))
         if (release.tag != tag || release.draft || release.publishedAt.isNullOrBlank()) return null
         if (release.assets.none { it.state == "uploaded" && it.name.endsWith(".apk") }) return null
-        return AppUpdate(tag.removePrefix("mobile-v"), release.body.orEmpty(), "https://github.com/misa198/airmedy/releases/tag/$tag")
+        return AppUpdate(tag.removePrefix("android-v"), release.body.orEmpty(), "https://github.com/misa198/airmedy/releases/tag/$tag")
     }
 
     companion object {

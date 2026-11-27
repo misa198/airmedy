@@ -12,9 +12,9 @@ class ReleaseNotesUrlTest {
     }
 
     @Test fun resolvesRepositoryImagesAndLinksAtTheReleaseTag() {
-        assertEquals("https://raw.githubusercontent.com/misa198/airmedy/mobile-v2.0.0/docs/image.png",
+        assertEquals("https://raw.githubusercontent.com/misa198/airmedy/android-v2.0.0/docs/image.png",
             releaseNotesUrl("./docs/image.png", "2.0.0", image = true))
-        assertEquals("https://github.com/misa198/airmedy/blob/mobile-v2.0.0/README.md",
+        assertEquals("https://github.com/misa198/airmedy/blob/android-v2.0.0/README.md",
             releaseNotesUrl("README.md", "2.0.0"))
     }
 

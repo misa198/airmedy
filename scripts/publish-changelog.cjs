@@ -2,6 +2,8 @@ const fs = require('node:fs')
 const { execFileSync } = require('node:child_process')
 
 const repository = 'https://github.com/misa198/airmedy'
+const mobileTagPatterns = ['mobile-v*', 'android-v*']
+const isMobileTag = tag => /^(?:mobile|android)-v/.test(tag)
 
 function renderChangelog(title, tags, changes) {
   const sections = tags.map((tag, index) => {
@@ -13,7 +15,7 @@ function renderChangelog(title, tags, changes) {
 }
 
 function releaseNotes(body, tag, previous) {
-  const mobile = tag.startsWith('mobile-')
+  const mobile = isMobileTag(tag)
   const path = mobile ? 'mobile/CHANGELOG.md' : 'CHANGELOG.md'
   const heading = `## What's Changed\n\nChanges since ${previous || 'repository start'}:`
   const link = `Full changelog: [${path}](${repository}/blob/master/${path})`
@@ -34,9 +36,9 @@ function git(...args) {
   return execFileSync('git', args, { encoding: 'utf8' }).trim()
 }
 
-function changelog(prefix, title, paths) {
+function changelog(tagPatterns, title, paths) {
   // shortcut: two early desktop tags diverge; use reachable commits until exact release reconstruction is needed.
-  const tags = git('tag', '--sort=creatordate', '--list', `${prefix}v*`).split('\n').filter(Boolean)
+  const tags = git('tag', '--sort=creatordate', '--list', ...tagPatterns).split('\n').filter(Boolean)
   return renderChangelog(title, tags, range => {
     const output = git('log', range, '--no-merges', '--format=%s (%h)', '--', ...paths)
     return output ? output.split('\n') : []
@@ -45,13 +47,13 @@ function changelog(prefix, title, paths) {
 
 function generateFiles() {
   return {
-    'CHANGELOG.md': changelog('', 'Desktop', ['.', ':(exclude)mobile/**', ':(exclude)CHANGELOG.md']),
-    'mobile/CHANGELOG.md': changelog('mobile-', 'Mobile', ['mobile/', 'scripts/build-ffmpeg-android.sh', 'scripts/bump-mobile-version.sh', ':(exclude)mobile/CHANGELOG.md']),
+    'CHANGELOG.md': changelog(['v*'], 'Desktop', ['.', ':(exclude)mobile/**', ':(exclude)CHANGELOG.md']),
+    'mobile/CHANGELOG.md': changelog(mobileTagPatterns, 'Mobile', ['mobile/', 'scripts/build-ffmpeg-android.sh', 'scripts/bump-mobile-version.sh', ':(exclude)mobile/CHANGELOG.md']),
   }
 }
 
 async function publish({ github, context, tag }) {
-  const allTags = git('tag', '--list').split('\n').filter(name => /^(?:mobile-)?v\d+\.\d+\.\d+$/.test(name))
+  const allTags = git('tag', '--list').split('\n').filter(name => /^(?:(?:mobile|android)-)?v\d+\.\d+\.\d+$/.test(name))
   if (tag !== 'all' && !allTags.includes(tag)) {
     throw new Error(`Unknown release tag: ${tag}`)
   }
@@ -84,7 +86,8 @@ async function publish({ github, context, tag }) {
       if (tag === 'all' && error.status === 404) continue
       throw error
     }
-    const series = git('tag', '--sort=creatordate', '--list', releaseTag.startsWith('mobile-') ? 'mobile-v*' : 'v*').split('\n')
+    const patterns = isMobileTag(releaseTag) ? mobileTagPatterns : ['v*']
+    const series = git('tag', '--sort=creatordate', '--list', ...patterns).split('\n')
     const previous = series[series.indexOf(releaseTag) - 1]
     const body = releaseNotes(release.data.body || '', releaseTag, previous)
     if (body !== release.data.body) {

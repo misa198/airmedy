@@ -70,7 +70,8 @@ platform API call from a composable.
 and `AppUpdateViewModel`. The `prod` flavor starts one check per Activity/ViewModel
 session; recomposition, configuration changes, and foreground returns retain that
 check and pending dialog. The `dev` flavor does not start it. Shared
-`CheckForAppUpdate` owns numeric version comparison and already-shown eligibility.
+`CheckForAppUpdate` accepts `android-vX.Y.Z` release tags and owns numeric version
+comparison and already-shown eligibility.
 The version is persisted atomically before exposing dialog state; errors skip
 presentation, log through the Android host, and permit retry next session.
 

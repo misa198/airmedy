@@ -26,7 +26,7 @@ class AppUpdateDialogTest {
         var visible by mutableStateOf(true)
         var opened: String? = null
         var updateLabel = ""
-        val update = AppUpdate("2.0.0", (1..100).joinToString("\n") { "- Release change $it" }, "https://github.com/misa198/airmedy/releases/tag/mobile-v2.0.0")
+        val update = AppUpdate("2.0.0", (1..100).joinToString("\n") { "- Release change $it" }, "https://github.com/misa198/airmedy/releases/tag/android-v2.0.0")
         compose.setContent {
             AirmedyTheme(themeMode = ThemeMode.Light) {
                 updateLabel = stringResource(R.string.app_update_action)

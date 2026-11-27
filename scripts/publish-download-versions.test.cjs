@@ -15,7 +15,7 @@ function fixture() {
       'public/static/config.json': JSON.stringify({ downloadVersion: '1.0.0', mobileDownloadVersion: '1.0.0', other: true }),
       'releases/latest-release.json': JSON.stringify({ desktop: { tag: 'v1.0.0' }, android: { tag: 'mobile-v1.0.0' } }),
       [appcastPath]: seedAppcast,
-      'mobile/androidApp/build.gradle.kts': '    versionName = "1.2.1"\n',
+      'mobile/androidApp/build.gradle.kts': '    versionName = "2.0.0"\n',
     },
     metadata: ['x86_64', 'arm64'].map((arch, index) => ({
       arch, version: '2.0.0', build: '10', minimumSystemVersion: '26.0.0',
@@ -95,9 +95,9 @@ for (const options of [{ desktop: true }, { mobile: true }, { desktop: true, mob
     const config = JSON.parse(state.files['public/static/config.json'])
     const manifest = JSON.parse(state.files['releases/latest-release.json'])
     assert.equal(config.downloadVersion, '1.0.0')
-    assert.equal(config.mobileDownloadVersion, options.mobile ? '1.2.1' : '1.0.0')
+    assert.equal(config.mobileDownloadVersion, options.mobile ? '2.0.0' : '1.0.0')
     assert.equal(manifest.desktop.tag, 'v1.0.0')
-    assert.equal(manifest.android.tag, options.mobile ? 'mobile-v1.2.1' : 'mobile-v1.0.0')
+    assert.equal(manifest.android.tag, options.mobile ? 'android-v2.0.0' : 'mobile-v1.0.0')
     assert.equal(config.other, true)
     if (options.desktop) {
       const items = state.files[appcastPath].match(/<item>[\s\S]*?<\/item>/g)
@@ -118,6 +118,14 @@ for (const options of [{ desktop: true }, { mobile: true }, { desktop: true, mob
     assert.equal(state.commits.length, 1, 'unchanged values must not create a commit')
   })
 }
+
+test('rejects publishing an Android v1 update', async () => {
+  const { state, run } = fixture()
+  state.files['mobile/androidApp/build.gradle.kts'] = '    versionName = "1.3.0"\n'
+  await assert.rejects(run({ mobile: true }), /2\.0\.0 or later/)
+  assert.deepEqual(state.releases, [])
+  assert.equal(state.commits.length, 0)
+})
 
 for (const invalid of ['missing', 'draft', 'prerelease', 'dmg', 'digest', 'apk']) {
   test(`does not commit either file for invalid release: ${invalid}`, async () => {

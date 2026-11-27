@@ -4,7 +4,11 @@ import { computed, onMounted, ref } from 'vue'
 const version = ref('')
 const mobileVersion = ref('')
 const releases = computed(() => `https://github.com/misa198/airmedy/releases/download/v${version.value}/Airmedy_${version.value}_`)
-const mobileRelease = computed(() => `https://github.com/misa198/airmedy/releases/download/mobile-v${mobileVersion.value}/Airmedy-mobile-mobile-v${mobileVersion.value}.apk`)
+const mobileRelease = computed(() => {
+  const major = Number(mobileVersion.value.split('.')[0])
+  const tag = `${major >= 2 ? 'android-v' : 'mobile-v'}${mobileVersion.value}`
+  return `https://github.com/misa198/airmedy/releases/download/${tag}/Airmedy-mobile-${tag}.apk`
+})
 type Platform = { name: string, icon: string, files: [string, string][], mobile?: true }
 
 const platforms: Platform[] = [
