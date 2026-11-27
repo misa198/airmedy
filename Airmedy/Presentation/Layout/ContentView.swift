@@ -20,6 +20,7 @@ struct ContentView: View {
     let search: SearchService?
     let pairing: PairingService?
     let mobileSync: MobileLibrarySyncService?
+    let dataDirectory: URL?
     @State private var pairingPrompt: PairingPromptModel?
     private let preferences: UserDefaults
     @State private var player: PlaybackModel?
@@ -36,10 +37,11 @@ struct ContentView: View {
          lyricsPlugins: LyricsPluginService? = nil, lyrics: LyricsService? = nil,
          lyricsSelection: LyricsAuxiliarySelection = LyricsAuxiliarySelection(), playlists: PlaylistService? = nil,
          search: SearchService? = nil, pairing: PairingService? = nil, mobileSync: MobileLibrarySyncService? = nil,
-         pendingSettings: Binding<SettingsCategory?> = .constant(nil)) {
+         dataDirectory: URL? = nil, pendingSettings: Binding<SettingsCategory?> = .constant(nil)) {
         _pendingSettings = pendingSettings
         self.pairing = pairing
         self.mobileSync = mobileSync
+        self.dataDirectory = dataDirectory
         _pairingPrompt = State(initialValue: pairing.map(PairingPromptModel.init(pairing:)))
         self.lastFm = lastFm
         self.lyricsPlugins = lyricsPlugins
@@ -357,7 +359,7 @@ struct ContentView: View {
         if layout.destination == .settings {
             SettingsView(library: library, analysis: analysis, player: player, lastFm: lastFm,
                          lyricsPlugins: lyricsPlugins, lyrics: lyrics, pairing: pairing, mobileSync: mobileSync,
-                         playlists: playlists, initialCategory: layout.settingsCategory)
+                         playlists: playlists, dataDirectory: dataDirectory, initialCategory: layout.settingsCategory)
                 .id(layout.settingsRequest)
         } else if layout.destination == .home, let library, let player {
             HomeView(library: library, player: player, playlists: playlists, analytics: analytics, pairing: pairing,
