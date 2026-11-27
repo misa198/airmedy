@@ -2,6 +2,7 @@ package me.misa198.airmedy.ui.navigation
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.os.SystemClock
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -155,14 +156,13 @@ private fun ArtworkLayer(artwork: FullScreenArtwork?, alpha: Float) {
 
 @Composable
 internal fun rememberArtworkCrossfadeProgress(crossfade: ArtworkCrossfadeTransition?): Float {
-    var progress by remember(crossfade?.id) { mutableFloatStateOf(if (crossfade == null) 1f else 0f) }
+    var progress by remember(crossfade?.id) {
+        mutableFloatStateOf(crossfade?.progressAt(SystemClock.elapsedRealtime()) ?: 1f)
+    }
     LaunchedEffect(crossfade?.id) {
         if (crossfade == null) return@LaunchedEffect
-        val durationNanos = crossfade.durationMs.coerceAtLeast(1L) * 1_000_000L
-        var startedAtNanos = 0L
-        while (progress < 1f) withFrameNanos { frameNanos ->
-            if (startedAtNanos == 0L) startedAtNanos = frameNanos
-            progress = ((frameNanos - startedAtNanos).toFloat() / durationNanos).coerceIn(0f, 1f)
+        while (progress < 1f) withFrameNanos {
+            progress = crossfade.progressAt(SystemClock.elapsedRealtime())
         }
     }
     return progress

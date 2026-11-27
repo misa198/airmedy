@@ -211,7 +211,7 @@ class PlaybackService : Service() {
                     ))
                     consumeNativeTransition()
                     if (listeningFadeOutgoing != null && decoder?.isCrossfading() != true) finishListeningCrossfade()
-                    if (decoder?.isCrossfading() != true) clearArtworkCrossfade()
+                    if (artworkCrossfade.value?.progressAt(SystemClock.elapsedRealtime()) == 1f) clearArtworkCrossfade()
                     if (audioOutputDisconnectRequiresRecovery(decoder?.isOutputDisconnected() == true)) {
                         recoverAfterOutputDisconnect()
                     } else if (maybeStartCrossfade()) {
@@ -735,7 +735,8 @@ class PlaybackService : Service() {
             listeningFadeOutgoing = (state.value as? PlaybackState.Playing)?.item?.trackId
             listeningFadeStartedAt = System.currentTimeMillis()
             listeningFadeStartedElapsed = SystemClock.elapsedRealtime()
-            listeningFadeMaxMs = artworkCrossfade.value?.durationMs ?: 0L
+        } else {
+            clearArtworkCrossfade()
         }
         state.value = PlaybackState.Playing(incoming, positionMs, durationMs)
         enqueueListening(listeningTracker.finish(PlaybackEndReason.COMPLETED, System.currentTimeMillis(), SystemClock.elapsedRealtime()))
@@ -796,12 +797,13 @@ class PlaybackService : Service() {
         )
         currentDecoder.beginCrossfade(effectiveDurationMs)
         if (currentDecoder.isCrossfading()) {
+            listeningFadeMaxMs = effectiveDurationMs
             nextArtworkCrossfadeId += 1
             artworkCrossfade.value = ArtworkCrossfadeTransition(
                 id = nextArtworkCrossfadeId,
                 fromArtworkPath = current.item.artworkPath,
                 toArtworkPath = incoming.artworkPath,
-                durationMs = effectiveDurationMs.coerceAtLeast(1L),
+                startedAtElapsedMs = SystemClock.elapsedRealtime(),
             )
         }
         return true
