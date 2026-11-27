@@ -4,8 +4,6 @@ import me.misa198.airmedy.update.AppUpdateViewModel
 import me.misa198.airmedy.update.CheckForAppUpdate
 import me.misa198.airmedy.update.GitHubAppReleaseSource
 import me.misa198.airmedy.update.UpdateNoticePreferences
-import me.misa198.airmedy.lyrics.AndroidRomanizationEngine
-import me.misa198.airmedy.lyrics.RomanizationViewModel
 
 import androidx.window.layout.WindowInfoTracker
 import androidx.window.layout.WindowLayoutInfo
@@ -104,7 +102,7 @@ import me.misa198.airmedy.ui.screens.GenreDetailsViewModel
 import me.misa198.airmedy.ui.screens.ComposerDetailsViewModel
 import me.misa198.airmedy.ui.screens.InsightViewModel
 
-private data class ManualLyricsOverride(val trackId: String, val content: String)
+private data class ManualLyricsOverride(val trackId: String, val lyric: me.misa198.airmedy.lyrics.Lyric)
 
 class MainActivity : ComponentActivity() {
     private val lyricsPluginPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -125,11 +123,6 @@ class MainActivity : ComponentActivity() {
             ),
             BuildConfig.VERSION_NAME,
             { error -> android.util.Log.w("AirmedyUpdate", "Update check failed", error) },
-        )
-    }
-    private val romanizationViewModel: RomanizationViewModel by viewModels {
-        RomanizationViewModel.Factory(
-            AndroidRomanizationEngine { applicationContext.assets.open(it) },
         )
     }
     private val lyricsPluginSettingsViewModel: LyricsPluginSettingsViewModel by viewModels {
@@ -342,7 +335,6 @@ class MainActivity : ComponentActivity() {
                     )
                 }
             }
-            val romanization by romanizationViewModel.state.collectAsStateWithLifecycle()
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
             val lastFmStatus by lastFm.status.collectAsStateWithLifecycle()
             val syncUiState by syncViewModel.uiState.collectAsStateWithLifecycle()
@@ -404,9 +396,6 @@ class MainActivity : ComponentActivity() {
                 initialValue = me.misa198.airmedy.player.EqualizerSettings(),
             )
             val lyricsSettings by lyricsPreferences.settings.collectAsStateWithLifecycle(initialValue = me.misa198.airmedy.lyrics.LyricsSettings())
-            LaunchedEffect(lyricsSettings.romanizationEnabled) {
-                romanizationViewModel.setAllowed(lyricsSettings.romanizationEnabled)
-            }
             // Avoid clearing a valid preference while Room is still loading the active manifest.
             val normalizationAvailable by AndroidSyncRuntime.syncStore().analysisAvailable.collectAsStateWithLifecycle(initialValue = true)
             LaunchedEffect(normalizationAvailable) {
@@ -434,12 +423,12 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(lyricsTrackId) {
                 if (manualLyricsOverride?.trackId != lyricsTrackId) manualLyricsOverride = null
             }
-            val lyrics = manualLyricsOverride?.takeIf { it.trackId == lyricsTrackId }?.content
+            val lyrics = manualLyricsOverride?.takeIf { it.trackId == lyricsTrackId }?.lyric
                 ?: me.misa198.airmedy.lyrics.preferredLyrics(lyricsSettings.preferredSource, desktopLyrics, providerLyrics)
             var lyricsLoadingTrackId by remember { mutableStateOf<String?>(null) }
             LaunchedEffect(lyricsTrackId, desktopLyrics, providerLyrics, lyricsSettings, manualLyricsOverride) {
-                if (lyricsTrackId == null || manualLyricsOverride?.trackId == lyricsTrackId || !providerLyrics.isNullOrBlank() ||
-                    (lyricsSettings.preferredSource == me.misa198.airmedy.lyrics.LyricsSource.Desktop && !desktopLyrics.isNullOrBlank())
+                if (lyricsTrackId == null || manualLyricsOverride?.trackId == lyricsTrackId || !providerLyrics?.content.isNullOrBlank() ||
+                    (lyricsSettings.preferredSource == me.misa198.airmedy.lyrics.LyricsSource.Desktop && !desktopLyrics?.content.isNullOrBlank())
                 ) return@LaunchedEffect
                 lyricsLoadingTrackId = lyricsTrackId
                 try {
@@ -609,7 +598,6 @@ class MainActivity : ComponentActivity() {
                     onInstallLyricsPlugin = {
                         lyricsPluginPicker.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream"))
                     },
-                    onRomanizationEnabledChanged = { enabled -> preferenceScope.launch { lyricsPreferences.setRomanizationEnabled(enabled) } },
                     onLyricsGlowChanged = { enabled -> preferenceScope.launch { lyricsPreferences.setGlowEnabled(enabled) } },
                     crossfadeSeconds = crossfadeSettings.seconds,
                     lastEnabledCrossfadeSeconds = crossfadeSettings.lastEnabledSeconds,
@@ -640,15 +628,11 @@ class MainActivity : ComponentActivity() {
                 queueTracks = allTracks,
                 lyrics = lyrics,
                 lyricsLoading = lyricsLoadingTrackId == lyricsTrackId,
-                romanization = romanization,
-                romanizationAllowed = lyricsSettings.romanizationEnabled,
                 lyricsGlowEnabled = lyricsSettings.glowEnabled,
-                onRomanizationInput = romanizationViewModel::setInput,
-                onRomanizationToggle = romanizationViewModel::toggle,
                 onSearchLyrics = { track, title, artist -> lyricsService.search(track.id, title, artist, lyricsSettings) },
                 onLyricsSelected = { trackId, lyric ->
                     AndroidSyncRuntime.syncStore().saveProviderLyrics(trackId, lyric.content, lyric.source)
-                    if (trackId == lyricsTrackId) manualLyricsOverride = ManualLyricsOverride(trackId, lyric.content)
+                    if (trackId == lyricsTrackId) manualLyricsOverride = ManualLyricsOverride(trackId, me.misa198.airmedy.lyrics.Lyric(lyric.content, lyric.source))
                 },
                 artworkCrossfade = artworkCrossfade,
                 blendArtworkDuringCrossfade = crossfadeSettings.blendArtworkDuringCrossfade,

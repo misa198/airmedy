@@ -86,7 +86,6 @@ class IntegrationContentTest {
                 LyricsContent(
                     settings = LyricsSettings(),
                     onSourceChanged = { source = it },
-                    onRomanizationEnabledChanged = {},
                     onGlowChanged = {},
                 )
             }
@@ -98,24 +97,6 @@ class IntegrationContentTest {
     }
 
     @Test
-    fun romanizationSettingReportsItsNewValue() {
-        var enabled = false
-        composeTestRule.setContent {
-            AirmedyTheme(themeMode = ThemeMode.Dark) {
-                LyricsContent(
-                    settings = LyricsSettings(),
-                    onSourceChanged = {},
-                    onRomanizationEnabledChanged = { enabled = it },
-                    onGlowChanged = {},
-                )
-            }
-        }
-
-        composeTestRule.onNodeWithText("Enable romanization").performClick()
-        assertTrue(enabled)
-    }
-
-    @Test
     fun glowSettingReportsItsNewValue() {
         var enabled = false
         composeTestRule.setContent {
@@ -123,7 +104,6 @@ class IntegrationContentTest {
                 LyricsContent(
                     settings = LyricsSettings(),
                     onSourceChanged = {},
-                    onRomanizationEnabledChanged = {},
                     onGlowChanged = { enabled = it },
                 )
             }

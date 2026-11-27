@@ -14,9 +14,11 @@ class LyricsSourceTest {
 
     @Test
     fun selectsConfiguredSourceAndFallsBackToTheOther() {
-        assertEquals("desktop", preferredLyrics(LyricsSource.Desktop, "desktop", "provider"))
-        assertEquals("provider", preferredLyrics(LyricsSource.AutoFetch, "desktop", "provider"))
-        assertEquals("desktop", preferredLyrics(LyricsSource.AutoFetch, "desktop", null))
-        assertEquals("provider", preferredLyrics(LyricsSource.Desktop, null, "provider"))
+        val desktop = Lyric("desktop", "local-ttml", LyricsFormat.TTML)
+        val provider = Lyric("provider", "lrclib")
+        assertEquals(desktop, preferredLyrics(LyricsSource.Desktop, desktop, provider))
+        assertEquals(provider, preferredLyrics(LyricsSource.AutoFetch, desktop, provider))
+        assertEquals(desktop, preferredLyrics(LyricsSource.AutoFetch, desktop, null))
+        assertEquals(provider, preferredLyrics(LyricsSource.Desktop, null, provider))
     }
 }

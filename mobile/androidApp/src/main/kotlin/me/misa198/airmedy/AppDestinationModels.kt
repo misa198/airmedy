@@ -1,6 +1,5 @@
 package me.misa198.airmedy
 
-import me.misa198.airmedy.lyrics.RomanizationUiState
 
 import android.net.Uri
 import androidx.compose.ui.graphics.Color
@@ -167,7 +166,6 @@ internal data class SettingsDestinationModel(
     val lyricsPluginSettings: LyricsPluginSettingsState = LyricsPluginSettingsState(),
     val onLyricsPluginAction: (LyricsPluginSettingsAction) -> Unit = {},
     val onInstallLyricsPlugin: () -> Unit = {},
-    val onRomanizationEnabledChanged: (Boolean) -> Unit = {},
     val onLyricsGlowChanged: (Boolean) -> Unit = {},
     val crossfadeSeconds: Int = 0,
     val lastEnabledCrossfadeSeconds: Int = 4,
@@ -203,13 +201,9 @@ internal data class PlaybackModel(
     val state: PlaybackState = PlaybackState.Idle,
     val queue: PlaybackQueueSnapshot = PlaybackQueueSnapshot(),
     val queueTracks: List<LibraryTrack> = emptyList(),
-    val lyrics: String? = null,
+    val lyrics: me.misa198.airmedy.lyrics.Lyric? = null,
     val lyricsLoading: Boolean = false,
-    val romanization: RomanizationUiState = RomanizationUiState(),
-    val romanizationAllowed: Boolean = false,
     val lyricsGlowEnabled: Boolean = false,
-    val onRomanizationInput: (List<String>, Boolean) -> Unit = { _, _ -> },
-    val onRomanizationToggle: () -> Unit = {},
     val onSearchLyrics: suspend (LibraryTrack, String, String) -> List<LyricsSearchResult> = { _, _, _ -> emptyList() },
     val onLyricsSelected: suspend (String, LyricsSearchResult) -> Unit = { _, _ -> },
     val artworkCrossfade: ArtworkCrossfadeTransition? = null,

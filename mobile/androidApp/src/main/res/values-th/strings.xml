@@ -131,6 +131,14 @@
     <string name="player_repeat_one">เล่นซ้ำเพลงเดียว</string>
     <string name="player_lyrics">เนื้อเพลง</string>
     <string name="player_lyrics_not_available">ไม่มีเนื้อเพลงสำหรับแทร็กนี้</string>
+    <string name="player_lyrics_invalid">เนื้อเพลงไม่ถูกต้อง</string>
+    <string name="player_lyrics_credit_prefix">"เครดิต: "</string>
+    <string name="player_lyrics_interlude">ช่วงบรรเลง</string>
+    <string name="player_lyrics_auxiliary_menu">ภาษาเนื้อเพลง</string>
+    <string name="player_show_controls">แสดงตัวควบคุมการเล่น</string>
+    <string name="player_lyrics_auxiliary_romanization">คำอ่าน</string>
+    <string name="player_lyrics_auxiliary_translation">คำแปล</string>
+    <string name="player_lyrics_auxiliary_option_number">ตัวเลือก %1$d</string>
     <string name="player_cast">แคสต์</string>
     <string name="player_queue">คิว</string>
     <string name="player_queue_drag_handle">จัดลำดับแทร็กใหม่</string>
@@ -389,7 +397,6 @@
     <string name="lyrics_title">เนื้อเพลง</string>
     <string name="lyrics_data_sources">แหล่งข้อมูล</string>
     <string name="lyrics_preferred_source">แหล่งข้อมูลที่ต้องการ</string>
-    <string name="lyrics_romanization">เปิดใช้การถอดเสียง</string>
     <string name="lyrics_glow">เอฟเฟกต์เรืองแสงเนื้อเพลง</string>
     <string name="lyrics_plugin_providers">ผู้ให้บริการ</string>
     <string name="lyrics_plugin_formats">รูปแบบ</string>
@@ -407,12 +414,6 @@
     <string name="lyrics_info_action">ข้อมูลเนื้อเพลง</string>
     <string name="lyrics_info_title">แหล่งข้อมูลเนื้อเพลง</string>
     <string name="lyrics_info_description">คุณสามารถเลือกให้เนื้อเพลงจากเดสก์ท็อปมีความสำคัญก่อน หรือให้แอปดึงเนื้อเพลงโดยอัตโนมัติ เนื้อเพลงที่ดึงโดยอัตโนมัติบนมือถือจะไม่ซิงค์กลับไปยังเดสก์ท็อป</string>
-    <string name="player_romanization_show">แสดงคำอ่าน</string>
-    <string name="player_romanization_hide">ซ่อนคำอ่าน</string>
-    <string name="player_romanization_loading">กำลังถอดเสียง…</string>
-    <string name="player_romanization_error">ถอดเสียงไม่สำเร็จ ปิดแล้วเปิดเพื่อลองอีกครั้ง</string>
-    <string name="player_romanization_hint">ถอดเสียงออฟไลน์: จีนและเกาหลี</string>
-    <string name="player_romanization_mandarin">เนื้อเพลงที่มีเฉพาะอักษรฮั่นใช้ภาษาจีนกลางเป็นค่าเริ่มต้น ชื่ออาจมีการอ่านที่ต่างกัน</string>
     <string name="player_layout_square">Square player layout</string>
     <string name="player_layout_wide">Wide player layout</string>
     <string name="player_posture_normal">Normal</string>

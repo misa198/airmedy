@@ -43,12 +43,11 @@ androidApp (Android Compose UI, ViewModels, navigation, Android adapters)
   decoder fallback unless a task explicitly changes that policy. Build its
   generated Android libraries first with `bash ../scripts/build-ffmpeg-android.sh arm64-v8a`.
 
-Offline lyric romanization uses the shared `RomanizationEngine` port and
-`RomanizeLyrics` use case. Keep Korean rules and input validation in shared
-logic; Android owns Unicode normalization, dictionary assets and the ViewModel.
-Pinned data and regeneration instructions live in `tools/romanization/ATTRIBUTION.md`.
-The Android build packages desktop dictionary files as assets; there is no
-runtime desktop dependency or change to the sync protocol.
+Lyric parsing ports the macOS parsers into shared logic: `PrepareLyrics`,
+`LrcLyricsParser`, `TtmlLyricsParser`, `LyricsTimeline` and
+`LyricsAuxiliaryTracks`. Keep them behaviorally aligned with
+`Airmedy/Infrastructure/Lyrics` and `Airmedy/Application/Lyrics`; Android owns
+only presentation. Romanization comes from lyric content, not an offline engine.
 
 Lyrics plugin management and lookup live in the shared `LyricsPluginService`.
 Android owns ZIP and file I/O, DataStore, Lua JNI and HTTP. Its build packages the

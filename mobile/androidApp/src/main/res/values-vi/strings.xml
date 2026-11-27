@@ -131,6 +131,14 @@
     <string name="player_repeat_one">Lặp lại một bài</string>
     <string name="player_lyrics">Lời bài hát</string>
     <string name="player_lyrics_not_available">Không có lời bài hát cho bản nhạc này.</string>
+    <string name="player_lyrics_invalid">Lời bài hát không hợp lệ</string>
+    <string name="player_lyrics_credit_prefix">"Nguồn: "</string>
+    <string name="player_lyrics_interlude">Đoạn nhạc dạo</string>
+    <string name="player_lyrics_auxiliary_menu">Ngôn ngữ lời bài hát</string>
+    <string name="player_show_controls">Hiện bộ điều khiển</string>
+    <string name="player_lyrics_auxiliary_romanization">Phiên âm</string>
+    <string name="player_lyrics_auxiliary_translation">Bản dịch</string>
+    <string name="player_lyrics_auxiliary_option_number">Lựa chọn %1$d</string>
     <string name="player_cast">Phát truyền</string>
     <string name="player_queue">Hàng chờ</string>
     <string name="player_queue_drag_handle">Sắp xếp lại bài hát</string>
@@ -389,7 +397,6 @@
     <string name="lyrics_title">Lời bài hát</string>
     <string name="lyrics_data_sources">Nguồn dữ liệu</string>
     <string name="lyrics_preferred_source">Nguồn ưu tiên</string>
-    <string name="lyrics_romanization">Bật phiên âm</string>
     <string name="lyrics_glow">Hiệu ứng sáng lời bài hát</string>
     <string name="lyrics_plugin_providers">Nhà cung cấp</string>
     <string name="lyrics_plugin_formats">Định dạng</string>
@@ -407,12 +414,6 @@
     <string name="lyrics_info_action">Thông tin lời bài hát</string>
     <string name="lyrics_info_title">Nguồn lời bài hát</string>
     <string name="lyrics_info_description">Bạn có thể chọn ưu tiên lời bài hát từ desktop hoặc tự động tìm lời. Lời bài hát được tự động tìm trên mobile sẽ không đồng bộ ngược lại desktop.</string>
-    <string name="player_romanization_show">Hiện phiên âm</string>
-    <string name="player_romanization_hide">Ẩn phiên âm</string>
-    <string name="player_romanization_loading">Đang phiên âm…</string>
-    <string name="player_romanization_error">Phiên âm lỗi. Tắt rồi bật lại để thử lại.</string>
-    <string name="player_romanization_hint">Phiên âm offline: tiếng Trung và Hàn.</string>
-    <string name="player_romanization_mandarin">Lời chỉ có chữ Hán mặc định dùng Mandarin. Tên riêng có thể có cách đọc khác.</string>
     <string name="player_layout_square">Square player layout</string>
     <string name="player_layout_wide">Wide player layout</string>
     <string name="player_posture_normal">Normal</string>

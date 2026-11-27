@@ -131,6 +131,14 @@
     <string name="player_repeat_one">Einen Titel wiederholen</string>
     <string name="player_lyrics">Songtext</string>
     <string name="player_lyrics_not_available">Für diesen Titel sind keine Songtexte verfügbar.</string>
+    <string name="player_lyrics_invalid">Ungültiger Songtext</string>
+    <string name="player_lyrics_credit_prefix">"Quelle: "</string>
+    <string name="player_lyrics_interlude">Instrumentalpassage</string>
+    <string name="player_lyrics_auxiliary_menu">Songtextsprachen</string>
+    <string name="player_show_controls">Wiedergabesteuerung anzeigen</string>
+    <string name="player_lyrics_auxiliary_romanization">Transliteration</string>
+    <string name="player_lyrics_auxiliary_translation">Übersetzung</string>
+    <string name="player_lyrics_auxiliary_option_number">Option %1$d</string>
     <string name="player_cast">Streamen</string>
     <string name="player_queue">Warteschlange</string>
     <string name="player_queue_drag_handle">Titel neu anordnen</string>
@@ -397,7 +405,6 @@
     <string name="lyrics_title">Songtexte</string>
     <string name="lyrics_data_sources">Datenquellen</string>
     <string name="lyrics_preferred_source">Bevorzugte Quelle</string>
-    <string name="lyrics_romanization">Romanisierung aktivieren</string>
     <string name="lyrics_glow">Leuchten der Liedtexte</string>
     <string name="lyrics_plugin_providers">Anbieter</string>
     <string name="lyrics_plugin_formats">Formate</string>
@@ -415,12 +422,6 @@
     <string name="lyrics_info_action">Songtextinformationen</string>
     <string name="lyrics_info_title">Songtextquellen</string>
     <string name="lyrics_info_description">Du kannst wählen, ob Songtexte vom Desktop bevorzugt oder automatisch abgerufen werden sollen. Auf dem Mobilgerät automatisch abgerufene Songtexte werden nicht zurück zum Desktop synchronisiert.</string>
-    <string name="player_romanization_show">Romanisierung anzeigen</string>
-    <string name="player_romanization_hide">Romanisierung ausblenden</string>
-    <string name="player_romanization_loading">Romanisierung läuft…</string>
-    <string name="player_romanization_error">Romanisierung fehlgeschlagen. Zum Wiederholen aus- und einschalten.</string>
-    <string name="player_romanization_hint">Offline-Romanisierung: Chinesisch und Koreanisch.</string>
-    <string name="player_romanization_mandarin">Reine Han-Texte werden als Mandarin gelesen. Namen können anders ausgesprochen werden.</string>
     <string name="player_layout_square">Square player layout</string>
     <string name="player_layout_wide">Wide player layout</string>
     <string name="player_posture_normal">Normal</string>
