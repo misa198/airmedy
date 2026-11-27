@@ -3,7 +3,7 @@ import SwiftUI
 struct PlaybackTransitionSection: View {
     let model: PlaybackModel
     @Environment(\.themePalette) private var palette
-    @State private var lastCrossfadeSeconds = 4
+    @State private var lastCrossfadeSeconds = PlaybackModel.defaultCrossfadeSeconds
 
     var body: some View {
         SettingsSection("settings.playback.song_transition", symbol: "circle.hexagongrid") {
@@ -15,7 +15,9 @@ struct PlaybackTransitionSection: View {
                             if model.snapshot.crossfadeSeconds > 0 { lastCrossfadeSeconds = model.snapshot.crossfadeSeconds }
                             model.crossfade(enabled ? lastCrossfadeSeconds : 0)
                         }
-                    )).labelsHidden()
+                    ))
+                    .labelsHidden()
+                    .accessibilityIdentifier("playback.crossfade")
                 }
                 PlaybackSettingDivider()
                 VStack(alignment: .leading, spacing: 12) {

@@ -8,7 +8,6 @@ struct PlaybackSettingsView: View {
             VStack(alignment: .leading, spacing: 40) {
                 PlaybackGeneralSection(model: model)
                 PlaybackPlayerSection(model: model)
-                PlaybackEqualizerSection(model: model)
                 PlaybackTransitionSection(model: model)
                 PlaybackNormalizationSection(model: model)
             }

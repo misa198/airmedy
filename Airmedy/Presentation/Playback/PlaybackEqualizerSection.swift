@@ -13,131 +13,132 @@ struct PlaybackEqualizerSection: View {
 
     var body: some View {
         let stereoWidthFormat = FloatingPointFormatStyle<Double>.Percent().scale(1).precision(.fractionLength(0))
-        SettingsSection("settings.equalizer.title", symbol: "waveform") {
-            SettingsCard {
-                HStack(spacing: 10) {
-                    Button {
-                        model.eqEnabled(!model.snapshot.eqEnabled)
-                    } label: {
-                        Image(systemName: "power")
-                            .font(.system(size: 16))
-                            .foregroundStyle(model.snapshot.eqEnabled
-                                ? Color(red: 22.0 / 255, green: 163.0 / 255, blue: 74.0 / 255)
-                                : palette.text)
-                            .frame(width: 40, height: 40)
-                            .background(palette.text.opacity(0.05), in: Circle())
-                            .overlay(Circle().strokeBorder(palette.text.opacity(0.08)))
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(Text("settings.equalizer.title"))
-                    .accessibilityAddTraits(model.snapshot.eqEnabled ? .isSelected : [])
-                    .accessibilityIdentifier("equalizer.powerButton")
-                    EQProfilePicker(profiles: model.snapshot.profiles, selection: Binding(
-                        get: { model.snapshot.activeEQ }, set: model.selectEQ
-                    ))
-                    .frame(maxWidth: .infinity)
-                    Button { showingProfileMenu = true } label: {
-                        Image(systemName: "ellipsis")
-                            .font(.system(size: 16, weight: .semibold))
-                            .frame(width: 40, height: 40)
-                            .foregroundStyle(palette.text.opacity(0.8))
-                            .background(palette.text.opacity(0.05), in: Circle())
-                            .overlay(Circle().strokeBorder(palette.text.opacity(0.08)))
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(Text("settings.equalizer.title"))
-                    .accessibilityIdentifier("equalizer.profileMenu")
-                    .popover(isPresented: $showingProfileMenu) {
-                        VStack(spacing: 2) {
-                            profileMenuItem("settings.equalizer.new_profile", icon: "plus") {
-                                profileName = ""
-                                profileEditor = .new
-                            }
-                            .accessibilityIdentifier("equalizer.newProfile")
-                            if let profile = model.snapshot.profiles.first(where: { $0.id == model.snapshot.activeEQ }), !profile.builtIn {
-                                Divider().padding(.horizontal, 8)
-                                profileMenuItem("settings.equalizer.rename_profile", icon: "pencil") {
-                                    profileName = profile.name
-                                    profileEditor = .rename(profile.id)
-                                }
-                                .accessibilityIdentifier("equalizer.renameProfile")
-                                profileMenuItem("settings.equalizer.delete_profile", icon: "trash", destructive: true) {
-                                    profileToDelete = profile
-                                }
-                                .accessibilityIdentifier("equalizer.deleteProfile")
-                            }
-                        }
-                        .padding(6)
-                        .frame(width: 200)
-                        // No presentationBackground: keep the system Liquid Glass popover material.
-                        .preferredColorScheme(palette.theme.colorScheme)
-                        .environment(\.locale, locale)
-                    }
+        VStack(alignment: .leading, spacing: 24) {
+            HStack(spacing: 10) {
+                Button {
+                    model.eqEnabled(!model.snapshot.eqEnabled)
+                } label: {
+                    Image(systemName: "power")
+                        .font(.system(size: 16))
+                        .foregroundStyle(model.snapshot.eqEnabled
+                            ? Color(red: 22.0 / 255, green: 163.0 / 255, blue: 74.0 / 255)
+                            : palette.text)
+                        .frame(width: 40, height: 40)
+                        .background(palette.text.opacity(0.05), in: Circle())
+                        .overlay(Circle().strokeBorder(palette.text.opacity(0.08)))
                 }
-                if let profile = model.snapshot.profiles.first(where: { $0.id == model.snapshot.activeEQ }) {
-                    HStack(alignment: .top, spacing: 0) {
-                        EQGainSlider(label: Text("settings.equalizer.preamp"), value: model.snapshot.eqPreamp) {
-                            model.eqPreamp($0)
-                        }
-                        ForEach(0..<10, id: \.self) { index in
-                            EQGainSlider(label: Text(frequencyLabel(index)), value: profile.gains[index]) {
-                                model.eqBand(profile.id, index: index, gain: $0)
-                            }
-                        }
-                    }
-                    .frame(maxWidth: .infinity)
-                    .disabled(!model.snapshot.eqEnabled)
-                    .opacity(model.snapshot.eqEnabled ? 1 : 0.45)
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text("settings.equalizer.title"))
+                .accessibilityAddTraits(model.snapshot.eqEnabled ? .isSelected : [])
+                .accessibilityIdentifier("equalizer.powerButton")
+                EQProfilePicker(profiles: model.snapshot.profiles, selection: Binding(
+                    get: { model.snapshot.activeEQ }, set: model.selectEQ
+                ))
+                .frame(maxWidth: .infinity)
+                Button { showingProfileMenu = true } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.system(size: 16, weight: .semibold))
+                        .frame(width: 40, height: 40)
+                        .foregroundStyle(palette.text.opacity(0.8))
+                        .background(palette.text.opacity(0.05), in: Circle())
+                        .overlay(Circle().strokeBorder(palette.text.opacity(0.08)))
                 }
-                VStack(spacing: 16) {
-                    HStack {
-                        Text("settings.equalizer.stereo_width").fontWeight(.semibold)
-                        Spacer()
-                        Text(stereoWidthLive.rounded(), format: stereoWidthFormat)
-                            .monospacedDigit().fontWeight(.semibold)
-                    }
-                    StereoWidthGauge(width: stereoWidthLive)
-                        .frame(width: 160, height: 90)
-                        .frame(maxWidth: .infinity)
-                        .accessibilityHidden(true)
-                    HStack(spacing: 12) {
-                        Text("0").frame(width: 28, alignment: .leading)
-                        Slider(value: $stereoWidthLive, in: 0...200, onEditingChanged: { editing in
-                            stereoWidthDragging = editing
-                            if !editing { model.stereoWidth(stereoWidthLive.rounded()) }
-                        }) {
-                            Text("settings.equalizer.stereo_width")
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text("settings.equalizer.title"))
+                .accessibilityIdentifier("equalizer.profileMenu")
+                .popover(isPresented: $showingProfileMenu) {
+                    VStack(spacing: 2) {
+                        profileMenuItem("settings.equalizer.new_profile", icon: "plus") {
+                            profileName = ""
+                            profileEditor = .new
                         }
-                            .labelsHidden()
-                            .disabled(!model.snapshot.stereoWidthAvailable)
-                            .accessibilityLabel(Text("settings.equalizer.stereo_width"))
-                            .overlay {
-                                GeometryReader { geometry in
-                                    if stereoWidthDragging {
-                                        Text(stereoWidthLive.rounded(), format: stereoWidthFormat)
-                                            .font(.system(size: 10, weight: .semibold))
-                                            .foregroundStyle(palette.text)
-                                            .padding(.horizontal, 6)
-                                            .padding(.vertical, 3)
-                                            .background(palette.surface, in: Capsule())
-                                            .position(x: 10 + (geometry.size.width - 20) * CGFloat(stereoWidthLive / 200),
-                                                      y: -12)
-                                    }
-                                }
-                                .allowsHitTesting(false)
-                                .accessibilityHidden(true)
+                        .accessibilityIdentifier("equalizer.newProfile")
+                        if let profile = model.snapshot.profiles.first(where: { $0.id == model.snapshot.activeEQ }), !profile.builtIn {
+                            Divider().padding(.horizontal, 8)
+                            profileMenuItem("settings.equalizer.rename_profile", icon: "pencil") {
+                                profileName = profile.name
+                                profileEditor = .rename(profile.id)
                             }
-                        Text("200").frame(width: 28, alignment: .trailing)
+                            .accessibilityIdentifier("equalizer.renameProfile")
+                            profileMenuItem("settings.equalizer.delete_profile", icon: "trash", destructive: true) {
+                                profileToDelete = profile
+                            }
+                            .accessibilityIdentifier("equalizer.deleteProfile")
+                        }
                     }
-                    .font(.system(size: 12))
-                    .foregroundStyle(palette.muted)
-                }
-                .onAppear { stereoWidthLive = model.snapshot.stereoWidth }
-                .onChange(of: model.snapshot.stereoWidth) { _, value in
-                    if !stereoWidthDragging { stereoWidthLive = value }
+                    .padding(6)
+                    .frame(width: 200)
+                    // No presentationBackground: keep the system Liquid Glass popover material.
+                    .preferredColorScheme(palette.theme.colorScheme)
+                    .environment(\.locale, locale)
                 }
             }
+            if let profile = model.snapshot.profiles.first(where: { $0.id == model.snapshot.activeEQ }) {
+                HStack(alignment: .top, spacing: 0) {
+                    EQGainSlider(label: Text("settings.equalizer.preamp"), value: model.snapshot.eqPreamp) {
+                        model.eqPreamp($0)
+                    }
+                    ForEach(0..<10, id: \.self) { index in
+                        EQGainSlider(label: Text(frequencyLabel(index)), value: profile.gains[index]) {
+                            model.eqBand(profile.id, index: index, gain: $0)
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .disabled(!model.snapshot.eqEnabled)
+                .opacity(model.snapshot.eqEnabled ? 1 : 0.45)
+            }
+            VStack(spacing: 16) {
+                HStack {
+                    Text("settings.equalizer.stereo_width").fontWeight(.semibold)
+                    Spacer()
+                    Text(stereoWidthLive.rounded(), format: stereoWidthFormat)
+                        .monospacedDigit().fontWeight(.semibold)
+                }
+                StereoWidthGauge(width: stereoWidthLive)
+                    .frame(width: 160, height: 90)
+                    .frame(maxWidth: .infinity)
+                    .accessibilityHidden(true)
+                HStack(spacing: 12) {
+                    Text("0").frame(width: 28, alignment: .leading)
+                    Slider(value: $stereoWidthLive, in: 0...200, onEditingChanged: { editing in
+                        stereoWidthDragging = editing
+                        if !editing { model.stereoWidth(stereoWidthLive.rounded()) }
+                    }) {
+                        Text("settings.equalizer.stereo_width")
+                    }
+                        .labelsHidden()
+                        .disabled(!model.snapshot.stereoWidthAvailable)
+                        .accessibilityLabel(Text("settings.equalizer.stereo_width"))
+                        .overlay {
+                            GeometryReader { geometry in
+                                if stereoWidthDragging {
+                                    Text(stereoWidthLive.rounded(), format: stereoWidthFormat)
+                                        .font(.system(size: 10, weight: .semibold))
+                                        .foregroundStyle(palette.text)
+                                        .padding(.horizontal, 6)
+                                        .padding(.vertical, 3)
+                                        .background(palette.surface, in: Capsule())
+                                        .position(x: 10 + (geometry.size.width - 20) * CGFloat(stereoWidthLive / 200),
+                                                  y: -12)
+                                }
+                            }
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                        }
+                    Text("200").frame(width: 28, alignment: .trailing)
+                }
+                .font(.system(size: 12))
+                .foregroundStyle(palette.muted)
+            }
+            .onAppear { stereoWidthLive = model.snapshot.stereoWidth }
+            .onChange(of: model.snapshot.stereoWidth) { _, value in
+                if !stereoWidthDragging { stereoWidthLive = value }
+            }
         }
+        .padding(24)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(palette.surface)
         .alert("settings.equalizer.delete_profile", isPresented: Binding(
             get: { profileToDelete != nil },
             set: { if !$0 { profileToDelete = nil } }

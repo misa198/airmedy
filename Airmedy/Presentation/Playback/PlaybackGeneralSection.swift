@@ -9,7 +9,9 @@ struct PlaybackGeneralSection: View {
                 PlaybackSettingRow("settings.playback.prevent_sleep", description: "settings.playback.prevent_sleep_desc") {
                     Toggle("settings.playback.prevent_sleep", isOn: Binding(
                         get: { model.snapshot.preventSleep }, set: model.preventSleep
-                    )).labelsHidden()
+                    ))
+                    .labelsHidden()
+                    .accessibilityIdentifier("playback.preventSleep")
                 }
                 PlaybackSettingDivider()
                 PlaybackSettingRow("settings.playback.auto_advance_notifications", description: "settings.playback.auto_advance_notifications_desc") {

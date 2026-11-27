@@ -27,6 +27,7 @@ struct PlaybackNormalizationSection: View {
                     ))
                     .labelsHidden()
                     .disabled(!model.snapshot.analysisEnabled)
+                    .accessibilityIdentifier("playback.normalization")
                 }
                 PlaybackSettingDivider()
                 PlaybackSettingRow("settings.normalization.mode", description: "settings.normalization.mode_desc") {
