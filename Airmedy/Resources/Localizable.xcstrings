@@ -34448,73 +34448,73 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Auch .lrc/.txt-Dateien (nach Titelname zugeordnet) in einem gewählten Ordner suchen"
+            "value" : "Auch .ttml/.lrc/.txt-Dateien (nach Titelname zugeordnet) in einem gewählten Ordner suchen"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Also look up .lrc/.txt files (matched by track name) in a chosen folder"
+            "value" : "Also look up .ttml/.lrc/.txt files (matched by track name) in a chosen folder"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Buscar también archivos .lrc/.txt (coincidentes por nombre de pista) en una carpeta elegida"
+            "value" : "Buscar también archivos .ttml/.lrc/.txt (coincidentes por nombre de pista) en una carpeta elegida"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Rechercher aussi les fichiers .lrc/.txt (associés par nom de piste) dans un dossier choisi"
+            "value" : "Rechercher aussi les fichiers .ttml/.lrc/.txt (associés par nom de piste) dans un dossier choisi"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cerca anche file .lrc/.txt (abbinati per nome traccia) in una cartella scelta"
+            "value" : "Cerca anche file .ttml/.lrc/.txt (abbinati per nome traccia) in una cartella scelta"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "選択したフォルダー内の .lrc/.txt ファイル（曲名で一致）も検索"
+            "value" : "選択したフォルダー内の .ttml/.lrc/.txt ファイル（曲名で一致）も検索"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "선택한 폴더에서도 .lrc/.txt 파일(트랙 이름으로 일치)을 조회"
+            "value" : "선택한 폴더에서도 .ttml/.lrc/.txt 파일(트랙 이름으로 일치)을 조회"
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Procurar também ficheiros .lrc/.txt (correspondidos pelo nome da faixa) numa pasta escolhida"
+            "value" : "Procurar também ficheiros .ttml/.lrc/.txt (correspondidos pelo nome da faixa) numa pasta escolhida"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Также искать файлы .lrc/.txt (по имени трека) в выбранной папке"
+            "value" : "Также искать файлы .ttml/.lrc/.txt (по имени трека) в выбранной папке"
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ค้นหาไฟล์ .lrc/.txt (จับคู่ตามชื่อเพลง) ในโฟลเดอร์ที่เลือกด้วย"
+            "value" : "ค้นหาไฟล์ .ttml/.lrc/.txt (จับคู่ตามชื่อเพลง) ในโฟลเดอร์ที่เลือกด้วย"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tìm thêm tệp .lrc/.txt (khớp theo tên bài hát) trong thư mục đã chọn"
+            "value" : "Tìm thêm tệp .ttml/.lrc/.txt (khớp theo tên bài hát) trong thư mục đã chọn"
           }
         },
         "zh" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "同时在所选文件夹中查找 .lrc/.txt 文件（按曲目名称匹配）"
+            "value" : "同时在所选文件夹中查找 .ttml/.lrc/.txt 文件（按曲目名称匹配）"
           }
         }
       }
@@ -34977,6 +34977,83 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "格式优先级"
+          }
+        }
+      }
+    },
+    "settings.integrations.lyrics_plugins.formats_hint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gilt für Anbieterergebnisse und lokale Songtextdateien. Ordner werden weiterhin in ihrer Reihenfolge durchsucht."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Applies to provider results and local lyric files. Folders are still checked in their own order."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se aplica a los resultados de proveedores y a los archivos de letras locales. Las carpetas se siguen revisando en su propio orden."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "S'applique aux résultats des fournisseurs et aux fichiers de paroles locaux. Les dossiers restent consultés dans leur propre ordre."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Si applica ai risultati dei provider e ai file di testo locali. Le cartelle vengono comunque controllate nel loro ordine."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プロバイダーの結果とローカル歌詞ファイルに適用されます。フォルダーは引き続き独自の順序で確認されます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "제공자 결과와 로컬 가사 파일에 적용됩니다. 폴더는 계속 자체 순서대로 확인됩니다."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aplica-se aos resultados dos fornecedores e aos ficheiros de letras locais. As pastas continuam a ser verificadas pela sua própria ordem."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Применяется к результатам провайдеров и локальным файлам текстов. Папки по-прежнему проверяются в своём порядке."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ใช้กับผลลัพธ์จากผู้ให้บริการและไฟล์เนื้อเพลงในเครื่อง โฟลเดอร์ยังคงถูกตรวจสอบตามลำดับของตัวเอง"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Áp dụng cho kết quả từ plugin và tệp lời cục bộ. Các thư mục vẫn được kiểm tra theo thứ tự riêng."
+          }
+        },
+        "zh" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "适用于提供方结果和本地歌词文件。文件夹仍按各自的顺序检查。"
           }
         }
       }
@@ -35757,73 +35834,73 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Auch .lrc/.txt-Dateien in einem Unterordner neben jedem Titel suchen"
+            "value" : "Auch .ttml/.lrc/.txt-Dateien in einem Unterordner neben jedem Titel suchen"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Also look up .lrc/.txt files in a subfolder next to each track"
+            "value" : "Also look up .ttml/.lrc/.txt files in a subfolder next to each track"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Buscar también archivos .lrc/.txt en una subcarpeta junto a cada pista"
+            "value" : "Buscar también archivos .ttml/.lrc/.txt en una subcarpeta junto a cada pista"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Rechercher aussi les fichiers .lrc/.txt dans un sous-dossier près de chaque piste"
+            "value" : "Rechercher aussi les fichiers .ttml/.lrc/.txt dans un sous-dossier près de chaque piste"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cerca anche file .lrc/.txt in una sottocartella vicino a ogni traccia"
+            "value" : "Cerca anche file .ttml/.lrc/.txt in una sottocartella vicino a ogni traccia"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "各トラックの隣にあるサブフォルダー内の .lrc/.txt ファイルも検索"
+            "value" : "各トラックの隣にあるサブフォルダー内の .ttml/.lrc/.txt ファイルも検索"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "각 트랙 옆 하위 폴더에서도 .lrc/.txt 파일을 조회"
+            "value" : "각 트랙 옆 하위 폴더에서도 .ttml/.lrc/.txt 파일을 조회"
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Procurar também ficheiros .lrc/.txt numa subpasta junto a cada faixa"
+            "value" : "Procurar também ficheiros .ttml/.lrc/.txt numa subpasta junto a cada faixa"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Также искать файлы .lrc/.txt в подпапке рядом с каждым треком"
+            "value" : "Также искать файлы .ttml/.lrc/.txt в подпапке рядом с каждым треком"
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ค้นหาไฟล์ .lrc/.txt ในโฟลเดอร์ย่อยข้างแต่ละแทร็กด้วย"
+            "value" : "ค้นหาไฟล์ .ttml/.lrc/.txt ในโฟลเดอร์ย่อยข้างแต่ละแทร็กด้วย"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tìm thêm tệp .lrc/.txt trong thư mục con cạnh mỗi track"
+            "value" : "Tìm thêm tệp .ttml/.lrc/.txt trong thư mục con cạnh mỗi track"
           }
         },
         "zh" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "同时在每个曲目旁的子文件夹中查找 .lrc/.txt 文件"
+            "value" : "同时在每个曲目旁的子文件夹中查找 .ttml/.lrc/.txt 文件"
           }
         }
       }
@@ -35834,73 +35911,73 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lokale Songtextdateien (.lrc/.txt) oder eingebettete Songtexte verwenden, falls verfügbar"
+            "value" : "Lokale Songtextdateien (.ttml/.lrc/.txt) oder eingebettete Songtexte verwenden, falls verfügbar"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Use local lyric files (.lrc/.txt) or embedded lyrics when available"
+            "value" : "Use local lyric files (.ttml/.lrc/.txt) or embedded lyrics when available"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Usar archivos de letras (.lrc/.txt) o letras incrustadas cuando estén disponibles"
+            "value" : "Usar archivos de letras (.ttml/.lrc/.txt) o letras incrustadas cuando estén disponibles"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Utiliser les fichiers de paroles (.lrc/.txt) ou les paroles intégrées lorsqu'ils sont disponibles"
+            "value" : "Utiliser les fichiers de paroles (.ttml/.lrc/.txt) ou les paroles intégrées lorsqu'ils sont disponibles"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Usa file di testo (.lrc/.txt) o testi incorporati quando disponibili"
+            "value" : "Usa file di testo (.ttml/.lrc/.txt) o testi incorporati quando disponibili"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "利用可能な場合はローカル歌詞ファイル（.lrc/.txt）または埋め込み歌詞を使用"
+            "value" : "利用可能な場合はローカル歌詞ファイル（.ttml/.lrc/.txt）または埋め込み歌詞を使用"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "사용 가능한 경우 로컬 가사 파일(.lrc/.txt) 또는 포함된 가사 사용"
+            "value" : "사용 가능한 경우 로컬 가사 파일(.ttml/.lrc/.txt) 또는 포함된 가사 사용"
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Usar ficheiros de letras (.lrc/.txt) ou letras incorporadas quando disponíveis"
+            "value" : "Usar ficheiros de letras (.ttml/.lrc/.txt) ou letras incorporadas quando disponíveis"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Использовать локальные файлы текстов (.lrc/.txt) или встроенные тексты, если доступны"
+            "value" : "Использовать локальные файлы текстов (.ttml/.lrc/.txt) или встроенные тексты, если доступны"
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ใช้ไฟล์เนื้อเพลง (.lrc/.txt) หรือเนื้อเพลงที่ฝังไว้เมื่อมี"
+            "value" : "ใช้ไฟล์เนื้อเพลง (.ttml/.lrc/.txt) หรือเนื้อเพลงที่ฝังไว้เมื่อมี"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dùng tệp lời (.lrc/.txt) hoặc lời nhúng khi có"
+            "value" : "Dùng tệp lời (.ttml/.lrc/.txt) hoặc lời nhúng khi có"
           }
         },
         "zh" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "可用时使用本地歌词文件（.lrc/.txt）或嵌入歌词"
+            "value" : "可用时使用本地歌词文件（.ttml/.lrc/.txt）或嵌入歌词"
           }
         }
       }

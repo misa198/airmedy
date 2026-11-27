@@ -10,7 +10,9 @@ nonisolated protocol LyricRepository: Sendable {
 }
 
 nonisolated protocol LocalLyricsFiles: Sendable {
-    func read(path: String, libraryFolder: AccessibleFolder?, settings: LocalLyricsSettings) async throws -> Lyric?
+    /// Reads the first usable sidecar; within each location, `formats` ranks the candidate files.
+    func read(path: String, libraryFolder: AccessibleFolder?, settings: LocalLyricsSettings,
+              formats: [LyricsFormat]) async throws -> Lyric?
     func writeSidecar(_ result: LyricsSearchResult, path: String, libraryFolder: AccessibleFolder) async throws
 }
 
@@ -38,7 +40,9 @@ nonisolated struct LyricsService: Sendable {
         let stored = try await repository.lyrics(for: track.id)
         if !force, !settings.preferLocal, let provider = stored.provider { return provider }
 
-        let local = try await localFiles.read(path: track.path, libraryFolder: libraryFolder, settings: settings) ?? stored.embedded
+        let formats = await localFormatOrder()
+        let local = try await localFiles.read(path: track.path, libraryFolder: libraryFolder, settings: settings,
+                                              formats: formats) ?? stored.embedded
         if !force, settings.preferLocal, let local { return local }
         if !force, let provider = stored.provider { return provider }
 
@@ -67,10 +71,12 @@ nonisolated struct LyricsService: Sendable {
     /// The desktop-effective lyric without provider lookups, for mobile sync snapshots
     /// (desktop `ResolveForMobileSync`): stored provider content, local sidecars and the
     /// embedded tag ordered by the local-preference setting.
-    func storedLyric(_ track: Track, libraryFolder: AccessibleFolder?, settings: LocalLyricsSettings) async throws -> Lyric? {
+    func storedLyric(_ track: Track, libraryFolder: AccessibleFolder?, settings: LocalLyricsSettings,
+                     formats: [LyricsFormat]) async throws -> Lyric? {
         let stored = try await repository.lyrics(for: track.id)
         if !settings.preferLocal, let provider = stored.provider { return provider }
-        let local = try await localFiles.read(path: track.path, libraryFolder: libraryFolder, settings: settings) ?? stored.embedded
+        let local = try await localFiles.read(path: track.path, libraryFolder: libraryFolder, settings: settings,
+                                              formats: formats) ?? stored.embedded
         return settings.preferLocal ? (local ?? stored.provider) : (stored.provider ?? local)
     }
 
@@ -163,6 +169,19 @@ nonisolated struct LyricsService: Sendable {
     }
 
     func settings() async throws -> LocalLyricsSettings { try await repository.localLyricsSettings() }
+
+    /// The user's global format order, shared with provider ranking. Local lyrics stay readable
+    /// in the default order when the saved preferences cannot be loaded.
+    func localFormatOrder() async -> [LyricsFormat] {
+        do {
+            return try await providers.formatOrder()
+        } catch {
+            if !Task.isCancelled, !(error is CancellationError) {
+                report?("lyrics settings load failed operation=local", error.localizedDescription)
+            }
+            return LyricsPluginPreferences.defaultFormats
+        }
+    }
 
     func selectFolder(_ url: URL) async throws -> AccessibleFolder {
         let selected = try await files.select(url)

@@ -290,13 +290,14 @@ actor MobileLibrarySyncService {
         let analysis = try await repository.syncAnalysisDocuments(trackIDs: tracks.map(\.track.id))
         let analysisEnabled = try await repository.libraryAnalysisEnabled()
         let lyricSettings = try await lyrics.settings()
+        let lyricFormats = await lyrics.localFormatOrder()
         let planID = makeID()
 
         var lyricDocuments: [(String, SyncJSON)] = []
         for document in tracks {
             try Task.checkCancellation()
             guard let lyric = try await lyrics.storedLyric(document.track, libraryFolder: document.folder,
-                                                           settings: lyricSettings) else { continue }
+                                                           settings: lyricSettings, formats: lyricFormats) else { continue }
             lyricDocuments.append((document.track.id, Self.lyricJSON(lyric, trackID: document.track.id)))
         }
 

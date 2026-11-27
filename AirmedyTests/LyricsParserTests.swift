@@ -126,6 +126,27 @@ final class TTMLLyricsParserTests: XCTestCase {
         XCTAssertEqual(result.metadata.first { $0.key == "timingMode" }?.values, ["Word"])
     }
 
+    func testKeepsTimedLinesWithoutITunesKey() throws {
+        let result = try TTMLLyricsParser.parse("""
+        <tt xmlns="http://www.w3.org/ns/ttml" xmlns:itunes="http://music.apple.com/lyric-ttml-internal">
+          <head><metadata><iTunesMetadata xmlns="http://music.apple.com/lyric-ttml-internal">
+            <translations><translation xml:lang="en"><text for="L2">Keyed</text></translation></translations>
+          </iTunesMetadata></metadata></head>
+          <body><div>
+            <p begin="0.000" end="1.000">First</p>
+            <p begin="1.000" end="2.000" itunes:key="L2">Second</p>
+            <p><span begin="2.000" end="2.500">Span</span> <span begin="2.500" end="3.000">timed</span></p>
+            <p>untimed</p>
+          </div></body>
+        </tt>
+        """)
+
+        XCTAssertEqual(result.lines.map(\.words).map { $0.map(\.word).joined() }, ["First", "Second", "Span timed"])
+        XCTAssertEqual(result.lines.map(\.startTime), [0, 1000, 2000])
+        XCTAssertEqual(result.lines.map(\.endTime), [1000, 2000, 3000])
+        XCTAssertEqual(result.lines.map(\.translatedLyric), ["", "Keyed", ""])
+    }
+
     func testRejectsMalformedXML() {
         XCTAssertThrowsError(try TTMLLyricsParser.parse("<tt><body><p>"))
         XCTAssertThrowsError(try TTMLLyricsParser.parse(""))

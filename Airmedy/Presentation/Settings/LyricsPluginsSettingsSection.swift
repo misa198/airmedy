@@ -58,6 +58,9 @@ struct LyricsPluginsSettingsSection: View {
                     Text("settings.integrations.lyrics_plugins.formats")
                         .font(.system(size: 14, weight: .semibold))
                         .accessibilityAddTraits(.isHeader)
+                    Text("settings.integrations.lyrics_plugins.formats_hint")
+                        .font(.system(size: 12))
+                        .foregroundStyle(palette.muted)
                     VStack(spacing: 0) {
                         ForEach(Array(model.formats.enumerated()), id: \.element) { index, format in
                             let name = formatName(format)
