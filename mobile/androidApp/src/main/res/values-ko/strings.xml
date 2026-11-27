@@ -423,6 +423,10 @@
     <string name="playback_background_solid">단색</string>
     <string name="playback_background_living">리빙 아트워크</string>
     <string name="playback_background_helper">%1$s는 GPU 리소스를 더 많이 사용합니다. 성능이 낮은 기기에서는 %2$s을 권장합니다.</string>
+    <string name="playback_living_style">리빙 아트워크 스타일</string>
+    <string name="playback_living_style_mesh">메시 그라데이션</string>
+    <string name="playback_living_style_blurred">흐림</string>
+    <string name="playback_living_style_helper">배경이 리빙 아트워크로 설정된 경우 사용할 애니메이션입니다.</string>
     <string name="app_update_title">업데이트가 있습니다</string>
     <string name="app_update_version">버전 %1$s</string>
     <string name="app_update_no_notes">릴리스 노트가 없습니다.</string>

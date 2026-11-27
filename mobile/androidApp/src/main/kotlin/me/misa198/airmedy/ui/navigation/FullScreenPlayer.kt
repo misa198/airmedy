@@ -63,6 +63,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlin.math.roundToInt
 import me.misa198.airmedy.R
 import me.misa198.airmedy.player.ArtworkCrossfadeTransition
+import me.misa198.airmedy.player.LivingArtworkStyle
 import me.misa198.airmedy.player.PlaybackItem
 import me.misa198.airmedy.player.PlaybackQueueSnapshot
 import me.misa198.airmedy.player.PlaybackState
@@ -86,6 +87,7 @@ internal fun FullScreenPlayer(
     artworkCrossfade: ArtworkCrossfadeTransition? = null,
     blendArtworkDuringCrossfade: Boolean = true,
     livingArtworkBackground: Boolean = true,
+    livingArtworkStyle: LivingArtworkStyle = LivingArtworkStyle.Mesh,
     showQualityBadge: Boolean = true,
     keepScreenOnForLyrics: Boolean = false,
     volume: Float,
@@ -293,7 +295,7 @@ internal fun FullScreenPlayer(
                 isArtworkCrossfading = isArtworkCrossfading,
                 crossfade = activeArtworkCrossfade,
                 livingArtworkBackground = livingArtworkBackground,
-                isPlaying = playbackState is PlaybackState.Playing,
+                livingArtworkStyle = livingArtworkStyle,
                 showArtwork = layoutMode == PlayerLayoutMode.Square && selectedPanel == null,
                 modifier = Modifier
                     .fillMaxSize()

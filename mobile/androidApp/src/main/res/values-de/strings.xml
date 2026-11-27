@@ -431,6 +431,10 @@
     <string name="playback_background_solid">Einfarbig</string>
     <string name="playback_background_living">Lebendiges Artwork</string>
     <string name="playback_background_helper">%1$s benötigt mehr GPU-Ressourcen. Für leistungsschwächere Geräte wird %2$s empfohlen.</string>
+    <string name="playback_living_style">Stil des lebendigen Artworks</string>
+    <string name="playback_living_style_mesh">Mesh-Verlauf</string>
+    <string name="playback_living_style_blurred">Weichgezeichnet</string>
+    <string name="playback_living_style_helper">Animation für Hintergründe, die auf „Lebendiges Artwork“ eingestellt sind.</string>
     <string name="app_update_title">Update verfügbar</string>
     <string name="app_update_version">Version %1$s</string>
     <string name="app_update_no_notes">Keine Versionshinweise verfügbar.</string>

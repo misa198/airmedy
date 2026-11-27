@@ -387,6 +387,9 @@ class MainActivity : ComponentActivity() {
                 initialValue = me.misa198.airmedy.player.CrossfadeSettings(0, 4, true),
             )
             val livingArtworkBackground by playbackPreferences.livingArtworkBackground.collectAsStateWithLifecycle(initialValue = true)
+            val livingArtworkStyle by playbackPreferences.livingArtworkStyle.collectAsStateWithLifecycle(
+                initialValue = me.misa198.airmedy.player.LivingArtworkStyle.Mesh,
+            )
             val showFullscreenQualityBadge by playbackPreferences.showFullscreenQualityBadge.collectAsStateWithLifecycle(initialValue = true)
             val keepScreenOnForLyrics by playbackPreferences.keepScreenOnForLyrics.collectAsStateWithLifecycle(initialValue = false)
             val normalizationSettings by normalizationPreferences.settings.collectAsStateWithLifecycle(
@@ -606,6 +609,8 @@ class MainActivity : ComponentActivity() {
                     onBlendArtworkDuringCrossfadeChanged = playbackController::setBlendArtworkDuringCrossfade,
                     livingArtworkBackground = livingArtworkBackground,
                     onLivingArtworkBackgroundChanged = { enabled -> preferenceScope.launch { playbackPreferences.setLivingArtworkBackground(enabled) } },
+                    livingArtworkStyle = livingArtworkStyle,
+                    onLivingArtworkStyleChanged = { style -> preferenceScope.launch { playbackPreferences.setLivingArtworkStyle(style) } },
                     showFullscreenQualityBadge = showFullscreenQualityBadge,
                     onShowFullscreenQualityBadgeChanged = { enabled -> preferenceScope.launch { playbackPreferences.setShowFullscreenQualityBadge(enabled) } },
                     keepScreenOnForLyrics = keepScreenOnForLyrics,
@@ -637,6 +642,7 @@ class MainActivity : ComponentActivity() {
                 artworkCrossfade = artworkCrossfade,
                 blendArtworkDuringCrossfade = crossfadeSettings.blendArtworkDuringCrossfade,
                 livingArtworkBackground = livingArtworkBackground,
+                livingArtworkStyle = livingArtworkStyle,
                 showFullscreenQualityBadge = showFullscreenQualityBadge,
                 keepScreenOnForLyrics = keepScreenOnForLyrics,
                 systemVolume = systemMusicVolumeState,

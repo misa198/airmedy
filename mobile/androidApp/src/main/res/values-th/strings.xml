@@ -423,6 +423,10 @@
     <string name="playback_background_solid">สีทึบ</string>
     <string name="playback_background_living">อาร์ตเวิร์กมีชีวิต</string>
     <string name="playback_background_helper">%1$s ใช้ทรัพยากร GPU มากกว่า สำหรับอุปกรณ์ที่มีประสิทธิภาพต่ำ แนะนำให้เลือก %2$s</string>
+    <string name="playback_living_style">รูปแบบอาร์ตเวิร์กมีชีวิต</string>
+    <string name="playback_living_style_mesh">ไล่ระดับแบบเมช</string>
+    <string name="playback_living_style_blurred">เบลอ</string>
+    <string name="playback_living_style_helper">ภาพเคลื่อนไหวที่ใช้เมื่อพื้นหลังตั้งเป็นอาร์ตเวิร์กมีชีวิต</string>
     <string name="app_update_title">มีอัปเดตใหม่</string>
     <string name="app_update_version">เวอร์ชัน %1$s</string>
     <string name="app_update_no_notes">ไม่มีบันทึกประจำรุ่น</string>
