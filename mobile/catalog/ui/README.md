@@ -174,7 +174,7 @@ than hard-coded bottom padding.
 | Insight | `InsightContent`, `InsightViewModel` | Derived listening/library analytics; filters and periods stay in the ViewModel. |
 | Library | `LibraryContent` and `Library*Content/ViewModel` | Virtualized lists; sort, filter, and page state belong to the ViewModel. |
 | Details | `Album/Artist/Genre/Composer/PlaylistDetailsContent` | ID selection is in `AppUiState`; playback builds its queue through the ViewModel/controller. |
-| Settings | `SettingsContent`, `AppearanceContent`, playback/sync/integration screens | Preferences and Android adapters are in the host/ViewModel. Lyrics Settings groups the source and glow above the Providers and Formats cards. Desktop sync remains the default source. |
+| Settings | `SettingsContent`, `AppearanceContent`, playback/sync/integration screens | Preferences and Android adapters are in the host/ViewModel. Lyrics Settings shows the source above the Providers and Formats cards. Desktop sync remains the default source. |
 | Player | `MiniPlayer`, `FullScreenPlayer`, Queue/Lyrics panels | Render `PlaybackModel`; all mutations use playback actions. |
 
 Mood Radio is enabled only by the active sync manifest's
@@ -203,6 +203,11 @@ plan activates, when its synced replacement is already available.
 
 The Sync settings page provides a single ActionList FAQ row and, when the active snapshot enables library analysis, its library-analysis percentage. It emits
 `AppIntent.OpenExternalUrl`; the Android host owns opening the browser.
+
+About shows the installed version and links to the GitHub repository, the app
+license, and third-party licenses. Tapping Third-Party Licenses below License
+asks the Android host to open the repository's `NOTICES` file in the browser.
+[AboutContent](../../androidApp/src/main/kotlin/me/misa198/airmedy/ui/screens/AboutContent.kt)
 
 ## Shared composables
 
@@ -600,8 +605,9 @@ holds backward corrections under 250ms.
 
 Karaoke uses one text layout per line with complementary sung/unsung clips, so
 wrapped words fill continuously; unsung text is 35% inside the row opacity and
-brightens while browsing. Glow (Lyrics Settings, default off) is a blurred,
-clipped copy that fades 500ms after each word. The languages button sits at the
+brightens while browsing. Lyrics Glow appears below Keep Screen On in Playback
+Settings and defaults to off. When enabled, it draws a blurred, clipped copy
+that fades 500ms after each word. The languages button sits at the
 bottom-right only when the lyric has translations or romanizations. Its menu
 matches the track context menu: 272dp `AnchoredPopupMenu` with the fullscreen
 haze state, `ContextActionMenu` rows led by an Abc (romanization) or Translate

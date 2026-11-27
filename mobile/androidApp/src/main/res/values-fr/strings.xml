@@ -254,11 +254,7 @@
     <string name="about_version">Version</string>
     <string name="about_github">GitHub</string>
     <string name="about_license">Licence</string>
-    <string name="about_sponsor">Soutenir Airmedy</string>
-    <string name="about_sponsor_github">GitHub Sponsors</string>
-    <string name="about_sponsor_kofi">Ko-fi</string>
-    <string name="about_sponsor_bmac">Buy Me a Coffee</string>
-    <string name="about_sponsor_patreon">Patreon</string>
+    <string name="about_third_party_licenses">Licences tierces</string>
     <string name="theme_system">Système</string>
     <string name="theme_light">Clair</string>
     <string name="theme_dark">Sombre</string>

@@ -336,8 +336,9 @@ owns `LrcLyricsParser`, `TtmlLyricsParser` (with a DTD-free XML reader),
   row; a line-timed active row scales 1.06. Duet lines align right, background
   vocals use 60% of the main size.
 - Karaoke sweep applies only to word-timed TTML, as on macOS; word-synced LRC
-  stays line-timed. The off-by-default Lyrics glow setting adds a glow to the
-  sung region.
+  stays line-timed. In Playback Settings, Lyrics glow sits below Keep screen on
+  while viewing lyrics. It defaults to off and adds a glow to the sung region
+  when enabled.
 - Translations and romanizations come from the lyric (TTML head or inline
   content, LRC follow-up lines). The fullscreen languages button selects one
   of each; the choice carries across tracks. Word-timed romanization aligns

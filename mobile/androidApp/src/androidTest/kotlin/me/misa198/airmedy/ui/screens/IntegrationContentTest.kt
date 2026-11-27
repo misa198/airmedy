@@ -15,12 +15,12 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
+import me.misa198.airmedy.R
 import me.misa198.airmedy.lastfm.LastFmStatus
 import me.misa198.airmedy.lyrics.LyricsFormat
 import me.misa198.airmedy.lyrics.LyricsPluginPreferences
 import me.misa198.airmedy.lyrics.LyricsPluginSettingsAction
 import me.misa198.airmedy.lyrics.LyricsPluginSettingsState
-import me.misa198.airmedy.lyrics.LyricsSettings
 import me.misa198.airmedy.lyrics.LyricsSource
 import me.misa198.airmedy.settings.ThemeMode
 import me.misa198.airmedy.ui.theme.AirmedyTheme
@@ -84,9 +84,8 @@ class IntegrationContentTest {
         composeTestRule.setContent {
             AirmedyTheme(themeMode = ThemeMode.Dark) {
                 LyricsContent(
-                    settings = LyricsSettings(),
+                    preferredSource = LyricsSource.Desktop,
                     onSourceChanged = { source = it },
-                    onGlowChanged = {},
                 )
             }
         }
@@ -94,23 +93,8 @@ class IntegrationContentTest {
         composeTestRule.onNodeWithText("Desktop sync").performClick()
         composeTestRule.onNodeWithText("Auto fetch").performClick()
         assertEquals(LyricsSource.AutoFetch, source)
-    }
-
-    @Test
-    fun glowSettingReportsItsNewValue() {
-        var enabled = false
-        composeTestRule.setContent {
-            AirmedyTheme(themeMode = ThemeMode.Dark) {
-                LyricsContent(
-                    settings = LyricsSettings(),
-                    onSourceChanged = {},
-                    onGlowChanged = { enabled = it },
-                )
-            }
-        }
-
-        composeTestRule.onNodeWithText("Lyrics glow").performClick()
-        assertTrue(enabled)
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        composeTestRule.onNodeWithText(context.getString(R.string.lyrics_glow)).assertDoesNotExist()
     }
 
     @Test
