@@ -19,7 +19,9 @@ struct AirmedyApp: App {
 
         let appearance = AppearanceState(preferences: Self.layoutPreferences)
         _appearance = State(initialValue: appearance)
-        let storage = AppBootstrap(store: SQLiteStore(), url: Self.testDatabaseURL)
+        let storage = AppBootstrap(store: SQLiteStore(), url: Self.testDatabaseURL) {
+            Locale(identifier: appearance.language.rawValue)
+        }
         _storage = State(initialValue: storage)
         let appPlayer = PlaybackModel(service: storage.playback, library: storage.library)
         _appPlayer = State(initialValue: appPlayer)

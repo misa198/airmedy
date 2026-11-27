@@ -149,6 +149,34 @@ permutation and updates original order when shuffle is off.
 [PlaybackQueue](../../Airmedy/Domain/Playback/PlaybackQueue.swift) ·
 [PlaybackQueueTests](../../AirmedyTests/PlaybackQueueTests.swift)
 
+## Track change notifications
+
+Playback settings enable **Track change notifications** by default.
+`PlaybackService` sends one notification when playback automatically moves to
+a different library track. This covers a fresh load at natural end, a preloaded
+handoff, and the start of a crossfade. Manual navigation and Repeat One are
+silent.
+
+For example, when A crossfades into B, the notification appears as B becomes
+current. If B is `Evening Mix` by Ada and Bao on `Live`, the title is
+`Evening Mix` and the body is `Ada, Bao • Live`. A missing title falls back to
+the filename without its extension, then to a localized unknown-track label.
+The body uses library artist names when available, then the raw artist tags.
+Missing artist and album labels follow the app's language.
+
+`MacTrackNotifier` requests alert permission on the first eligible transition
+if macOS has yet to record a decision. Notifications are silent and include
+cached cover art when available. The adapter stages the artwork in a temporary
+file because macOS can move the attachment. Permission denial and delivery
+errors leave playback running. While Airmedy is active, it requests a banner
+and a Notification Center entry. Clicking the notification brings the main
+window forward or reopens it through the existing window action.
+[PlaybackService](../../Airmedy/Application/Playback/PlaybackService.swift) ·
+[MacTrackNotifier](../../Airmedy/Infrastructure/Audio/MacTrackNotifier.swift) ·
+[AppLifecycle](../../Airmedy/App/AppLifecycle.swift) ·
+[PlaybackCrossfadeTests](../../AirmedyTests/PlaybackCrossfadeTests.swift) ·
+[TrackNotificationTests](../../AirmedyTests/TrackNotificationTests.swift)
+
 ## Gapless advance
 
 After loading a track, the service asks the adapter to enqueue the immediate
