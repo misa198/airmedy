@@ -31,6 +31,8 @@ flowchart LR
 
 Settings commands use the focused scene's `MainLayoutState` when available. With the main window closed, pressing `⌘,` records a pending General request and opens `main`. `ContentView` consumes the request on appearance, so Settings opens inside the main window. Playback menu commands use the app-scoped model and become enabled when storage is ready. [AirmedyApp](../../Airmedy/AirmedyApp.swift) · [ContentView](../../Airmedy/Presentation/Layout/ContentView.swift)
 
+Right-click the mini player's controls in normal or compact mode to open the current track's menu. That menu and the Up Next track menu omit Track Info, Find Lyrics, Go to Album, Go to Artist, and Edit Metadata. For example, right-clicking the play/pause button shows Refresh Lyrics and Show in Finder. The main window's queue offers all five actions. [MiniPlayerView](../../Airmedy/Presentation/MiniPlayer/MiniPlayerView.swift) · [QueueDrawer](../../Airmedy/Presentation/Playback/QueueDrawer.swift) · [TrackContextMenu](../../Airmedy/Presentation/Playback/TrackContextMenu.swift)
+
 `AppAppearance` supplies the theme palette and locale to the main and mini player hosts. Native library views take appearance and cell configuration from their SwiftUI callers. The tray resolves its icon and panel themes from tray preferences and takes its language from app appearance. For example, changing the app language updates the main player footer and the tray's Show Airmedy label while the tray retains its configured theme. [AppAppearance](../../Airmedy/Presentation/Shared/Theme/ThemePalette.swift) · [AlbumsView](../../Airmedy/Presentation/Library/AlbumsView.swift) · [TrayController](../../Airmedy/Presentation/Tray/TrayController.swift)
 
 ## Pause from the tray while the mini player is open

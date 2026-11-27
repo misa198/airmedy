@@ -11,7 +11,8 @@ struct CurrentTrackContextMenu: ViewModifier {
     let player: PlaybackModel?
     let allowsFavorites: Bool
     let playlists: PlaylistService?
-    let open: (SidebarDestination) -> Void
+    var showsMainWindowActions = true
+    let open: ((SidebarDestination) -> Void)?
 
     func body(content: Content) -> some View {
         content
@@ -22,6 +23,7 @@ struct CurrentTrackContextMenu: ViewModifier {
                         let actions = TrackContextMenu.Actions(track: track, selection: [track], model: player,
                                                                allowsFavorites: allowsFavorites, open: open,
                                                                openTrackInfo: openTrackInfo,
+                                                               showsMainWindowActions: showsMainWindowActions,
                                                                showsRefreshLyrics: true)
                         TrackContextMenu.present(actions, playlists: playlists, createPlaylist: createPlaylist?.handler,
                                                  at: point, palette: palette, locale: locale, reduceMotion: reduceMotion,
@@ -108,6 +110,7 @@ struct TrackContextMenu: View {
         let open: ((SidebarDestination) -> Void)?
         let openTrackInfo: OpenTrackInfoAction?
         var isQueue = false
+        var showsMainWindowActions = true
         var showsRefreshLyrics = false
         var playlist: Playlist?
         enum Group { case entity, album }
@@ -143,7 +146,7 @@ struct TrackContextMenu: View {
                     model.enqueueTableTracks(toAppend, next: false)
                 })
             }
-            if !multiple {
+            if !multiple && showsMainWindowActions {
                 items.append(.init(title: "context_menu.track_info", icon: "info.circle",
                                    isEnabled: openTrackInfo != nil, dividerBefore: true) {
                     openTrackInfo?(track)
@@ -151,19 +154,20 @@ struct TrackContextMenu: View {
             }
             if showsRefreshLyrics || isQueue {
                 items.append(.init(title: "context_menu.refresh_lyrics", icon: "arrow.clockwise",
-                                   isEnabled: model.canFindLyrics && isCurrent && !multiple) {
+                                   isEnabled: model.canFindLyrics && isCurrent && !multiple,
+                                   dividerBefore: !showsMainWindowActions) {
                     model.refreshLyrics(track.id)
                 })
             }
-            if !multiple {
+            if !multiple && showsMainWindowActions {
                 items.append(.init(title: "context_menu.find_lyrics", icon: "magnifyingglass",
                                    isEnabled: model.canFindLyrics && findLyrics != nil) { findLyrics?() })
-                if model.snapshot.analysisEnabled {
-                    items.append(.init(title: "context_menu.start_mood_radio", icon: "dot.radiowaves.left.and.right",
-                                       dividerBefore: true) {
-                        model.startMoodRadio(track.id)
-                    })
-                }
+            }
+            if !multiple && model.snapshot.analysisEnabled {
+                items.append(.init(title: "context_menu.start_mood_radio", icon: "dot.radiowaves.left.and.right",
+                                   dividerBefore: true) {
+                    model.startMoodRadio(track.id)
+                })
             }
             if group != .entity {
                 let removingFavorite = !multiple && track.isFavorite
@@ -180,7 +184,7 @@ struct TrackContextMenu: View {
                 items.append(.init(title: "context_menu.add_to_playlist", icon: "music.note.list",
                                    isEnabled: !playlistItems.isEmpty, submenu: playlistItems))
             }
-            if !multiple {
+            if !multiple && showsMainWindowActions {
                 let album: String? = track.albumID.flatMap { $0.isEmpty ? nil : $0 }
                 items.append(.init(title: "context_menu.go_to_album", icon: "opticaldisc",
                                    isEnabled: album != nil && open != nil, dividerBefore: true) {
@@ -198,8 +202,11 @@ struct TrackContextMenu: View {
                     if let editMetadata { editMetadata() }
                     else { model.editMetadataTrack = track }
                 })
+            }
+            if !multiple {
                 items.append(.init(title: "context_menu.show_in_explorer", icon: "folder",
-                                   isEnabled: track.path.hasPrefix("/") && !track.path.contains("\0")) {
+                                   isEnabled: track.path.hasPrefix("/") && !track.path.contains("\0"),
+                                   dividerBefore: !showsMainWindowActions) {
                     NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: track.path, isDirectory: false)])
                 })
             }

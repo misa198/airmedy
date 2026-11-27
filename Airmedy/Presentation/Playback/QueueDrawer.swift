@@ -21,7 +21,7 @@ struct QueueDrawer: View {
     let playlists: PlaylistService?
     let open: ((SidebarDestination) -> Void)?
     let close: () -> Void
-    var compactHeader = false
+    var isMiniPlayer = false
 
     private struct RowStyle: Equatable {
         let currentID: String?
@@ -47,7 +47,7 @@ struct QueueDrawer: View {
         .disabled(currentID == nil)
         .accessibilityIdentifier("queue.scrollToCurrent")
         VStack(spacing: 0) {
-            if !compactHeader {
+            if !isMiniPlayer {
                 DrawerHeader(panel: .queue, count: tracks.count, moodRadioActive: player.snapshot.moodRadioActive, close: close) {
                     revealButton
                 }
@@ -101,7 +101,8 @@ struct QueueDrawer: View {
     private func showContextMenu(_ track: Track, at point: CGPoint, onDismiss: @escaping () -> Void) {
         let actions = TrackContextMenu.Actions(track: track, selection: [track], model: player,
                                                allowsFavorites: library != nil, open: open,
-                                               openTrackInfo: openTrackInfo, isQueue: true)
+                                               openTrackInfo: openTrackInfo, isQueue: true,
+                                               showsMainWindowActions: !isMiniPlayer)
         TrackContextMenu.present(actions, playlists: playlists, createPlaylist: createPlaylist?.handler,
                                  at: point, palette: palette, locale: locale, reduceMotion: reduceMotion,
                                  using: menu, onDismiss: onDismiss)

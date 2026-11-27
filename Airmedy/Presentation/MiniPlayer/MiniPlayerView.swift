@@ -41,13 +41,15 @@ struct MiniPlayerView: View {
                                       lyricsLanguageMenu: languageMenu,
                                       languageMenuOpen: languageMenu != nil && languageMenuOpen,
                                       selectPanel: selectPanel, close: close, togglePin: togglePin)
+                    .modifier(CurrentTrackContextMenu(player: player, allowsFavorites: library != nil, playlists: playlists,
+                                                      showsMainWindowActions: false, open: nil))
                 // The panel region follows the native window resize.
                 ZStack(alignment: .top) {
                     if layout.selectedPanel == .queue, contentHeight > 0 {
                         VStack(spacing: 0) {
                             Rectangle().fill(palette.separator).frame(height: 1)
                             QueueDrawer(player: player, library: library, playlists: playlists,
-                                        open: nil, close: closePanel, compactHeader: true)
+                                        open: nil, close: closePanel, isMiniPlayer: true)
                                 .frame(height: max(0, contentHeight - 1))
                         }
                         .opacity(min(1, panelHeight / 200))

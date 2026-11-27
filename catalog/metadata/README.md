@@ -41,7 +41,7 @@ import writes embedded lyrics to SQLite when the tag is nonempty.
 
 ## Explicit metadata editing
 
-Edit Metadata opens from the track context menu. The editor resolves the track
+Edit Metadata opens from the track context menu in the main window. The editor resolves the track
 by library ID, rereads the file under its watched folder's access, and loads the
 raw tag values into the draft. Save becomes available after a successful load.
 Cancel discards the draft. Save accepts empty or valid partial dates and
