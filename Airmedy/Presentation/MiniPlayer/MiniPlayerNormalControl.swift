@@ -10,19 +10,16 @@ struct MiniPlayerNormalControl: View {
         GeometryReader { geometry in
             ZStack {
                 palette.background
-                if let artwork = player.artwork {
-                    Image(nsImage: artwork)
-                        .resizable()
-                        .scaledToFill()
-                        .frame(width: geometry.size.width, height: geometry.size.height)
-                        .clipped()
-                        .accessibilityHidden(true)
-                } else {
-                    Image(systemName: "music.note")
-                        .font(.system(size: 56))
-                        .foregroundStyle(palette.muted)
-                        .accessibilityHidden(true)
+                PlaybackArtworkImage(image: player.artwork, crossfade: player.snapshot.crossfade,
+                                     currentID: player.snapshot.current?.id) {
+                    palette.background.overlay {
+                        Image(systemName: "music.note")
+                            .font(.system(size: 56))
+                            .foregroundStyle(palette.muted)
+                    }
                 }
+                .frame(width: geometry.size.width, height: geometry.size.height)
+                .accessibilityHidden(true)
 
                 if showsOverlay {
                     ZStack(alignment: .bottom) {

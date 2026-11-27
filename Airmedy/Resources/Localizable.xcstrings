@@ -40223,73 +40223,73 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bei einem Titelübergang mit Überblendung wechselt das Cover im Vollbildplayer in 4 Sekunden."
+            "value" : "Bei einem Titelübergang mit Überblendung wechselt das Cover im Vollbildplayer und im Mini-Player mit normalen Steuerelementen in 4 Sekunden."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Blend artwork in the fullscreen player over 4 seconds when tracks crossfade."
+            "value" : "Blend artwork over 4 seconds in the fullscreen player and in the mini player with normal controls when tracks crossfade."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Funde las portadas en 4 segundos en el reproductor a pantalla completa cuando se solapan las pistas."
+            "value" : "Funde las portadas en 4 segundos en el reproductor a pantalla completa y en el minirreproductor con controles normales cuando se solapan las pistas."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lors d’un fondu enchaîné, les pochettes se fondent en 4 secondes dans le lecteur plein écran."
+            "value" : "Lors d’un fondu enchaîné, les pochettes se fondent en 4 secondes dans le lecteur plein écran et dans le mini-lecteur avec les commandes normales."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Durante la dissolvenza tra i brani, le copertine si fondono in 4 secondi nel lettore a schermo intero."
+            "value" : "Durante la dissolvenza tra i brani, le copertine si fondono in 4 secondi nel lettore a schermo intero e nel mini player con i controlli normali."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "曲をクロスフェードするとき、全画面プレーヤーのアートワークを4秒かけて切り替えます。"
+            "value" : "曲をクロスフェードするとき、全画面プレーヤーと通常コントロール表示のミニプレーヤーでアートワークを4秒かけて切り替えます。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "곡이 크로스페이드될 때 전체 화면 플레이어의 아트워크를 4초에 걸쳐 전환합니다."
+            "value" : "곡이 크로스페이드될 때 전체 화면 플레이어와 일반 제어 모드의 미니 플레이어에서 아트워크를 4초에 걸쳐 전환합니다."
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mescla as capas em 4 segundos no player em tela cheia quando há crossfade entre faixas."
+            "value" : "Mescla as capas em 4 segundos no player em tela cheia e no miniplayer com controles normais quando há crossfade entre faixas."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "При плавном переходе между треками обложки в полноэкранном проигрывателе сменяются за 4 секунды."
+            "value" : "При плавном переходе между треками обложки сменяются за 4 секунды в полноэкранном проигрывателе и в мини-плеере с обычными элементами управления."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "เปลี่ยนภาพปกในเครื่องเล่นเต็มหน้าจออย่างนุ่มนวลภายใน 4 วินาทีเมื่อเพลงครอสเฟด"
+            "value" : "เปลี่ยนภาพปกในเครื่องเล่นเต็มหน้าจอและเครื่องเล่นขนาดเล็กที่ใช้ตัวควบคุมปกติอย่างนุ่มนวลภายใน 4 วินาทีเมื่อเพลงครอสเฟด"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hòa trộn ảnh bìa trong 4 giây ở trình phát toàn màn hình khi chuyển bài mượt."
+            "value" : "Hòa trộn ảnh bìa trong 4 giây khi chuyển bài mượt ở trình phát toàn màn hình và trình phát thu nhỏ dùng bộ điều khiển thường."
           }
         },
         "zh" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "曲目交叉淡入淡出时，全屏播放器中的封面会在 4 秒内渐变切换。"
+            "value" : "曲目交叉淡入淡出时，全屏播放器和使用普通控件的迷你播放器会在 4 秒内渐变切换封面。"
           }
         }
       }

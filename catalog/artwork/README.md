@@ -126,6 +126,15 @@ only the current request. If the new cover is missing, the fullscreen cover
 shows a music-note placeholder once the read finishes. An empty key clears
 both images immediately.
 
+The fullscreen player and the mini player's normal controls share the
+**Blend artwork during crossfade** preference. For example, if track B's
+cover arrives while audio is still fading from A to B, the view blends in
+B's cover over four seconds. With the preference off or Reduce Motion on,
+the cover swaps immediately. The compact controls and lyrics backgrounds
+display the current cover as it becomes available.
+[PlaybackArtworkImage](../../Airmedy/Presentation/Playback/PlaybackArtworkImage.swift) ·
+[MiniPlayerNormalControl](../../Airmedy/Presentation/MiniPlayer/MiniPlayerNormalControl.swift)
+
 ## Reusing an AppKit album cell
 
 [AlbumListCell](../../Airmedy/Presentation/Library/AlbumListCell.swift)

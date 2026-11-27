@@ -246,7 +246,7 @@ final class AirmedyUITests: XCTestCase {
         XCTAssertTrue(open.waitForExistence(timeout: 10))
         let main = app.windows.containing(.button, identifier: "player.miniPlayer").firstMatch
         open.click()
-        let mini = app.windows["miniPlayer.window"]
+        let mini = app.descendants(matching: .any)["miniPlayer.window"]
         XCTAssertTrue(mini.waitForExistence(timeout: 5))
         XCTAssertTrue(main.waitForNonExistence(timeout: 5))
         func waitForHeight(_ height: CGFloat) {

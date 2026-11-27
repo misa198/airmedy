@@ -94,7 +94,7 @@ final class AppearanceState {
     static let lyricsBackgroundKey = "appearance.lyricsBackground"
     static let livingArtworkStyleKey = "appearance.livingArtworkStyle"
     static let fullscreenLyricsGlowKey = "appearance.fullscreenLyricsGlow"
-    static let fullscreenArtworkCrossfadeKey = "appearance.fullscreenArtworkCrossfade"
+    static let artworkCrossfadeKey = "appearance.fullscreenArtworkCrossfade"
     static let languageKey = "appearance.language"
     static let themeKey = "appearance.theme"
     static let primaryKey = "appearance.primaryColor"
@@ -114,9 +114,8 @@ final class AppearanceState {
     var fullscreenLyricsGlow: Bool {
         didSet { preferences.set(fullscreenLyricsGlow, forKey: Self.fullscreenLyricsGlowKey) }
     }
-    /// Enables a four-second fullscreen artwork blend during track crossfades.
-    var fullscreenArtworkCrossfade: Bool {
-        didSet { preferences.set(fullscreenArtworkCrossfade, forKey: Self.fullscreenArtworkCrossfadeKey) }
+    var artworkCrossfade: Bool {
+        didSet { preferences.set(artworkCrossfade, forKey: Self.artworkCrossfadeKey) }
     }
 
     var language: AppLanguage {
@@ -130,7 +129,7 @@ final class AppearanceState {
     init(preferences: UserDefaults) {
         self.preferences = preferences
         fullscreenLyricsGlow = preferences.object(forKey: Self.fullscreenLyricsGlowKey) as? Bool ?? true
-        fullscreenArtworkCrossfade = preferences.object(forKey: Self.fullscreenArtworkCrossfadeKey) as? Bool ?? true
+        artworkCrossfade = preferences.object(forKey: Self.artworkCrossfadeKey) as? Bool ?? true
         fullscreenBackground = ArtworkBackgroundMode(rawValue: preferences.string(forKey: Self.fullscreenBackgroundKey) ?? "") ?? .living
         lyricsBackground = ArtworkBackgroundMode(rawValue: preferences.string(forKey: Self.lyricsBackgroundKey) ?? "") ?? .living
         livingArtworkStyle = LivingArtworkStyle(rawValue: preferences.string(forKey: Self.livingArtworkStyleKey) ?? "") ?? .mesh
