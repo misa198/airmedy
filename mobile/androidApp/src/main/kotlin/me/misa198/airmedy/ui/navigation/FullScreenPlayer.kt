@@ -161,7 +161,7 @@ internal fun FullScreenPlayer(
     val artwork = rememberFullscreenArtwork(item.artworkPath)
     val activeArtworkCrossfade = artworkCrossfade.takeIf { blendArtworkDuringCrossfade }
     val incomingArtwork = rememberFullscreenArtwork(activeArtworkCrossfade?.toArtworkPath, keepPrevious = false)
-    val crossfadeProgress = rememberArtworkCrossfadeProgress(artworkCrossfade)
+    val crossfadeProgress = rememberArtworkCrossfadeProgress(activeArtworkCrossfade)
     // The service announces the visual transition before it promotes the
     // playback item. Freeze the currently visible cover then, so decoding the
     // incoming cover never replaces it with a blank layer or a full-opacity

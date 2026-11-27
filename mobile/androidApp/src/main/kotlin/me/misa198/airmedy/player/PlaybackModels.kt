@@ -95,8 +95,11 @@ internal data class ArtworkCrossfadeTransition(
     val id: Long,
     val fromArtworkPath: String?,
     val toArtworkPath: String?,
-    val durationMs: Long,
-)
+    val startedAtElapsedMs: Long,
+) {
+    fun progressAt(elapsedRealtimeMs: Long): Float =
+        ((elapsedRealtimeMs - startedAtElapsedMs) / 4_000f).coerceIn(0f, 1f)
+}
 
 sealed interface PlaybackState {
     data object Idle : PlaybackState

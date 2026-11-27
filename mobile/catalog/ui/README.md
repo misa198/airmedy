@@ -326,6 +326,11 @@ The shadow uses the themed player backdrop and sits outside the image clip, so
 artwork crossfades share one stable silhouette. `FullScreenPlayerArtworkTest`
 compares pixels outside the cover for Living/Solid in Light and Dark themes.
 
+With Blend artwork and background enabled, the fullscreen cover and fallback
+gradient blend for four seconds from the start of an automatic audio crossfade.
+For example, a two-second audio overlap ends halfway through the artwork blend,
+and an eight-second overlap continues after the artwork blend finishes.
+
 When Living artwork is selected, Playback Settings shows a second labeled card,
 Living artwork style, with Mesh gradient and Blurred radio rows and a helper
 line. It persists in `PlaybackPreferences` under `living_artwork_style` using
