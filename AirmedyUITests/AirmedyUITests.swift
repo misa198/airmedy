@@ -1056,7 +1056,7 @@ final class AirmedyUITests: XCTestCase {
         let menu = menus["Navigation"]
         let menuTitles = menus.allElementsBoundByIndex.map(\.title)
         let editIndex = try XCTUnwrap(menuTitles.firstIndex(of: "Edit"))
-        XCTAssertEqual(Array(menuTitles.dropFirst(editIndex).prefix(4)), ["Edit", "Playback", "Navigation", "Window"])
+        XCTAssertEqual(Array(menuTitles.dropFirst(editIndex).prefix(5)), ["Edit", "Playback", "Audio", "Navigation", "Window"])
         XCTAssertFalse(menuTitles.contains("View"))
 
         menu.click()
@@ -1136,8 +1136,7 @@ final class AirmedyUITests: XCTestCase {
             } else if key == "integrations" {
                 XCTAssertTrue(app.staticTexts["Last.fm"].exists)
             } else if key == "playback" {
-                XCTAssertTrue(app.staticTexts["General"].exists)
-                XCTAssertTrue(app.staticTexts["Equalizer"].exists)
+                XCTAssertFalse(app.buttons["equalizer.open"].exists)
             } else if key == "mobile_devices" {
                 XCTAssertTrue(app.scrollViews["settings.mobile_devices"].exists)
             } else if key == "general" {
@@ -1199,7 +1198,10 @@ final class AirmedyUITests: XCTestCase {
         let reorder = app.descendants(matching: .any)["settings.lyricsPlugins.reorder.LRC"].firstMatch
         XCTAssertEqual(reorder.label, "Đổi thứ tự Lời đồng bộ (LRC)")
 
-        app.buttons["settings.category.playback"].click()
+        let audioMenu = app.menuBars.menuBarItems["Âm thanh"]
+        audioMenu.click()
+        audioMenu.menuItems["Bộ cân bằng âm"].click()
+        XCTAssertTrue(app.windows["Bộ cân bằng âm"].waitForExistence(timeout: 5))
         let profiles = app.buttons["equalizer.profilePicker"]
         XCTAssertTrue(profiles.waitForExistence(timeout: 5))
         XCTAssertEqual(profiles.value as? String, "Phẳng")
@@ -1224,7 +1226,56 @@ final class AirmedyUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Hủy"].exists)
     }
 
-    func testEqualizerPreampCanBeDragged() {
+    func testAudioMenuTogglesSharePlaybackSettings() {
+        let app = XCUIApplication()
+        app.launchEnvironment["AIRMEDY_UI_TEST_PREFERENCES"] = "Airmedy.AudioMenu.\(UUID().uuidString)"
+        app.launchArguments = ["-AppleLanguages", "(en)", "-ApplePersistenceIgnoreState", "YES"]
+        app.launch()
+        defer { app.terminate() }
+
+        XCTAssertTrue(app.buttons["sidebar.settings"].waitForExistence(timeout: 5))
+        let audio = app.menuBars.menuBarItems["Audio"]
+        let normalization = audio.menuItems["Volume Normalization"]
+        audio.click()
+        XCTAssertTrue(normalization.exists)
+        XCTAssertFalse(normalization.isEnabled)
+        audio.menuItems["Prevent sleep while playing"].click()
+        audio.click()
+        audio.menuItems["Crossfade"].click()
+
+        app.buttons["sidebar.settings"].click()
+        app.buttons["settings.category.library"].click()
+        let analysis = app.descendants(matching: .any)["analysis.enabled"].firstMatch
+        XCTAssertTrue(analysis.waitForExistence(timeout: 5))
+        if !analysis.isHittable {
+            app.descendants(matching: .any)["library.settings"].firstMatch.scroll(byDeltaX: 0, deltaY: -350)
+        }
+        analysis.click()
+        audio.click()
+        XCTAssertTrue(normalization.wait(for: \.isEnabled, toEqual: true, timeout: 5))
+        normalization.click()
+
+        app.buttons["settings.category.playback"].click()
+        let toggles = [
+            ("Prevent sleep while playing", "playback.preventSleep"),
+            ("Crossfade", "playback.crossfade"),
+            ("Volume Normalization", "playback.normalization")
+        ]
+        for (title, identifier) in toggles {
+            let setting = app.descendants(matching: .any)[identifier].firstMatch
+            XCTAssertTrue(setting.waitForExistence(timeout: 5), title)
+            XCTAssertTrue(NSPredicate { _, _ in
+                (setting.value as? NSNumber)?.boolValue == true || setting.value as? String == "1"
+            }.evaluateEventually(timeout: 5), title)
+            audio.click()
+            audio.menuItems[title].click()
+            XCTAssertTrue(NSPredicate { _, _ in
+                (setting.value as? NSNumber)?.boolValue == false || setting.value as? String == "0"
+            }.evaluateEventually(timeout: 5), title)
+        }
+    }
+
+    func testEqualizerPreampCanBeDragged() throws {
         let app = XCUIApplication()
         app.launchEnvironment["AIRMEDY_UI_TEST_PREFERENCES"] = "Airmedy.EqualizerUITests.\(UUID().uuidString)"
         app.launchArguments = ["-AppleLanguages", "(en)", "-ApplePersistenceIgnoreState", "YES"]
@@ -1232,22 +1283,41 @@ final class AirmedyUITests: XCTestCase {
         defer { app.terminate() }
 
         XCTAssertTrue(app.buttons["sidebar.settings"].waitForExistence(timeout: 5))
-        app.buttons["sidebar.settings"].click()
-        app.buttons["settings.category.playback"].click()
-        let enabled = app.buttons["equalizer.powerButton"]
+        let window = app.windows["Equalizer"]
+        XCTAssertFalse(window.exists)
+        let audioMenu = app.menuBars.menuBarItems["Audio"]
+        audioMenu.click()
+        audioMenu.menuItems["Equalizer"].click()
+        XCTAssertTrue(window.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.windows["Airmedy"].exists)
+        let enabled = window.buttons["equalizer.powerButton"]
         XCTAssertTrue(enabled.waitForExistence(timeout: 5))
         enabled.click()
         XCTAssertTrue(enabled.isSelected)
-        let preamp = app.sliders["Preamp"]
+        let preamp = window.sliders["Preamp"]
         XCTAssertTrue(preamp.waitForExistence(timeout: 5))
-        let before = Double(preamp.value as? String ?? "")
+        func preampGain() -> Double? {
+            let value = preamp.value
+            return (value as? NSNumber)?.doubleValue ?? Double(value as? String ?? "")
+        }
+        let before = try XCTUnwrap(preampGain())
         preamp.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
             .press(forDuration: 0.1, thenDragTo: preamp.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)))
-        let after = Double(preamp.value as? String ?? "")
-        XCTAssertNotNil(before)
-        XCTAssertNotNil(after)
-        XCTAssertGreaterThan(after ?? 0, before ?? 0)
-        XCTAssertLessThan(after ?? 12, 12)
+        let after = try XCTUnwrap(preampGain())
+        XCTAssertGreaterThan(after, before)
+        XCTAssertLessThan(after, 12)
+
+        audioMenu.click()
+        audioMenu.menuItems["Equalizer"].click()
+        XCTAssertEqual(app.windows.matching(identifier: "Equalizer").count, 1)
+        window.buttons[XCUIIdentifierCloseWindow].click()
+        XCTAssertTrue(window.waitForNonExistence(timeout: 5))
+        audioMenu.click()
+        audioMenu.menuItems["Equalizer"].click()
+        XCTAssertTrue(window.waitForExistence(timeout: 5))
+        XCTAssertTrue(preamp.waitForExistence(timeout: 5))
+        XCTAssertTrue(enabled.isSelected)
+        XCTAssertEqual(preampGain(), after)
     }
 
     func testEqualizerProfileMenuMatchesSelectedProfile() {
@@ -1258,8 +1328,9 @@ final class AirmedyUITests: XCTestCase {
         defer { app.terminate() }
 
         XCTAssertTrue(app.buttons["sidebar.settings"].waitForExistence(timeout: 5))
-        app.buttons["sidebar.settings"].click()
-        app.buttons["settings.category.playback"].click()
+        let audioMenu = app.menuBars.menuBarItems["Audio"]
+        audioMenu.click()
+        audioMenu.menuItems["Equalizer"].click()
         let menu = app.descendants(matching: .any)["equalizer.profileMenu"].firstMatch
         XCTAssertTrue(menu.waitForExistence(timeout: 5))
         menu.click()
@@ -1282,10 +1353,14 @@ final class AirmedyUITests: XCTestCase {
         waitForExpectations(timeout: 5)
         picker.click()
         XCTAssertTrue(app.buttons["Flat"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons[profileName].exists)
         app.buttons["Flat"].click()
         picker.click()
-        app.buttons.matching(NSPredicate(format: "label == %@", profileName)).firstMatch.click()
+        let presets = app.scrollViews.containing(.button, identifier: "Flat").firstMatch
+        XCTAssertTrue(presets.waitForExistence(timeout: 5))
+        presets.scroll(byDeltaX: 0, deltaY: -1500)
+        let customProfile = presets.buttons[profileName]
+        XCTAssertTrue(customProfile.waitForExistence(timeout: 5))
+        customProfile.click()
         menu.click()
         XCTAssertTrue(app.buttons["equalizer.newProfile"].exists)
         XCTAssertTrue(app.buttons["equalizer.renameProfile"].exists)

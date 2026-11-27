@@ -103,6 +103,17 @@ struct AirmedyApp: App {
             PlaybackCommands(language: appearance.language, player: appPlayer, ready: playbackReady)
             SettingsCommands(language: appearance.language, pendingSettings: $pendingSettings)
         }
+
+        Window(appearance.language.localized("settings.equalizer.title"), id: "equalizer") {
+            PlaybackEqualizerSection(model: appPlayer)
+                .frame(width: 640)
+                .fixedSize(horizontal: false, vertical: true)
+                .modifier(AppAppearance(appearance: appearance))
+        }
+        .windowResizability(.contentSize)
+        .defaultLaunchBehavior(.suppressed)
+        .restorationBehavior(.disabled)
+        .commandsRemoved()
     }
 
     private var playbackReady: Bool {
@@ -112,6 +123,7 @@ struct AirmedyApp: App {
 }
 
 private struct PlaybackCommands: Commands {
+    @Environment(\.openWindow) private var openWindow
     let language: AppLanguage
     let player: PlaybackModel
     let ready: Bool
@@ -132,6 +144,26 @@ private struct PlaybackCommands: Commands {
             Divider()
             item("menu.shuffle", "s", .command, player.shuffle)
             item("menu.repeat", "r", .command, player.repeatMode)
+        }
+        CommandMenu(language.localized("menu.audio")) {
+            Button(language.localized("settings.equalizer.title")) {
+                openWindow(id: "equalizer")
+            }
+            .disabled(!ready)
+            Divider()
+            Toggle(language.localized("settings.playback.prevent_sleep"), isOn: Binding(
+                get: { player.snapshot.preventSleep }, set: player.preventSleep
+            ))
+            .disabled(!ready)
+            Toggle(language.localized("settings.playback.crossfade"), isOn: Binding(
+                get: { player.snapshot.crossfadeSeconds > 0 },
+                set: { player.crossfade($0 ? PlaybackModel.defaultCrossfadeSeconds : 0) }
+            ))
+            .disabled(!ready)
+            Toggle(language.localized("settings.normalization.title"), isOn: Binding(
+                get: { player.snapshot.normalizationEnabled }, set: player.normalizationEnabled
+            ))
+            .disabled(!ready || !player.snapshot.analysisEnabled)
         }
     }
 

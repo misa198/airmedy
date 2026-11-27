@@ -45,9 +45,29 @@ and [Crossfade handoff](#crossfade-handoff) for when the queue advances.
 [AudioEngineGraph](../../Airmedy/Infrastructure/Audio/AudioEngineGraph.swift) ·
 [SFBAudioOutput](../../Airmedy/Infrastructure/Audio/SFBAudioOutput.swift)
 
+### Audio menu
+
+The Audio menu follows Playback in the macOS menu bar. Its checkmarks for
+Prevent Sleep While Playing, Crossfade, and Volume Normalization reflect
+the same saved playback settings used by Playback settings. Prevent Sleep
+While Playing blocks idle system sleep while playback is active. Turning on
+Crossfade from the menu uses four seconds, and turning it off restores
+gapless playback for compatible tracks. Volume Normalization is available
+after enabling Library Analysis in Library settings.
+[AirmedyApp](../../Airmedy/AirmedyApp.swift) ·
+[PlaybackService](../../Airmedy/Application/Playback/PlaybackService.swift) ·
+[MacSleepInhibitor](../../Airmedy/Infrastructure/Audio/MacSleepInhibitor.swift) ·
+[Volume Normalization](../normalization/README.md)
+
 ### Equalizer and stereo width
 
-The Equalizer settings send changes through `PlaybackModel` to
+Choose **Audio → Equalizer** to open the Equalizer window or bring it
+forward. For example, you can change the preamp while a track plays, close the Equalizer
+window, and reopen it with the new gain still applied. The window uses the
+app-scoped playback model shared with the mini player and tray.
+[AirmedyApp](../../Airmedy/AirmedyApp.swift)
+
+The Equalizer window sends changes through `PlaybackModel` to
 `PlaybackService`, which applies them through `PlaybackAudio`, publishes the
 snapshot, and saves them with the playback session. `SFBAudioOutput` applies
 the active profile to ten one-octave parametric bands centered at 32, 64, 125,
@@ -55,7 +75,7 @@ the active profile to ten one-octave parametric bands centered at 32, 64, 125,
 0.5 dB and clamp to −12 through +12 dB. The shared preamp also clamps to −12
 through +12 dB. Profile gains are stored as built-in overrides or custom
 profiles, with the preamp and width saved as shared settings.
-[Equalizer settings](../../Airmedy/Presentation/Playback/PlaybackEqualizerSection.swift) ·
+[Equalizer controls](../../Airmedy/Presentation/Playback/PlaybackEqualizerSection.swift) ·
 [PlaybackService](../../Airmedy/Application/Playback/PlaybackService.swift) ·
 [EQPreset](../../Airmedy/Domain/Playback/EQPreset.swift) ·
 [SFBAudioOutput](../../Airmedy/Infrastructure/Audio/SFBAudioOutput.swift)

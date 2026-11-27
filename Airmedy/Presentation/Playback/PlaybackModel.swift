@@ -5,6 +5,8 @@ import Observation
 @MainActor
 @Observable
 final class PlaybackModel {
+    static let defaultCrossfadeSeconds = 4
+
     private let service: PlaybackService
     private let libraryService: LibraryService?
     private(set) var snapshot = PlaybackSnapshot()
