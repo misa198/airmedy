@@ -26,7 +26,8 @@ module.exports = async function publishDownloadVersions({ github, context, deskt
       const source = await read('mobile/androidApp/build.gradle.kts')
       const version = source.match(/^\s*versionName = "(\d+\.\d+\.\d+)"/m)?.[1]
       if (!version) throw new Error('Missing Android version')
-      const tag = `mobile-v${version}`
+      if (Number(version.split('.')[0]) < 2) throw new Error('Android releases now require version 2.0.0 or later')
+      const tag = `android-v${version}`
       const { data: release } = await api.repos.getReleaseByTag({ owner, repo, tag })
       if (release.draft || !release.published_at || release.tag_name !== tag) {
         throw new Error(`Release is not published: ${tag}`)

@@ -6,7 +6,7 @@ env:
 on:
   push:
     tags:
-      - 'mobile-v*'
+      - 'android-v*'
 
 concurrency:
   group: mobile-release-${{ github.ref }}

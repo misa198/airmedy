@@ -219,6 +219,9 @@ task bump-mobile-version VERSION=0.0.2
 ```
 
 The command accepts only `X.Y.Z` versions and increments `versionCode` by one.
+The release workflow accepts Android 2.0.0 and later and creates `android-vX.Y.Z`
+tags, such as `android-v2.0.0`. Published 1.x releases retain their `mobile-vX.Y.Z`
+tags.
 
 ### Android update notices
 
@@ -232,8 +235,9 @@ blocking startup and can be retried at the next app session.
 
 The shared `CheckForAppUpdate` use case owns version comparisons and eligibility;
 Android owns HTTP, Preferences DataStore, ViewModel state and Compose UI.
-See [release discovery](../releases/README.md) for the manifest contract and the
-**Bump Landing Download Version** workflow that publishes its pointers.
+The **Bump Landing Download Version** workflow updates `android.tag` in the
+[release manifest](../releases/latest-release.json) after the new APK is published.
+Android 1.x builds ignore the new tag because they expect the `mobile-v` prefix.
 
 ### FFmpeg player build
 

@@ -17,7 +17,7 @@ class AppUpdateViewModelTest {
     @Test fun checksOnceAndPersistsBeforeShowingEvenWhenDismissed() = runTest {
         val store = Notices()
         var requests = 0
-        val checker = checker(store) { requests++; "mobile-v2.0.0" }
+        val checker = checker(store) { requests++; "android-v2.0.0" }
         val model = AppUpdateViewModel(checker, "1.0.0") { throw AssertionError(it) }
         model.checkOnce()
         model.checkOnce()
@@ -63,7 +63,7 @@ class AppUpdateViewModelTest {
         assertEquals(1, failures)
     }
 
-    private fun checker(store: Notices, tag: suspend () -> String = { "mobile-v2.0.0" }) =
+    private fun checker(store: Notices, tag: suspend () -> String = { "android-v2.0.0" }) =
         CheckForAppUpdate(object : AppReleaseSource {
             override suspend fun latestAndroidTag() = tag()
             override suspend fun androidRelease(tag: String) = AppUpdate("2.0.0", "Notes", "https://github.com/release")

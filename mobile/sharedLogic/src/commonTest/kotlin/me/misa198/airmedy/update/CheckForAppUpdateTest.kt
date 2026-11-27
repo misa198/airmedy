@@ -32,9 +32,9 @@ class CheckForAppUpdateTest {
         assertFalse(checker.markShown(update))
         assertNull(CheckForAppUpdate(releases, notices).check("1.9.0"))
         assertEquals(1, releases.releaseRequests)
-        releases.tag = "mobile-v1.11.0"
+        releases.tag = "android-v1.11.0"
         assertEquals("1.11.0", checker.check("1.9.0")?.version)
-        releases.tag = "mobile-v1.10.0"
+        releases.tag = "android-v1.10.0"
         assertNull(checker.check("1.9.0"))
     }
 
@@ -42,11 +42,12 @@ class CheckForAppUpdateTest {
         val releases = FakeReleases()
         val notices = FakeNotices()
         val checker = CheckForAppUpdate(releases, notices)
-        for (tag in listOf("v9.0.0", "mobile-v1.0", "mobile-v1.0.0-beta")) {
+        for (tag in listOf("v9.0.0", "mobile-v1.3.0", "android-v1.0", "android-v1.0.0-beta")) {
             releases.tag = tag
             assertNull(checker.check("1.0.0"))
         }
-        releases.tag = "mobile-v1.10.0"
+        assertEquals(0, releases.releaseRequests)
+        releases.tag = "android-v1.10.0"
         releases.valid = false
         assertNull(checker.check("1.0.0"))
         assertTrue(notices.shown.isEmpty())
@@ -64,13 +65,13 @@ class CheckForAppUpdateTest {
 }
 
 private class FakeReleases : AppReleaseSource {
-    var tag = "mobile-v1.10.0"
+    var tag = "android-v1.10.0"
     var releaseRequests = 0
     var valid = true
     override suspend fun latestAndroidTag() = tag
     override suspend fun androidRelease(tag: String): AppUpdate? {
         releaseRequests++
-        return if (valid) AppUpdate(tag.removePrefix("mobile-v"), "Notes", "https://github.com/release") else null
+        return if (valid) AppUpdate(tag.removePrefix("android-v"), "Notes", "https://github.com/release") else null
     }
 }
 

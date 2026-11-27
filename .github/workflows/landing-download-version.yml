@@ -36,10 +36,10 @@ jobs:
   bump:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout main
+      - name: Checkout master
         uses: actions/checkout@v4
         with:
-          ref: main
+          ref: master
 
       - name: Test download publication logic
         run: node --test scripts/publish-download-versions.test.cjs
