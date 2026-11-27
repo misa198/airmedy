@@ -293,6 +293,8 @@
     <string name="find_lyrics_search_failed">Impossibile cercare il testo. Riprova.</string>
     <string name="find_lyrics_save_failed">Impossibile salvare il testo. Riprova.</string>
     <string name="find_lyrics_preview">Anteprima del testo</string>
+    <string name="find_lyrics_mode_editor">Editor</string>
+    <string name="find_lyrics_mode_preview">Anteprima</string>
     <string name="find_lyrics_select">Seleziona</string>
     <string name="track_context_add_to_favorites">Aggiungi ai preferiti</string>
     <string name="track_context_remove_from_favorites">Rimuovi dai preferiti</string>

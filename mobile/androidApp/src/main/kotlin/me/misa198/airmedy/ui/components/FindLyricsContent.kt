@@ -17,15 +17,12 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.produceState
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,16 +32,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.contentOrNull
 import me.misa198.airmedy.R
-import me.misa198.airmedy.lyrics.Lyric
 import me.misa198.airmedy.lyrics.LyricsFormat
-import me.misa198.airmedy.lyrics.LyricsPlaybackContent
 import me.misa198.airmedy.lyrics.LyricsSearchResult
-import me.misa198.airmedy.lyrics.PrepareLyrics
 import me.misa198.airmedy.lyrics.trackLyricsQuery
 import me.misa198.airmedy.sync.LibraryTrack
 import me.misa198.airmedy.sync.metadataObject
@@ -149,73 +141,6 @@ internal fun FindLyricsContent(
             }
         }
     }
-}
-
-@Composable
-internal fun FindLyricsPreviewContent(
-    track: LibraryTrack,
-    lyric: LyricsSearchResult,
-    onSelected: suspend (String, LyricsSearchResult) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val scope = rememberCoroutineScope()
-    val colors = LocalAirmedyColors.current
-    val density = LocalDensity.current
-    val topSafeInset = with(density) { WindowInsets.statusBars.getTop(this).toDp() }
-    val preview by produceState<Result<String>?>(null, lyric.lyric) {
-        value = withContext(Dispatchers.Default) { runCatching { lyricsPreviewText(lyric.lyric) } }
-    }
-    var saving by remember(lyric) { mutableStateOf(false) }
-    var saveFailed by remember(lyric) { mutableStateOf(false) }
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        Column(
-            Modifier.fillMaxWidth().height(trackInfoMaxContentHeight(maxHeight, topSafeInset)).padding(horizontal = 20.dp, vertical = 12.dp),
-        ) {
-            LazyColumn(Modifier.weight(1f)) {
-                item {
-                    if (preview == null) {
-                        Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator()
-                        }
-                    } else {
-                        Text(
-                            preview?.getOrNull() ?: stringResource(R.string.player_lyrics_invalid),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colors.textMain,
-                        )
-                    }
-                }
-            }
-            if (saveFailed) Text(stringResource(R.string.find_lyrics_save_failed), color = colors.textMuted)
-            AirmedyPillButton(
-                label = stringResource(R.string.find_lyrics_select),
-                onClick = {
-                    saving = true
-                    saveFailed = false
-                    scope.launch {
-                        try {
-                            onSelected(track.id, lyric)
-                            onDismiss()
-                        } catch (cancelled: CancellationException) {
-                            throw cancelled
-                        } catch (_: Exception) {
-                            saveFailed = true
-                        } finally {
-                            saving = false
-                        }
-                    }
-                },
-                variant = AirmedyPillButtonVariant.Primary,
-                modifier = Modifier.padding(vertical = 12.dp),
-                enabled = preview?.isSuccess == true && !saving,
-            )
-        }
-    }
-}
-
-internal fun lyricsPreviewText(lyric: Lyric): String = when (val prepared = PrepareLyrics(lyric)) {
-    is LyricsPlaybackContent.Plain -> prepared.text
-    is LyricsPlaybackContent.Timed -> prepared.timeline.groups.flatMap { it.lines }.joinToString("\n") { it.text }
 }
 
 @Composable

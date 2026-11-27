@@ -2,7 +2,6 @@ package me.misa198.airmedy.lyrics
 
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
-import me.misa198.airmedy.ui.components.lyricsPreviewText
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
@@ -32,15 +31,16 @@ class AndroidLyricsIntegrationTest {
     }
 
     @Test
-    fun ttmlPreviewUsesTextAndKeepsTheOriginalLyricForPlayback() {
+    fun ttmlPluginLyricKeepsItsFormatAndCreditAndParsesForPlayback() {
         val content = """<tt><body><div><p begin="1s" end="2s">First</p><p begin="2s" end="3s">Second</p></div></body></tt>"""
         val credit = "[lrc.red](https://lrc.red)"
         val lyric = RawPluginLyric(LyricsFormat.TTML, "lrc-red", "Song", "", 0, content, credit = credit).toLyric()
 
         assertEquals(Lyric(content, "lrc-red-ttml", LyricsFormat.TTML, credit), lyric)
-        assertEquals("First\nSecond", lyricsPreviewText(lyric))
+        val playback = PrepareLyrics(lyric) as LyricsPlaybackContent.Timed
+        assertEquals(listOf("First", "Second"), playback.timeline.groups.flatMap { it.lines }.map { it.text })
         assertThrows(InvalidLyricsException::class.java) {
-            lyricsPreviewText(lyric.copy(content = "<tt/>"))
+            PrepareLyrics(lyric.copy(content = "<tt/>"))
         }
     }
 }

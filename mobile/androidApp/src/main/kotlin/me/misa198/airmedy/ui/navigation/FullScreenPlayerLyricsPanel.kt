@@ -91,6 +91,7 @@ import me.misa198.airmedy.lyrics.LyricsAuxiliaryTracks
 import me.misa198.airmedy.lyrics.LyricsPlaybackContent
 import me.misa198.airmedy.lyrics.LyricsTimeline
 import me.misa198.airmedy.lyrics.PrepareLyrics
+import me.misa198.airmedy.ui.components.LyricsCreditText
 import me.misa198.airmedy.ui.components.AirmedyIconButton
 import me.misa198.airmedy.ui.components.AirmedyIconButtonVariant
 import me.misa198.airmedy.ui.components.AnchoredPopupMenu

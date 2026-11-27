@@ -624,11 +624,18 @@ interludes, credit, invalid lyrics and typography across resize.
 Bottom sheets may use `AirmedyBottomSheetStack`: only its top entry renders;
 popping removes that entry while the entry below retains its data. Find Lyrics
 uses it for a full-height, prefilled search sheet with leading input icons and
-placeholders (not separate labels), and a preview sheet that renders the lyric
-text without TTML markup or LRC timestamps. Results show provider and format
-in configured priority order. A lookup error and a clean miss have distinct
-messages. The preview enables selection after parsing succeeds and stays open
-if saving fails.
+placeholders (not separate labels). Results show provider and format in
+configured priority order. A lookup error and a clean miss have distinct
+messages. The compact Editor and Preview selector sits below the preview
+header, aligned to the trailing edge. Its selected background slides between
+the two labels. The controls have no tap ripple and show a focus outline for
+keyboard navigation. The sheet opens in a read-only,
+monospaced Editor with source line numbers. Source lines scroll horizontally without wrapping, and the
+line-number gutter stays fixed at the left edge. TTML is indented for display
+while preserving spaces inside lyric paragraphs. Preview shows the rendered lyric and the available
+romanization and translation below each line. Provider credit is pinned beneath both modes
+and supports web links. The sheet enables selection after parsing succeeds and
+stays open if saving fails.
 The read-only duration field sizes to its displayed value or localized placeholder;
 the artist field takes the remaining row width. `FindLyricsContentTest` covers
 long placeholders and duration values at increased font scale.
