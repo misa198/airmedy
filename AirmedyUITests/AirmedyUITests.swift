@@ -1006,7 +1006,7 @@ final class AirmedyUITests: XCTestCase {
         XCTAssertEqual(app.windows.count, 1)
     }
 
-    func testUpdatesAreDisabledInTestBuild() {
+    func testGeneralBehaviorSettingsWithoutSystemIntegrations() {
         let app = XCUIApplication()
         app.launchEnvironment["AIRMEDY_UI_TEST_PREFERENCES"] = "Airmedy.Updates.\(UUID().uuidString)"
         app.launchArguments = ["-AppleLanguages", "(en)", "-ApplePersistenceIgnoreState", "YES"]
@@ -1014,16 +1014,28 @@ final class AirmedyUITests: XCTestCase {
         defer { app.terminate() }
 
         XCTAssertTrue(app.buttons["sidebar.settings"].waitForExistence(timeout: 5))
+        app.buttons["sidebar.settings"].click()
+        let startAtLogin = app.descendants(matching: .any)["behavior.startAtLogin"].firstMatch
+        let automatic = app.descendants(matching: .any)["updates.automatic"].firstMatch
+        let appearance = app.buttons["appearance.language"]
+        XCTAssertTrue(startAtLogin.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Automatically launch Airmedy when you sign in"].exists)
+        XCTAssertTrue(automatic.waitForExistence(timeout: 5))
+        XCTAssertTrue(appearance.waitForExistence(timeout: 5))
+        XCTAssertFalse(startAtLogin.isEnabled)
+        XCTAssertFalse(automatic.isEnabled)
+        XCTAssertLessThan(startAtLogin.frame.midY, automatic.frame.midY)
+        XCTAssertLessThan(automatic.frame.midY, appearance.frame.midY)
+        let content = app.descendants(matching: .any)["settings.content"].firstMatch.frame
+        let expectedRight = content.midX + min(content.width - 64, 768) / 2 - 20
+        XCTAssertEqual(startAtLogin.frame.maxX, expectedRight, accuracy: 5)
+        XCTAssertEqual(automatic.frame.maxX, expectedRight, accuracy: 5)
+
         app.menuBars.menuBarItems["Airmedy"].click()
         let check = app.menuBars.menuItems["Check for Updates…"]
         XCTAssertTrue(check.exists)
         XCTAssertFalse(check.isEnabled)
         app.typeKey(XCUIKeyboardKey.escape.rawValue, modifierFlags: [])
-
-        app.typeKey(",", modifierFlags: .command)
-        let automatic = app.descendants(matching: .any)["updates.automatic"].firstMatch
-        XCTAssertTrue(automatic.waitForExistence(timeout: 5))
-        XCTAssertFalse(automatic.isEnabled)
     }
 
     func testSettingsShortcutOpensGeneralInMainWindow() {

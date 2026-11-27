@@ -21,15 +21,15 @@ struct PlaybackSettingDivider: View {
     }
 }
 
-struct PlaybackSettingRow<Control: View>: View {
+struct PlaybackSettingRow<Detail: View, Control: View>: View {
     @Environment(\.themePalette) private var palette
     let title: LocalizedStringKey
-    let description: LocalizedStringKey
-    @ViewBuilder let control: Control
+    let detail: Detail
+    let control: Control
 
-    init(_ title: LocalizedStringKey, description: LocalizedStringKey, @ViewBuilder control: () -> Control) {
+    init(_ title: LocalizedStringKey, @ViewBuilder detail: () -> Detail, @ViewBuilder control: () -> Control) {
         self.title = title
-        self.description = description
+        self.detail = detail()
         self.control = control()
     }
 
@@ -46,7 +46,13 @@ struct PlaybackSettingRow<Control: View>: View {
     private var label: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(title).font(.system(size: 14, weight: .semibold))
-            Text(description).font(.system(size: 12)).foregroundStyle(palette.muted)
+            detail.font(.system(size: 12)).foregroundStyle(palette.muted)
         }
+    }
+}
+
+extension PlaybackSettingRow where Detail == Text {
+    init(_ title: LocalizedStringKey, description: LocalizedStringKey, @ViewBuilder control: () -> Control) {
+        self.init(title, detail: { Text(description) }, control: control)
     }
 }
