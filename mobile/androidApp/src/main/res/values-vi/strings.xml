@@ -253,11 +253,7 @@
     <string name="about_version">Phiên bản</string>
     <string name="about_github">GitHub</string>
     <string name="about_license">Giấy phép</string>
-    <string name="about_sponsor">Tài trợ cho Airmedy</string>
-    <string name="about_sponsor_github">GitHub Sponsors</string>
-    <string name="about_sponsor_kofi">Ko-fi</string>
-    <string name="about_sponsor_bmac">Buy Me a Coffee</string>
-    <string name="about_sponsor_patreon">Patreon</string>
+    <string name="about_third_party_licenses">Giấy phép bên thứ ba</string>
     <string name="theme_system">Hệ thống</string>
     <string name="theme_light">Sáng</string>
     <string name="theme_dark">Tối</string>

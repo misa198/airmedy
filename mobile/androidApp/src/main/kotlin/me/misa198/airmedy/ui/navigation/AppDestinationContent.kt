@@ -412,6 +412,8 @@ internal fun AppDestinationContent(
                                 onShowFullscreenQualityBadgeChanged = onShowFullscreenQualityBadgeChanged,
                                 keepScreenOnForLyrics = keepScreenOnForLyrics,
                                 onKeepScreenOnForLyricsChanged = onKeepScreenOnForLyricsChanged,
+                                lyricsGlowEnabled = lyricsSettings.glowEnabled,
+                                onLyricsGlowChanged = onLyricsGlowChanged,
                                 onSongTransitionSelected = {
                                     onIntent(AppIntent.OpenPage(AppStackPage.SettingsSongTransition))
                                 },
@@ -465,13 +467,12 @@ internal fun AppDestinationContent(
                                 modifier = settingsPageModifier,
                             )
                             AppStackPage.SettingsLyrics -> LyricsContent(
-                                lyricsSettings,
-                                onLyricsSourceChanged,
-                                onLyricsGlowChanged,
-                                settingsPageModifier,
-                                settings.lyricsPluginSettings,
-                                settings.onLyricsPluginAction,
-                                settings.onInstallLyricsPlugin,
+                                preferredSource = lyricsSettings.preferredSource,
+                                onSourceChanged = onLyricsSourceChanged,
+                                modifier = settingsPageModifier,
+                                plugins = settings.lyricsPluginSettings,
+                                onPluginAction = settings.onLyricsPluginAction,
+                                onInstallPlugin = settings.onInstallLyricsPlugin,
                             )
                             AppStackPage.SettingsAbout -> AboutContent(
                                 modifier = settingsPageModifier,

@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.Switch
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -20,11 +19,9 @@ import me.misa198.airmedy.R
 import me.misa198.airmedy.lastfm.LastFmStatus
 import me.misa198.airmedy.lyrics.LyricsPluginSettingsAction
 import me.misa198.airmedy.lyrics.LyricsPluginSettingsState
-import me.misa198.airmedy.lyrics.LyricsSettings
 import me.misa198.airmedy.lyrics.LyricsSource
 import me.misa198.airmedy.ui.components.ActionList
 import me.misa198.airmedy.ui.components.ActionListContainerStyle
-import me.misa198.airmedy.ui.components.ActionListDivider
 import me.misa198.airmedy.ui.components.ActionListDividerStyle
 import me.misa198.airmedy.ui.components.ActionListItem
 import me.misa198.airmedy.ui.components.LabeledCard
@@ -119,9 +116,8 @@ internal fun LastFmContent(
 
 @Composable
 internal fun LyricsContent(
-    settings: LyricsSettings,
+    preferredSource: LyricsSource,
     onSourceChanged: (LyricsSource) -> Unit,
-    onGlowChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     plugins: LyricsPluginSettingsState = LyricsPluginSettingsState(),
     onPluginAction: (LyricsPluginSettingsAction) -> Unit = {},
@@ -135,20 +131,8 @@ internal fun LyricsContent(
                     SelectionOption(LyricsSource.Desktop, R.string.lyrics_source_desktop),
                     SelectionOption(LyricsSource.AutoFetch, R.string.lyrics_source_auto_fetch),
                 ),
-                selectedValue = settings.preferredSource,
+                selectedValue = preferredSource,
                 onValueSelected = onSourceChanged,
-            )
-            ActionListDivider(style = ActionListDividerStyle.FullWidth)
-            ActionList(
-                items = listOf(
-                    ActionListItem(
-                        R.string.lyrics_glow,
-                        trailingContent = { Switch(checked = settings.glowEnabled, onCheckedChange = onGlowChanged) },
-                        onClick = { onGlowChanged(!settings.glowEnabled) },
-                    ),
-                ),
-                containerStyle = ActionListContainerStyle.Plain,
-                dividerStyle = ActionListDividerStyle.FullWidth,
             )
         }
         LyricsPluginCards(plugins, onPluginAction, onInstallPlugin)

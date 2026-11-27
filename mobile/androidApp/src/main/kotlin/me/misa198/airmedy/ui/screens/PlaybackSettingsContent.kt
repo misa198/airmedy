@@ -43,6 +43,8 @@ internal fun PlaybackSettingsContent(
     onShowFullscreenQualityBadgeChanged: (Boolean) -> Unit,
     keepScreenOnForLyrics: Boolean,
     onKeepScreenOnForLyricsChanged: (Boolean) -> Unit,
+    lyricsGlowEnabled: Boolean,
+    onLyricsGlowChanged: (Boolean) -> Unit,
     onSongTransitionSelected: () -> Unit,
     onVolumeNormalizationSelected: () -> Unit,
     onEqualizerSelected: () -> Unit,
@@ -84,6 +86,13 @@ internal fun PlaybackSettingsContent(
                             Switch(checked = keepScreenOnForLyrics, onCheckedChange = onKeepScreenOnForLyricsChanged)
                         },
                         onClick = { onKeepScreenOnForLyricsChanged(!keepScreenOnForLyrics) },
+                    ),
+                    ActionListItem(
+                        labelRes = R.string.lyrics_glow,
+                        trailingContent = {
+                            Switch(checked = lyricsGlowEnabled, onCheckedChange = onLyricsGlowChanged)
+                        },
+                        onClick = { onLyricsGlowChanged(!lyricsGlowEnabled) },
                     ),
                 ),
                 containerStyle = ActionListContainerStyle.Plain,
