@@ -15,6 +15,7 @@ struct MiniPlayerPlaybackControls: View {
                 ), label: "tray.seek", onEditingChanged: player.editSeek)
                     .disabled((player.snapshot.current?.duration ?? 0) <= 0)
                     .accessibilityIdentifier("miniPlayer.progress")
+                    .miniPlayerControlBounds()
                 HStack {
                     Text(TrayRules.time(player.seekPosition))
                         .accessibilityIdentifier("miniPlayer.elapsed")
@@ -28,6 +29,7 @@ struct MiniPlayerPlaybackControls: View {
             .padding(.horizontal, horizontalPadding)
             PlaybackButtons(player: player, activeColor: buttonPalette.active, inactiveColor: buttonPalette.inactive,
                             accessibilityPrefix: "miniPlayer")
+                .miniPlayerControlBounds()
         }
         .frame(maxWidth: .infinity)
     }
