@@ -4,14 +4,6 @@ env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
 
 on:
-  push:
-    branches:
-      - master
-    paths:
-      - 'mobile/**'
-      - '!mobile/CHANGELOG.md'
-      - 'scripts/build-ffmpeg-android.sh'
-      - '.github/workflows/mobile-build.yml'
   workflow_dispatch:
     inputs:
       variant:
@@ -39,7 +31,6 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      # Khi push tự động → variant rỗng, mặc định là 'both'
       - name: Resolve build variant
         id: vars
         run: |
