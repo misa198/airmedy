@@ -1,0 +1,41 @@
+.developer {
+  max-width: 860px;
+  padding-block: clamp(52px, 8vw, 90px);
+}
+
+.developer-nav {
+  margin-bottom: clamp(24px, 4vw, 44px);
+}
+
+.developer h1 {
+  margin-top: 0;
+  color: #281916;
+  font-size: clamp(2.65rem, 7vw, 5.4rem);
+  line-height: .97;
+}
+
+.developer .markdown-body :is(h2, h3) {
+  margin-top: 1.45em;
+  scroll-margin-top: 28px;
+}
+
+.developer .markdown-body h2 {
+  font-size: clamp(1.8rem, 4vw, 2.55rem);
+}
+
+.developer pre {
+  overflow-x: auto;
+  border: 1px solid #2819161b;
+  border-radius: 12px;
+  padding: clamp(12px, 3vw, 20px);
+  color: #281916;
+  background: #f1e5dc;
+  font-size: .875rem;
+  overflow-wrap: normal;
+}
+
+.developer :not(pre) > code {
+  border-radius: 4px;
+  padding: .1em .25em;
+  background: #f1e5dc;
+}
