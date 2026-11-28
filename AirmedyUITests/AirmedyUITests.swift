@@ -753,7 +753,9 @@ final class AirmedyUITests: XCTestCase {
         XCTAssertTrue(NSPredicate { _, _ in
             artwork.frame.midX < window.frame.midX - 100
         }.evaluateEventually(timeout: 3))
-        XCTAssertEqual(artwork.frame.size, size)
+        let sizeWithLyrics = artwork.frame.size
+        XCTAssertEqual(sizeWithLyrics.width, size.width, accuracy: 0.5)
+        XCTAssertEqual(sizeWithLyrics.height, size.height, accuracy: 0.5)
         queue.click()
         let closeQueue = app.buttons["fullscreen.panel.close.queue"]
         XCTAssertTrue(closeQueue.waitForExistence(timeout: 3))

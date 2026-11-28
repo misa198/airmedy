@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 
 /// Content-addressed artwork store. Originals are `{sha256}.{jpg|png|webp}`;
 /// resized JPEG variants are `{sha256}_sm.jpg` (64 px) and `{sha256}_md.jpg`
-/// (500 px), matching the desktop cache layout.
+/// (640 px).
 actor DiskArtworkCache: ArtworkCache, PlaylistCoverFiles, ArtistArtworkCache {
     private static let maxBytes = 32 * 1024 * 1024
     private let directory: URL
@@ -173,7 +173,7 @@ actor DiskArtworkCache: ArtworkCache, PlaylistCoverFiles, ArtistArtworkCache {
     private static func maxPixelSize(_ size: ArtworkSize) -> Int {
         switch size {
         case .small: 64
-        case .medium: 500
+        case .medium: 640
         }
     }
 

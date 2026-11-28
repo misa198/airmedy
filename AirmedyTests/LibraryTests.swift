@@ -307,7 +307,7 @@ final class ArtworkCacheVariantTests: XCTestCase {
         let small = try dimensions(try Data(contentsOf: url(hash + "_sm.jpg")))
         XCTAssertEqual(small.0, 64); XCTAssertEqual(small.1, 51, accuracy: 1); XCTAssertEqual(small.2, UTType.jpeg.identifier)
         let medium = try dimensions(try await cache.artwork(for: key, size: .medium))
-        XCTAssertEqual(medium.0, 500); XCTAssertEqual(medium.1, 400); XCTAssertEqual(medium.2, UTType.jpeg.identifier)
+        XCTAssertEqual(medium.0, 640); XCTAssertEqual(medium.1, 512); XCTAssertEqual(medium.2, UTType.jpeg.identifier)
     }
 
     func testVariantsNeverUpscaleSmallArtwork() async throws {
@@ -319,11 +319,11 @@ final class ArtworkCacheVariantTests: XCTestCase {
 
     func testMissingVariantIsRegeneratedFromOriginal() async throws {
         let cache = DiskArtworkCache(directory: directory)
-        let key = try await cache.save(try png(width: 600, height: 600))
+        let key = try await cache.save(try png(width: 800, height: 800))
         let hash = String(key.dropLast(4))
         try FileManager.default.removeItem(at: url(hash + "_md.jpg"))
         let medium = try dimensions(try await cache.artwork(for: key, size: .medium))
-        XCTAssertEqual(medium.0, 500)
+        XCTAssertEqual(medium.0, 640)
         XCTAssertTrue(exists(hash + "_md.jpg"))
         try FileManager.default.removeItem(at: url(key))
         try FileManager.default.removeItem(at: url(hash + "_sm.jpg"))
