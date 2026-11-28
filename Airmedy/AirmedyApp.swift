@@ -23,7 +23,7 @@ struct AirmedyApp: App {
             Locale(identifier: appearance.language.rawValue)
         }
         _storage = State(initialValue: storage)
-        let appPlayer = PlaybackModel(service: storage.playback, library: storage.library)
+        let appPlayer = PlaybackModel(service: storage.playback, library: storage.library, canFindLyrics: true)
         _appPlayer = State(initialValue: appPlayer)
         _miniPlayer = State(initialValue: MiniPlayerController(player: appPlayer, appearance: appearance,
                                                                preferences: Self.layoutPreferences,
