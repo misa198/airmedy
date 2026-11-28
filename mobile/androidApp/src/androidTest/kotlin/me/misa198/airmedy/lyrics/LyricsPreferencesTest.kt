@@ -13,13 +13,13 @@ import org.junit.Test
 
 class LyricsPreferencesTest {
     @Test
-    fun glowDefaultsOffAndPersists() = runBlocking {
+    fun glowDefaultsOnAndPersists() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val key = booleanPreferencesKey("lyrics_glow")
         val original = context.lyricsDataStore.data.first()[key]
         try {
             context.lyricsDataStore.edit { it.remove(key) }
-            assertFalse(LyricsPreferences(context).settings.first().glowEnabled)
+            assertTrue(LyricsPreferences(context).settings.first().glowEnabled)
             LyricsPreferences(context).setGlowEnabled(false)
             assertFalse(LyricsPreferences(context).settings.first().glowEnabled)
             LyricsPreferences(context).setGlowEnabled(true)

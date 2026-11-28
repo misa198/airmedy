@@ -24,7 +24,7 @@ internal enum class LyricsSource(val storageValue: String) {
 
 internal data class LyricsSettings(
     val preferredSource: LyricsSource = LyricsSource.Desktop,
-    val glowEnabled: Boolean = false,
+    val glowEnabled: Boolean = true,
 )
 
 internal fun preferredLyrics(source: LyricsSource, desktop: Lyric?, provider: Lyric?): Lyric? = when (source) {
@@ -36,7 +36,7 @@ internal class LyricsPreferences(private val context: Context) {
     val settings = context.lyricsDataStore.data.map {
         LyricsSettings(
             preferredSource = LyricsSource.fromStorage(it[PreferredSourceKey]),
-            glowEnabled = it[GlowKey] ?: false,
+            glowEnabled = it[GlowKey] ?: true,
         )
     }
     suspend fun setPreferredSource(source: LyricsSource) = context.lyricsDataStore.edit { it[PreferredSourceKey] = source.storageValue }

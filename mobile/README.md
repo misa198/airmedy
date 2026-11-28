@@ -346,7 +346,7 @@ owns `LrcLyricsParser`, `TtmlLyricsParser` (with a DTD-free XML reader),
   vocals use 60% of the main size.
 - Karaoke sweep applies only to word-timed TTML, as on macOS; word-synced LRC
   stays line-timed. In Playback Settings, Lyrics glow sits below Keep screen on
-  while viewing lyrics. It defaults to off and adds a glow to the sung region
+  while viewing lyrics. It defaults to on and adds a glow to the sung region
   when enabled.
 - Translations and romanizations come from the lyric (TTML head or inline
   content, LRC follow-up lines). The fullscreen languages button selects one

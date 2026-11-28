@@ -646,7 +646,7 @@ holds backward corrections under 250ms.
 Karaoke uses one text layout per line with complementary sung/unsung clips, so
 wrapped words fill continuously; unsung text is 35% inside the row opacity and
 brightens while browsing. Lyrics Glow appears below Keep Screen On in Playback
-Settings and defaults to off. When enabled, it draws a blurred, clipped copy
+Settings and defaults to on. When enabled, it draws a blurred, clipped copy
 that fades 500ms after each word. The languages button sits at the
 bottom-right only when the lyric has translations or romanizations. Its menu
 matches the track context menu: 272dp `AnchoredPopupMenu` with the fullscreen

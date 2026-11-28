@@ -206,7 +206,7 @@ internal data class PlaybackModel(
     val queueTracks: List<LibraryTrack> = emptyList(),
     val lyrics: me.misa198.airmedy.lyrics.Lyric? = null,
     val lyricsLoading: Boolean = false,
-    val lyricsGlowEnabled: Boolean = false,
+    val lyricsGlowEnabled: Boolean = true,
     val onSearchLyrics: suspend (LibraryTrack, String, String) -> List<LyricsSearchResult> = { _, _, _ -> emptyList() },
     val onLyricsSelected: suspend (String, LyricsSearchResult) -> Unit = { _, _ -> },
     val artworkCrossfade: ArtworkCrossfadeTransition? = null,
