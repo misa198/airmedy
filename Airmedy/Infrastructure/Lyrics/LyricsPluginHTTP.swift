@@ -41,10 +41,13 @@ nonisolated final class LuaCallControl: Sendable {
 /// Exact-host allowlist for plugin requests and every redirect (desktop `LuaProvider.checkURL`).
 nonisolated struct LyricsPluginURLPolicy: Sendable {
     let allowedHosts: [String]
+    var requiresHTTPS = false
+    var startHTTPSRequest: (@Sendable (String, ContinuousClock.Instant, LuaCallControl, () -> Void) throws -> Void)?
 
-    func check(_ url: URL) throws {
+    @discardableResult
+    func check(_ url: URL) throws -> String {
         guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
-              components.scheme == "https" || components.scheme == "http" else {
+              components.scheme == "https" || (!requiresHTTPS && components.scheme == "http") else {
             throw LyricsPluginError("unsupported HTTP scheme")
         }
         guard components.user == nil, components.password == nil, components.port == nil else {
@@ -52,6 +55,7 @@ nonisolated struct LyricsPluginURLPolicy: Sendable {
         }
         let host = components.host ?? ""
         guard allowedHosts.contains(host) else { throw LyricsPluginError("HTTP host \"\(host)\" forbidden") }
+        return host
     }
 }
 
@@ -75,15 +79,15 @@ nonisolated struct URLSessionLyricsPluginHTTP: LyricsPluginHTTP {
 
     func get(_ url: URL, headers: [String: String], policy: LyricsPluginURLPolicy,
              control: LuaCallControl) throws -> (status: Int, body: Data) {
-        let deadline = ContinuousClock.now + .milliseconds(Int(timeout * 1000))
+        let deadline = min(control.deadline, ContinuousClock.now + .milliseconds(Int(timeout * 1000)))
         var current = url
         var redirects = 0
         while true {
-            try policy.check(current)
+            let host = try policy.check(current)
             if control.isCancelled { throw CancellationError() }
             let response = current.scheme == "http"
                 ? try plainHTTP.get(current, headers: headers, deadline: deadline, limit: Self.maxResponseBytes, control: control)
-                : try secureGet(current, headers: headers, deadline: deadline, control: control)
+                : try secureGet(current, host: host, headers: headers, policy: policy, deadline: deadline, control: control)
             guard Self.redirectStatuses.contains(response.status), let location = response.location else {
                 return (response.status, response.body)
             }
@@ -98,10 +102,9 @@ nonisolated struct URLSessionLyricsPluginHTTP: LyricsPluginHTTP {
     }
 
     /// One HTTPS request; redirects are returned to `get` instead of being followed.
-    private func secureGet(_ url: URL, headers: [String: String], deadline: ContinuousClock.Instant,
-                           control: LuaCallControl) throws -> PlainHTTPPluginClient.Response {
-        let remaining = deadline - ContinuousClock.now
-        let seconds = Double(remaining.components.seconds) + Double(remaining.components.attoseconds) / 1e18
+    private func secureGet(_ url: URL, host: String, headers: [String: String], policy: LyricsPluginURLPolicy,
+                           deadline: ContinuousClock.Instant, control: LuaCallControl) throws -> PlainHTTPPluginClient.Response {
+        let seconds = Self.secondsUntil(deadline)
         guard seconds > 0 else { throw LyricsPluginError("HTTP request timed out") }
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForResource = seconds
@@ -118,15 +121,28 @@ nonisolated struct URLSessionLyricsPluginHTTP: LyricsPluginHTTP {
         request.setValue("Airmedy/1.0", forHTTPHeaderField: "User-Agent")
         for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
         let task = session.dataTask(with: request)
-        control.setCancelHandler { task.cancel() }
+        let start = {
+            control.setCancelHandler { task.cancel() }
+            task.resume()
+        }
         defer { control.setCancelHandler(nil) }
-        task.resume()
-        if delegate.done.wait(timeout: .now() + seconds + 1) == .timedOut {
+        if let limit = policy.startHTTPSRequest {
+            try limit(host, deadline, control, start)
+        } else {
+            start()
+        }
+        let requestTime = Self.secondsUntil(deadline)
+        if requestTime <= 0 || delegate.done.wait(timeout: .now() + requestTime) == .timedOut {
             task.cancel()
             throw LyricsPluginError("HTTP request timed out")
         }
         if control.isCancelled { throw CancellationError() }
         return try delegate.result()
+    }
+
+    private static func secondsUntil(_ deadline: ContinuousClock.Instant) -> Double {
+        let remaining = (deadline - ContinuousClock.now).components
+        return Double(remaining.seconds) + Double(remaining.attoseconds) / 1e18
     }
 
     private final class RequestDelegate: NSObject, URLSessionDataDelegate, Sendable {

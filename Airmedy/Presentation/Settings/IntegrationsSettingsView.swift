@@ -5,11 +5,14 @@ struct IntegrationsSettingsView: View {
     @State private var model: LastFmSettingsModel
     private let lyricsPlugins: LyricsPluginService?
     private let lyrics: LyricsService?
+    private let artistArtworkPlugins: ArtistArtworkPluginService?
 
-    init(service: LastFmService, lyricsPlugins: LyricsPluginService? = nil, lyrics: LyricsService? = nil) {
+    init(service: LastFmService, lyricsPlugins: LyricsPluginService? = nil, lyrics: LyricsService? = nil,
+         artistArtworkPlugins: ArtistArtworkPluginService? = nil) {
         _model = State(initialValue: LastFmSettingsModel(service: service))
         self.lyricsPlugins = lyricsPlugins
         self.lyrics = lyrics
+        self.artistArtworkPlugins = artistArtworkPlugins
     }
 
     var body: some View {
@@ -22,6 +25,11 @@ struct IntegrationsSettingsView: View {
                     SettingsSection("settings.integrations.lyrics", symbol: "quote.bubble") {
                         if let lyrics { LocalLyricsSettingsSection(service: lyrics) }
                         if let lyricsPlugins { LyricsPluginsSettingsSection(service: lyricsPlugins) }
+                    }
+                }
+                if let artistArtworkPlugins {
+                    SettingsSection("settings.integrations.artist_artwork", symbol: "person.crop.rectangle") {
+                        ArtistArtworkPluginsSettingsSection(service: artistArtworkPlugins)
                     }
                 }
             }

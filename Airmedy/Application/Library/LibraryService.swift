@@ -46,6 +46,7 @@ actor LibraryService {
     private let metadataPlayback: (any MetadataPlayback)?
     private let extractor: any MetadataExtractor
     private let artwork: any ArtworkCache
+    private let artistArtwork: ArtistArtworkLookup?
     private let identity: any LibraryIdentity
     private let clock: any LibraryClock
     private let onChanged: @Sendable () async throws -> Void
@@ -67,6 +68,7 @@ actor LibraryService {
          artwork: any ArtworkCache, identity: any LibraryIdentity, clock: any LibraryClock = SystemLibraryClock(),
          metadataWriter: (any MetadataWriter)? = nil, metadataPlayback: (any MetadataPlayback)? = nil,
          metadataArtworkFiles: (any MetadataArtworkFiles)? = nil,
+         artistArtwork: ArtistArtworkLookup? = nil,
          workers: Int = 8, onChanged: @escaping @Sendable () async throws -> Void = {},
          onTracksDeleted: @escaping @Sendable (Set<String>) async throws -> Void = { _ in },
          onFavoriteChanged: @escaping @Sendable (FavoriteChange) async -> Void = { _ in }) {
@@ -77,6 +79,7 @@ actor LibraryService {
         self.metadataPlayback = metadataPlayback
         self.extractor = extractor
         self.artwork = artwork
+        self.artistArtwork = artistArtwork
         self.identity = identity
         self.clock = clock
         self.onChanged = onChanged
@@ -146,6 +149,26 @@ actor LibraryService {
     func genreDetails(id: String) async throws -> LibraryEntityDetails? { try await repository.genreDetails(id: id) }
     func composerDetails(id: String) async throws -> LibraryEntityDetails? { try await repository.composerDetails(id: id) }
     func allArtists() async throws -> [Artist] { try await repository.allArtists() }
+    func ensureArtistArtwork(id: String) async -> String? { await artistArtwork?.ensure(id: id) }
+    func storedArtistArtworkKey(id: String) async -> String? { await artistArtwork?.storedKey(id: id) }
+    func artistArtworkUpdates(id: String) async -> AsyncStream<Void>? { await artistArtwork?.updates(id: id) }
+    func searchArtistArtwork(name: String) async throws -> ArtistArtworkSearch {
+        guard let artistArtwork else { throw ArtistArtworkEditError.unavailable }
+        return try await artistArtwork.searchArtwork(name: name)
+    }
+
+    func artistArtworkData(from result: ArtistArtworkSearchResult) async throws -> Data {
+        guard let artistArtwork else { throw ArtistArtworkEditError.unavailable }
+        return try await artistArtwork.downloadArtwork(result)
+    }
+
+    func artistArtworkData(from url: URL) async throws -> Data { try await readMetadataArtwork(url) }
+
+    func saveArtistArtwork(id: String, data: Data) async throws {
+        guard let artistArtwork else { throw ArtistArtworkEditError.unavailable }
+        try await artistArtwork.saveManualArtwork(id: id, data: data)
+    }
+
     func allAlbums() async throws -> [Album] { try await repository.allAlbums() }
     func album(id: String) async throws -> Album? { try await repository.album(id: id) }
     func trackInfo(id: String) async throws -> Track? {
@@ -244,6 +267,7 @@ actor LibraryService {
         scheduler?.cancel()
         job?.cancel()
         mutation?.cancel()
+        await artistArtwork?.shutdown()
         do { try await mutation?.wait() }
         catch is CancellationError {} catch { report(error, path: "") }
         await scheduler?.value

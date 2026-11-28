@@ -74,7 +74,7 @@ struct AirmedyApp: App {
                     ContentView(preferences: Self.layoutPreferences, library: storage.library, analysis: storage.analysis,
                                 analytics: storage.analytics, playback: storage.playback,
                                 lastFm: storage.lastFm, lyricsPlugins: storage.lyricsPlugins, lyrics: storage.lyrics,
-                                lyricsSelection: lyricsSelection,
+                                artistArtworkPlugins: storage.artistArtworkPlugins, lyricsSelection: lyricsSelection,
                                 playlists: storage.playlists, search: storage.search,
                                 pairing: storage.pairing, mobileSync: storage.mobileSync,
                                 dataDirectory: storage.dataDirectory, pendingSettings: $pendingSettings)

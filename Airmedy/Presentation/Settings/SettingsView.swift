@@ -26,6 +26,7 @@ struct SettingsView: View {
     var lastFm: LastFmService? = nil
     var lyricsPlugins: LyricsPluginService? = nil
     let lyrics: LyricsService?
+    let artistArtworkPlugins: ArtistArtworkPluginService?
     var pairing: PairingService? = nil
     var mobileSync: MobileLibrarySyncService? = nil
     var playlists: PlaylistService? = nil
@@ -36,7 +37,7 @@ struct SettingsView: View {
 
     init(library: LibraryService?, analysis: AnalysisService?, player: PlaybackModel?,
          lastFm: LastFmService? = nil, lyricsPlugins: LyricsPluginService? = nil, lyrics: LyricsService? = nil,
-         pairing: PairingService? = nil, mobileSync: MobileLibrarySyncService? = nil, playlists: PlaylistService? = nil,
+         artistArtworkPlugins: ArtistArtworkPluginService? = nil, pairing: PairingService? = nil, mobileSync: MobileLibrarySyncService? = nil, playlists: PlaylistService? = nil,
          dataDirectory: URL? = nil, initialCategory: SettingsCategory = .general) {
         self.pairing = pairing
         self.mobileSync = mobileSync
@@ -47,6 +48,7 @@ struct SettingsView: View {
         self.lastFm = lastFm
         self.lyricsPlugins = lyricsPlugins
         self.lyrics = lyrics
+        self.artistArtworkPlugins = artistArtworkPlugins
         self.dataDirectory = dataDirectory
         _selection = State(initialValue: initialCategory)
     }
@@ -103,7 +105,8 @@ struct SettingsView: View {
                 } else if selection == .library, let library {
                     LibrarySettingsView(service: library, analysis: analysis)
                 } else if selection == .integrations, let lastFm {
-                    IntegrationsSettingsView(service: lastFm, lyricsPlugins: lyricsPlugins, lyrics: lyrics)
+                    IntegrationsSettingsView(service: lastFm, lyricsPlugins: lyricsPlugins, lyrics: lyrics,
+                                             artistArtworkPlugins: artistArtworkPlugins)
                 } else if selection == .playback, let player {
                     PlaybackSettingsView(model: player)
                 } else if selection == .mobileDevices, let pairing, let mobileSync, let library, let playlists {

@@ -58,6 +58,7 @@ struct EntityExplorerView<Detail: View>: View {
     @FocusState private var searchFocused: Bool
     @State private var loading = true
     @State private var error: String?
+    @State private var artworkRevision = 0
 
     private var filteredItems: [Item] {
         guard !query.isEmpty else { return items }
@@ -92,38 +93,16 @@ struct EntityExplorerView<Detail: View>: View {
                     ScrollView {
                         LazyVStack(spacing: 8) {
                             ForEach(filteredItems) { item in
-                                Button {
+                                EntityExplorerRow(id: item.id, name: item.name, symbol: kind.symbol,
+                                                  selected: selectedID == item.id, hovered: hoveredID == item.id,
+                                                  library: kind == .artists ? library : nil,
+                                                  artworkRevision: artworkRevision) {
                                     searchFocused = false
                                     select(item.id, item.name)
-                                } label: {
-                                    HStack(spacing: 12) {
-                                        Image(systemName: kind.symbol)
-                                            .font(.system(size: 14))
-                                            .frame(width: 32, height: 32)
-                                            .background(palette.text.opacity(0.06), in: Circle())
-                                        Text(item.name)
-                                            .font(.system(size: 14, weight: .regular))
-                                            .lineLimit(1)
-                                        Spacer(minLength: 0)
-                                        if hoveredID == item.id {
-                                            Image(systemName: "play.circle.fill")
-                                                .font(.system(size: 22))
-                                                .foregroundStyle(palette.text)
-                                                .accessibilityHidden(true)
-                                        }
-                                    }
-                                    .padding(.horizontal, 8)
-                                    .frame(height: 48)
-                                    .background(selectedID == item.id ? palette.text.opacity(0.08) : .clear,
-                                                in: RoundedRectangle(cornerRadius: 10))
-                                    .contentShape(Rectangle())
                                 }
-                                .buttonStyle(.plain)
                                 .onHover { hovering in
                                     hoveredID = hovering ? item.id : (hoveredID == item.id ? nil : hoveredID)
                                 }
-                                .accessibilityIdentifier("library.entity.\(item.id)")
-                                .accessibilityAddTraits(selectedID == item.id ? .isSelected : [])
                             }
                         }
                         .padding(.horizontal, 12)
@@ -170,7 +149,10 @@ struct EntityExplorerView<Detail: View>: View {
             guard let library else { return }
             for await state in await library.updates() {
                 if Task.isCancelled { break }
-                if state.phase == .complete && !state.busy { await reload() }
+                if state.phase == .complete && !state.busy {
+                    if kind == .artists { artworkRevision = state.revision }
+                    await reload()
+                }
             }
         }
     }
@@ -193,5 +175,69 @@ struct EntityExplorerView<Detail: View>: View {
             if !Task.isCancelled { self.error = error.localizedDescription }
         }
         loading = false
+    }
+}
+
+private struct EntityExplorerRow: View {
+    @Environment(\.themePalette) private var palette
+    @State private var visible = false
+    @State private var artwork: CGImage?
+
+    let id: String
+    let name: String
+    let symbol: String
+    let selected: Bool
+    let hovered: Bool
+    let library: LibraryService?
+    let artworkRevision: Int
+    let select: () -> Void
+
+    var body: some View {
+        Button(action: select) {
+            HStack(spacing: 12) {
+                Group {
+                    if let artwork {
+                        Image(decorative: artwork, scale: 1).resizable().scaledToFill()
+                    } else {
+                        Image(systemName: symbol).font(.system(size: 14))
+                    }
+                }
+                .frame(width: 32, height: 32)
+                .background(palette.text.opacity(0.06))
+                .clipShape(Circle())
+                .accessibilityHidden(true)
+                Text(name)
+                    .font(.system(size: 14, weight: .regular))
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+                if hovered {
+                    Image(systemName: "play.circle.fill")
+                        .font(.system(size: 22))
+                        .foregroundStyle(palette.text)
+                        .accessibilityHidden(true)
+                }
+            }
+            .padding(.horizontal, 8)
+            .frame(height: 48)
+            .background(selected ? palette.text.opacity(0.08) : .clear, in: RoundedRectangle(cornerRadius: 10))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("library.entity.\(id)")
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .onScrollVisibilityChange(threshold: 0.01) { if library != nil { visible = $0 } }
+        .task(id: visible ? artworkRevision : nil) {
+            guard visible, let library, let updates = await library.artistArtworkUpdates(id: id) else { return }
+            for await _ in updates {
+                let key = await library.storedArtistArtworkKey(id: id)
+                guard !Task.isCancelled else { return }
+                var image: CGImage?
+                if let key, let data = try? await library.artwork(for: key, size: .small) {
+                    image = await LibraryCellArtwork.decode(data)
+                }
+                guard !Task.isCancelled else { return }
+                artwork = image
+            }
+        }
     }
 }

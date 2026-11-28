@@ -25,6 +25,7 @@ struct am_lua {
     size_t used;
     size_t limit;
     bool validation;
+    bool artist;
     bool interrupted;
     bool has_result;
     am_phase phase;
@@ -124,6 +125,7 @@ static int am_xpcall(lua_State *L) {
 static int am_host_get(lua_State *L) {
     am_lua *s = am_state(L);
     if (s->validation) return luaL_error(L, "network unavailable during validation");
+    if (s->artist && s->phase == AM_PHASE_LOAD) return luaL_error(L, "network unavailable during plugin load");
     size_t url_length = 0;
     const char *url = luaL_checklstring(L, 1, &url_length);
     am_lua_bytes names[AM_MAX_HEADERS];
@@ -502,6 +504,8 @@ typedef struct {
     am_lua_bytes script;
     const char *method;
     const am_lua_input *input;
+    bool artist;
+    const am_lua_artist_query *query;
 } am_run_args;
 
 static void am_set_field(lua_State *L, const char *name, am_lua_bytes value) {
@@ -520,7 +524,7 @@ static int am_run_protected(lua_State *L) {
     if (!lua_istable(L, 1)) return luaL_error(L, "plugin must return a table");
     lua_settop(L, 1);
     static const char *const required[] = {"fetch", "search"};
-    for (int i = 0; i < 2; i++) {
+    for (int i = args->artist ? 1 : 0; i < 2; i++) {
         lua_pushstring(L, required[i]);
         if (lua_rawget(L, 1) != LUA_TFUNCTION) return luaL_error(L, "plugin missing %s", required[i]);
         lua_pop(L, 1);
@@ -528,28 +532,38 @@ static int am_run_protected(lua_State *L) {
     if (args->method == NULL) return 0;
     lua_pushstring(L, args->method);
     if (lua_rawget(L, 1) != LUA_TFUNCTION) return luaL_error(L, "plugin missing %s", args->method);
-    const am_lua_input *input = args->input;
-    lua_createtable(L, 0, 5);
-    am_set_field(L, "title", input->title);
-    am_set_field(L, "artist", input->artist);
-    if (input->has_album) am_set_field(L, "album", input->album);
-    am_set_field(L, "isrc", input->isrc);
-    lua_pushinteger(L, (lua_Integer)input->duration_seconds);
-    lua_setfield(L, -2, "duration_seconds");
+    if (args->artist) {
+        lua_createtable(L, 0, 4);
+        if (args->query->artist_name.length != 0) am_set_field(L, "artist_name", args->query->artist_name);
+        if (args->query->musicbrainz_artist_id.length != 0) {
+            am_set_field(L, "musicbrainz_artist_id", args->query->musicbrainz_artist_id);
+        }
+        if (args->query->disambiguation.length != 0) am_set_field(L, "disambiguation", args->query->disambiguation);
+        if (args->query->wikidata_id.length != 0) am_set_field(L, "wikidata_id", args->query->wikidata_id);
+    } else {
+        const am_lua_input *input = args->input;
+        lua_createtable(L, 0, 5);
+        am_set_field(L, "title", input->title);
+        am_set_field(L, "artist", input->artist);
+        if (input->has_album) am_set_field(L, "album", input->album);
+        am_set_field(L, "isrc", input->isrc);
+        lua_pushinteger(L, (lua_Integer)input->duration_seconds);
+        lua_setfield(L, -2, "duration_seconds");
+    }
     s->phase = AM_PHASE_CALL;
     lua_call(L, 1, 1);
     s->phase = AM_PHASE_NONE;
     return 1;
 }
 
-bool am_lua_run(am_lua *s, am_lua_bytes script, const char *method, const am_lua_input *input,
-                char *error, size_t error_capacity) {
+static bool am_run(am_lua *s, am_run_args args, char *error, size_t error_capacity) {
     lua_State *L = s->L;
+    const char *method = args.method;
     lua_settop(L, 0);
     s->has_result = false;
     s->phase = AM_PHASE_NONE;
     s->method = method;
-    am_run_args args = {script, method, input};
+    s->artist = args.artist;
     lua_pushcfunction(L, am_run_protected);
     lua_pushlightuserdata(L, &args);
     if (lua_pcall(L, 1, method != NULL ? 1 : 0, 0) != LUA_OK) {
@@ -564,8 +578,20 @@ bool am_lua_run(am_lua *s, am_lua_bytes script, const char *method, const am_lua
     return true;
 }
 
+bool am_lua_run(am_lua *s, am_lua_bytes script, const char *method, const am_lua_input *input,
+                char *error, size_t error_capacity) {
+    return am_run(s, (am_run_args){.script = script, .method = method, .input = input}, error, error_capacity);
+}
+
+bool am_lua_run_artist(am_lua *s, am_lua_bytes script, const am_lua_artist_query *query,
+                       char *error, size_t error_capacity) {
+    return am_run(s, (am_run_args){.script = script, .method = query != NULL ? "search" : NULL,
+                                   .artist = true, .query = query}, error, error_capacity);
+}
+
 typedef struct {
-    am_lua_lyric *output;
+    void *output;
+    bool artist;
     int capacity;
     int count;
     am_lua_results_status status;
@@ -580,7 +606,7 @@ static bool am_results_string(lua_State *L, int table, const char *name, am_lua_
     lua_pushstring(L, name);
     int type = lua_rawget(L, table);
     if (optional && type == LUA_TNIL) {
-        *present = false;
+        if (present != NULL) *present = false;
         lua_pop(L, 1);
         return true;
     }
@@ -594,11 +620,24 @@ static bool am_results_string(lua_State *L, int table, const char *name, am_lua_
     return true;
 }
 
+static void am_artist_result(lua_State *L, am_results_args *args, am_lua_artist_image *image) {
+    memset(image, 0, sizeof *image);
+    if (!am_results_string(L, 3, "artist_name", &image->artist_name, false, NULL) ||
+        !am_results_string(L, 3, "external_id", &image->external_id, false, NULL) ||
+        !am_results_string(L, 3, "image_url", &image->image_url, false, NULL) ||
+        !am_results_string(L, 3, "source_url", &image->source_url, false, NULL) ||
+        !am_results_string(L, 3, "musicbrainz_artist_id", &image->musicbrainz_artist_id, true, NULL) ||
+        !am_results_string(L, 3, "disambiguation", &image->disambiguation, true, NULL)) {
+        am_results_field_error(L, args, "invalid artist image fields");
+    }
+}
+
 static int am_results_protected(lua_State *L) {
     am_results_args *args = lua_touserdata(L, 2);
     args->status = AM_LUA_RESULTS_SHAPE;
     if (!lua_istable(L, 1)) return luaL_error(L, "results must be an array");
     lua_Unsigned length = lua_rawlen(L, 1);
+    if (length > (lua_Unsigned)args->capacity) return luaL_error(L, "results must be an array");
     lua_Unsigned entries = 0;
     lua_pushnil(L);
     while (lua_next(L, 1) != 0) {
@@ -607,12 +646,19 @@ static int am_results_protected(lua_State *L) {
         lua_Integer key = lua_tointeger(L, -1);
         if (key < 1 || (lua_Unsigned)key > length) return luaL_error(L, "results must be an array");
         entries++;
+        if (entries > length) return luaL_error(L, "results must be an array");
     }
-    if (entries != length || length > (lua_Unsigned)args->capacity) return luaL_error(L, "results must be an array");
+    if (entries != length) return luaL_error(L, "results must be an array");
     for (lua_Integer i = 1; i <= (lua_Integer)length; i++) {
         lua_settop(L, 2);
-        if (lua_rawgeti(L, 1, i) != LUA_TTABLE) return am_results_field_error(L, args, "lyric must be a table");
-        am_lua_lyric *lyric = &args->output[i - 1];
+        if (lua_rawgeti(L, 1, i) != LUA_TTABLE) {
+            return am_results_field_error(L, args, args->artist ? "artist image must be a table" : "lyric must be a table");
+        }
+        if (args->artist) {
+            am_artist_result(L, args, &((am_lua_artist_image *)args->output)[i - 1]);
+            continue;
+        }
+        am_lua_lyric *lyric = &((am_lua_lyric *)args->output)[i - 1];
         memset(lyric, 0, sizeof *lyric);
         if (!am_results_string(L, 3, "format", &lyric->format, false, NULL)) return am_results_field_error(L, args, "lyric format must be string");
         if (!am_results_string(L, 3, "content", &lyric->content, false, NULL)) return am_results_field_error(L, args, "lyric content must be string");
@@ -630,8 +676,8 @@ static int am_results_protected(lua_State *L) {
     return 0;
 }
 
-am_lua_results_status am_lua_results(am_lua *s, am_lua_lyric *output, int capacity, int *count,
-                                     char *error, size_t error_capacity) {
+static am_lua_results_status am_results(am_lua *s, void *output, bool artist, int capacity, int *count,
+                                        char *error, size_t error_capacity) {
     lua_State *L = s->L;
     *count = 0;
     if (!s->has_result) {
@@ -640,7 +686,7 @@ am_lua_results_status am_lua_results(am_lua *s, am_lua_lyric *output, int capaci
     }
     // Returned pointers must outlive this call; collection (including weak tables) stops for good.
     lua_gc(L, LUA_GCSTOP);
-    am_results_args args = {output, capacity, 0, AM_LUA_RESULTS_SHAPE};
+    am_results_args args = {output, artist, capacity, 0, AM_LUA_RESULTS_SHAPE};
     lua_pushcfunction(L, am_results_protected);
     lua_pushvalue(L, 1);
     lua_pushlightuserdata(L, &args);
@@ -651,4 +697,14 @@ am_lua_results_status am_lua_results(am_lua *s, am_lua_lyric *output, int capaci
     }
     *count = args.count;
     return AM_LUA_RESULTS_OK;
+}
+
+am_lua_results_status am_lua_results(am_lua *s, am_lua_lyric *output, int capacity, int *count,
+                                     char *error, size_t error_capacity) {
+    return am_results(s, output, false, capacity, count, error, error_capacity);
+}
+
+am_lua_results_status am_lua_artist_results(am_lua *s, am_lua_artist_image *output, int capacity, int *count,
+                                            char *error, size_t error_capacity) {
+    return am_results(s, output, true, capacity, count, error, error_capacity);
 }

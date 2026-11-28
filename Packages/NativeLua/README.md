@@ -1,7 +1,7 @@
 # NativeLua
 
-Pinned upstream Lua 5.4.7 from https://www.lua.org/ftp/lua-5.4.7.tar.gz for lyrics provider
-plugins. Archive SHA-256: 9fbf5e28ef86c69858f6d3d34eccc32e911c1a28b4120ff3e84aaa70cfbf1e30.
+Pinned upstream Lua 5.4.7 from https://www.lua.org/ftp/lua-5.4.7.tar.gz for lyrics and artist artwork
+provider plugins. Archive SHA-256: 9fbf5e28ef86c69858f6d3d34eccc32e911c1a28b4120ff3e84aaa70cfbf1e30.
 
 Run `./scripts/fetch-lua.sh` from the repository root before opening Xcode or building. The
 script downloads and verifies the pinned archive and copies the unmodified upstream `src/`
@@ -13,7 +13,7 @@ Lua, change the pinned version and checksum in the script.
 
 Only the package manifest, the C bridge (`Sources/NativeLua/NativeLua.c`, public header
 `include/NativeLua.h`) and attribution are maintained here. The bridge is the only code that
-touches the Lua C API. Swift (`Infrastructure/Lyrics/LuaLyricsProvider`) sees plain values and
+touches the Lua C API. The [Swift runtime](../../Airmedy/Infrastructure/Plugins/LuaPluginRuntime.swift) sees plain values and
 callbacks; every Lua call that can raise an error runs inside a protected call in C, so no
 `longjmp` crosses Swift frames.
 

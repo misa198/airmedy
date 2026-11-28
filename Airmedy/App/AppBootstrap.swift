@@ -19,8 +19,10 @@ final class AppBootstrap {
     let analytics: AnalyticsService
     let playback: PlaybackService
     let lastFm: LastFmService
+    let musicBrainz: MusicBrainzService
     let playlists: PlaylistService
     let search: SearchService
+    let artistArtworkPlugins: ArtistArtworkPluginService
     let lyricsPlugins: LyricsPluginService
     let lyrics: LyricsService
     let pairing: PairingService
@@ -60,8 +62,36 @@ final class AppBootstrap {
         lastFm = LastFmService(api: LastFmHTTPClient(credentials: .bundled(), log: lastFmLog),
                                store: KeychainLastFmSessionStore(service: keychainService), catalog: store,
                                report: { lastFmLog.error($0) }, trace: lastFmLog.debugSink)
+        let musicBrainzLog = AppLog("musicbrainz", file: fileLog)
+        let musicBrainz = MusicBrainzService(cache: store, transport: MusicBrainzHTTPClient(trace: musicBrainzLog.debugSink),
+                                             report: musicBrainzLog.warning)
+        self.musicBrainz = musicBrainz
         listening = ListeningRecorder(repository: store, sink: lastFm,
                                       report: { listeningLog.error($0) }, trace: listeningLog.debugSink)
+        let artworkLog = AppLog("artist-artwork", file: fileLog)
+        let artworkTrace = artworkLog.debugSink
+        let pluginHTTP = ArtistArtworkPluginHTTP(transport: URLSessionLyricsPluginHTTP(), trace: artworkTrace)
+        let artistArtworkPlugins = ArtistArtworkPluginService(store: FileArtistArtworkPluginStore(
+            root: FileArtistArtworkPluginStore.defaultRoot(dataDirectory: dataDirectory), http: pluginHTTP),
+            settings: store, musicBrainz: musicBrainz, trace: artworkTrace)
+        self.artistArtworkPlugins = artistArtworkPlugins
+        var artworkDownload: ArtistArtworkDownload = { url, hosts in
+            try await ArtistArtworkHTTP.download(url, allowedHosts: hosts, trace: artworkTrace)
+        }
+        let queryArtworkProviders: Bool
+        #if DEBUG
+        if url != nil, let directory = Self.artistArtworkFixtureDirectory {
+            artworkDownload = { url, _ in try await Self.downloadArtistArtworkFixture(url, in: directory) }
+            queryArtworkProviders = true
+        } else {
+            queryArtworkProviders = url == nil
+        }
+        #else
+        queryArtworkProviders = true
+        #endif
+        let artistArtwork = ArtistArtworkLookup(repository: store, cache: artworkCache, plugins: artistArtworkPlugins,
+                                               download: artworkDownload, report: artworkLog.warning,
+                                               queryProviders: queryArtworkProviders, trace: artworkTrace)
         let lyricsLog = AppLog("lyrics", file: fileLog)
         let pluginStore = FileLyricsPluginStore(
             bundled: FileLyricsPluginStore.bundledDirectory,
@@ -84,6 +114,7 @@ final class AppBootstrap {
                                  artwork: artworkCache,
                                  identity: MD5LibraryIdentity(), metadataWriter: TagLibMetadataWriter(), metadataPlayback: playback,
                                  metadataArtworkFiles: NativeMetadataArtworkFiles(),
+                                 artistArtwork: artistArtwork,
                                  workers: min(ProcessInfo.processInfo.activeProcessorCount, 8),
                                  onChanged: { try await analysis.libraryChanged() },
                                  onTracksDeleted: { try await playback.removeDeletedTracks($0) },
@@ -168,6 +199,9 @@ final class AppBootstrap {
                     try await store.persist(TrackImport(track: track, album: album, artists: [artist], albumArtists: [],
                                                         genres: [genre], composers: [composer], lyrics: ""))
                 }
+                if let url, Self.artistArtworkFixtureDirectory != nil {
+                    try await seedArtistArtworkFixture(in: url.deletingLastPathComponent())
+                }
                 if url != nil, environment["AIRMEDY_UI_TEST_PREFERENCES"] != nil,
                    environment["AIRMEDY_UI_TEST_QUEUE_FIXTURE"] == "1" {
                     let ids = (1...48).map { "Queue Track \($0)" }
@@ -213,6 +247,7 @@ final class AppBootstrap {
         await listening.shutdown()
         await playlists.shutdown()
         await analysis.shutdown()
+        await musicBrainz.shutdown()
         await store.close()
         await fileLog.finish()
     }
@@ -225,6 +260,55 @@ final class AppBootstrap {
 
 #if DEBUG
 private extension AppBootstrap {
+    static var artistArtworkFixtureDirectory: URL? {
+        let environment = ProcessInfo.processInfo.environment
+        guard environment["AIRMEDY_UI_TEST_PREFERENCES"] != nil,
+              let path = environment["AIRMEDY_UI_TEST_ARTIST_ARTWORK_FIXTURE"], path.hasPrefix("/") else { return nil }
+        return URL(fileURLWithPath: path, isDirectory: true)
+    }
+
+    func seedArtistArtworkFixture(in directory: URL) async throws {
+        let plugin = FileArtistArtworkPluginStore.defaultRoot(dataDirectory: directory).appendingPathComponent("fixture")
+        try FileManager.default.createDirectory(at: plugin, withIntermediateDirectories: true)
+        let manifest = """
+        {"api_version":1,"type":"artist_artwork_provider","id":"fixture","name":"Fixture",
+         "entry":"main.lua","allowed_hosts":["example.com"]}
+        """
+        let script = """
+        return {search = function(query)
+            local url = "https://example.com/" .. host.urlencode(query.artist_name)
+            return {{artist_name=query.artist_name, external_id=query.artist_name, image_url=url, source_url=url}}
+        end}
+        """
+        try Data(manifest.utf8).write(to: plugin.appendingPathComponent("plugin.json"))
+        try Data(script.utf8).write(to: plugin.appendingPathComponent("main.lua"))
+        try await store.saveArtistArtworkProviderPreferences([.init(id: "fixture"), .init(id: "wikimedia", enabled: false)])
+        let automatic = ProcessInfo.processInfo.environment["AIRMEDY_UI_TEST_ARTIST_ARTWORK_MANUAL"] != "1"
+        try await store.saveArtistArtworkAutomaticFetchEnabled(automatic)
+
+        for number in 1...24 {
+            let name = String(format: "Other Artist %02d", number)
+            let id = "other-artist-\(number)"
+            let artist = Artist(id: id, name: name, normalizationKey: LibraryPolicy.normalizationKey(name), sortName: name)
+            let track = Track(id: id, path: "/fixture/\(id).flac", title: "Other Track \(number)")
+            try await store.persist(TrackImport(track: track, album: Album(), artists: [artist], albumArtists: [],
+                                                genres: [], composers: [], lyrics: ""))
+        }
+    }
+
+    nonisolated static func downloadArtistArtworkFixture(_ url: URL, in directory: URL) async throws -> Data {
+        let name = url.lastPathComponent.replacingOccurrences(of: "+", with: " ")
+        try Data().write(to: directory.appendingPathComponent("requested-\(name)"))
+        guard name == "Fixture Artist" else { return Data() }
+        let release = directory.appendingPathComponent("release-artist-artwork")
+        let deadline = ContinuousClock.now + .seconds(25)
+        while !FileManager.default.fileExists(atPath: release.path), ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        try Task.checkCancellation()
+        return try Data(contentsOf: release)
+    }
+
     func seedAnalyticsFixture(in directory: URL) async throws {
         let folder = directory.appendingPathComponent("Analytics Fixture", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

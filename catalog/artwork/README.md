@@ -56,7 +56,24 @@ in a directory with one album artist supplies that artist's local key. A
 directory with two album artists leaves the stored references as they were.
 Artist [details](../../Airmedy/Infrastructure/SQLite/SQLiteEntityDetails.swift)
 and [search](../../Airmedy/Infrastructure/SQLite/SQLiteSearch.swift) select the
-first nonempty key in manual, local, online order.
+first nonempty key in manual, local, online order. When automatic fetching
+is enabled in Settings, opening Artist Details can start an artwork lookup
+independently of names, albums and tracks.
+Visible Artists rows read saved artwork. For example, a slow provider
+leaves the person symbol in place while the user opens an album or filters
+the list. A successful lookup updates the row thumbnail and header in
+place. [Automatic artist artwork](../artist-artwork-plugins/README.md#automatic-lookup)
+
+The [artist artwork editor](../../Airmedy/Presentation/Library/ArtistArtworkEditModal.swift)
+opens from the pencil on the Artist Details photo, including its placeholder.
+For example, choosing a PNG shows a draft alongside the current photo. Cancel
+leaves the original visible. Save registers the draft in the shared cache and
+commits its key to the artist's existing manual column. An image chosen from
+[online search](../artist-artwork-plugins/README.md#manual-search) uses the same
+manual priority. A failed write keeps the previous key and the editor's draft.
+After commit, [ArtistArtworkLookup](../../Airmedy/Application/Artwork/ArtistArtworkLookup.swift)
+notifies the detail and visible Artists rows by ID so they reload the effective
+key. A late automatic lookup leaves the new manual key in place.
 
 **Playlists.** [PlaylistCoverRequest](../../Airmedy/Presentation/Playlists/PlaylistsView.swift)
 prefers a custom key. With no custom key, it looks at up to four preview
@@ -93,10 +110,10 @@ Library scans and folder removal trigger a sweep using SQLite's active keys
 for tracks, albums, artists, playlists, and unexpired mobile playlist cover
 staging. For example, removing a custom playlist cover leaves its files
 eligible for the next sweep. If a track still uses that same key, the original
-and both variants survive. The cache skips a sweep while a cover import is
-registering its key, or if an import advances the cover revision while the
-sweep awaits the database snapshot. This lets a later sweep use the committed
-reference.
+and both variants survive. The cache skips a sweep while a playlist cover or
+artist image is registering its key. It also skips a sweep when a
+registration starts while the sweep awaits its database snapshot. A later
+sweep can then use the committed reference.
 
 ## Palette and playback fallback
 
@@ -181,6 +198,9 @@ sequenceDiagram
   extraction, artist assignment, variant sizes, regeneration, and orphan cleanup.
 - [PlaylistTests](../../AirmedyTests/PlaylistTests.swift) covers preview keys,
   cover registration during cleanup, cancellation, and failed replacement.
+- [ArtistArtworkLookupTests](../../AirmedyTests/ArtistArtworkLookupTests.swift)
+  covers manual image validation, write failure and retry, and priority over
+  an automatic lookup that finishes later.
 - [ArtworkPaletteTests](../../AirmedyTests/ArtworkPaletteTests.swift) covers
   color extraction, missing or invalid keys, and late playback palette results.
 - To check AppKit reuse, scroll between albums with distinct covers and albums

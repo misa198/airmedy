@@ -6,7 +6,7 @@ import XCTest
 // Ported from desktop internal/infra/lyrics/{plugin,lrc_red,plugin_store,unescape}_test.go
 // and internal/app/lyrics/{provider_lookup,plugin_service}_test.go.
 
-private final class FakeHTTP: LyricsPluginHTTP, Sendable {
+final class FakeHTTP: LyricsPluginHTTP, Sendable {
     struct Call: Sendable {
         var url: URL
         var headers: [String: String]
@@ -21,7 +21,12 @@ private final class FakeHTTP: LyricsPluginHTTP, Sendable {
 
     func get(_ url: URL, headers: [String: String], policy: LyricsPluginURLPolicy,
              control: LuaCallControl) throws -> (status: Int, body: Data) {
-        log.withLock { $0.append(Call(url: url, headers: headers)) }
+        let start = { self.log.withLock { $0.append(Call(url: url, headers: headers)) } }
+        if let limit = policy.startHTTPSRequest {
+            try limit(policy.check(url), control.deadline, control, start)
+        } else {
+            start()
+        }
         let (status, body) = try handler(url)
         return (status, Data(body.utf8))
     }
@@ -66,7 +71,7 @@ private func bundled(_ id: String, http: FakeHTTP) async throws -> LuaLyricsProv
 
 private let validScript = "return {fetch=function() return {} end,search=function() return {} end}"
 
-private func assertThrows<T>(_ work: () async throws -> T, contains text: String? = nil,
+func assertThrows<T>(_ work: () async throws -> T, contains text: String? = nil,
                              file: StaticString = #filePath, line: UInt = #line) async {
     do {
         _ = try await work()
