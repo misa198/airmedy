@@ -109,9 +109,11 @@ struct MiniPlayerPanelControls: View {
             .padding(.trailing, 2)
         }
         .frame(width: volumeExpanded ? Self.expandedWidth : Self.collapsedWidth, height: 32, alignment: .trailing)
+        .miniPlayerControlBounds(visible: controlsVisible)
         .overlay(alignment: .trailing) {
             if showsLanguageMenu, let lyricsLanguageMenu {
                 lyricsLanguageMenu
+                    .miniPlayerControlBounds(visible: controlsVisible)
                     .padding(.trailing, Self.collapsedWidth + 6)
                     .transition(.opacity)
             }

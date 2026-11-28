@@ -293,7 +293,9 @@ private final class MiniPlayerPanelAnimation: NSObject {
     }
 }
 
-private final class MiniPlayerWindow: NSWindow {
+final class MiniPlayerWindow: NSWindow {
+    private var dragOffset: CGPoint?
+    weak var dragRegion: MiniPlayerWindowDragRegion.DragView?
     private(set) var resizeMouseDown: (frame: CGRect, pointer: CGPoint)?
 
     func rememberMouseDown(_ event: NSEvent) {
@@ -307,7 +309,28 @@ private final class MiniPlayerWindow: NSWindow {
 
     override func sendEvent(_ event: NSEvent) {
         if event.type == .leftMouseDown {
+            dragOffset = nil
+            if !event.modifierFlags.contains(.control), let dragRegion, dragRegion.window === self,
+               dragRegion.canDrag(at: event.locationInWindow),
+               frame.insetBy(dx: 4, dy: 4).contains(convertPoint(toScreen: event.locationInWindow)) {
+                let pointer = convertPoint(toScreen: event.locationInWindow)
+                dragOffset = CGPoint(x: pointer.x - frame.minX, y: pointer.y - frame.minY)
+                return
+            }
             rememberMouseDown(event)
+        } else if let dragOffset {
+            if event.type == .leftMouseDragged {
+                let pointer = convertPoint(toScreen: event.locationInWindow)
+                var proposed = frame
+                proposed.origin = CGPoint(x: pointer.x - dragOffset.x, y: pointer.y - dragOffset.y)
+                let display = NSScreen.screens.first { $0.frame.contains(pointer) }
+                setFrameOrigin(constrainFrameRect(proposed, to: display).origin)
+                return
+            }
+            if event.type == .leftMouseUp {
+                self.dragOffset = nil
+                return
+            }
         }
         super.sendEvent(event)
         if event.type == .leftMouseDown || event.type == .leftMouseUp { resizeMouseDown = nil }

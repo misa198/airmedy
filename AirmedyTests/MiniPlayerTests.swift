@@ -14,25 +14,12 @@ final class MiniPlayerTests: XCTestCase {
         let container = NSView(frame: CGRect(x: 0, y: 0, width: 320, height: 320))
         let region = MiniPlayerWindowDragRegion.DragView(frame: container.bounds)
         container.addSubview(region)
-        region.controlsVisible = true
-        for point in [CGPoint(x: 10, y: 10), CGPoint(x: 66, y: 38),
-                      CGPoint(x: 240, y: 20), CGPoint(x: 300, y: 20),
-                      CGPoint(x: 160, y: 280)] {
-            XCTAssertNil(region.hitTest(region.convert(point, to: container)))
+        region.exclusions = [CGRect(x: 20, y: 230, width: 280, height: 18)]
+        for (point, draggable) in [(CGPoint(x: 160, y: 210), true),
+                                   (CGPoint(x: 160, y: 235), false),
+                                   (CGPoint(x: 160, y: 340), false)] {
+            XCTAssertEqual(region.canDrag(at: region.convert(point, to: nil)), draggable)
         }
-        for point in [CGPoint(x: 140, y: 20), CGPoint(x: 160, y: 90)] {
-            XCTAssertTrue(region.hitTest(region.convert(point, to: container)) === region)
-        }
-        XCTAssertTrue(region.hitTest(region.convert(CGPoint(x: 170, y: 20), to: container)) === region)
-        region.volumeExpanded = true
-        XCTAssertNil(region.hitTest(region.convert(CGPoint(x: 170, y: 20), to: container)))
-        region.mode = .compact
-        region.frame.size.height = 155
-        XCTAssertNil(region.hitTest(region.convert(CGPoint(x: 290, y: 50), to: container)))
-        XCTAssertNil(region.hitTest(region.convert(CGPoint(x: 160, y: 100), to: container)))
-        XCTAssertTrue(region.hitTest(region.convert(CGPoint(x: 160, y: 46), to: container)) === region)
-        region.controlsVisible = false
-        XCTAssertTrue(region.hitTest(region.convert(CGPoint(x: 300, y: 20), to: container)) === region)
     }
 
     func testPanelTabsOpenSwitchWithoutResizingAndToggleClosedInBothModes() {
@@ -83,6 +70,35 @@ final class MiniPlayerTests: XCTestCase {
             XCTAssertTrue(layout.showsLyricsBackground(at: layout.displayedPanelHeight(in: closing)))
             XCTAssertFalse(layout.showsLyricsBackground(at: layout.displayedPanelHeight(in: closed.size)))
         }
+    }
+
+    func testDraggingMetadataMovesHostedWindowWithPointer() throws {
+        let suite = "Airmedy.MiniPlayerDrag.\(UUID().uuidString)"
+        let preferences = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { preferences.removePersistentDomain(forName: suite) }
+        let service = PlaybackService(repository: SQLiteStore(), audio: SettingsAudio(),
+                                      power: SettingsPower(), notifier: SettingsNotifier())
+        let controller = MiniPlayerController(player: PlaybackModel(service: service),
+                                             appearance: AppearanceState(preferences: preferences), preferences: preferences)
+        controller.show()
+        defer { controller.window?.close() }
+        let window = try XCTUnwrap(controller.window)
+        window.contentView?.layoutSubtreeIfNeeded()
+        window.displayIfNeeded()
+        let start = window.frame
+        let point = CGPoint(x: start.midX, y: start.minY + 112)
+        func send(_ type: NSEvent.EventType, offset: CGFloat) throws {
+            let pointer = CGPoint(x: point.x + offset, y: point.y)
+            let event = try XCTUnwrap(NSEvent.mouseEvent(with: type, location: window.convertPoint(fromScreen: pointer),
+                modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
+                context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+            window.sendEvent(event)
+        }
+        try send(.leftMouseDown, offset: 0)
+        try send(.leftMouseDragged, offset: 15)
+        try send(.leftMouseDragged, offset: 40)
+        try send(.leftMouseUp, offset: 40)
+        XCTAssertEqual(window.frame, start.offsetBy(dx: 40, dy: 0))
     }
 
     func testPinChangesNativeWindowLevelAndRestoresOnReopen() throws {

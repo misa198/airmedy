@@ -22,5 +22,6 @@ struct MiniPlayerFavoriteButton: View {
         .accessibilityLabel(Text(label))
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityIdentifier("miniPlayer.favorite")
+        .miniPlayerControlBounds()
     }
 }

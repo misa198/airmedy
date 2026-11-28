@@ -362,8 +362,19 @@ final class AirmedyUITests: XCTestCase {
         let open = app.buttons["player.miniPlayer"]
         XCTAssertTrue(open.waitForExistence(timeout: 10))
         open.click()
-        let mini = app.windows["miniPlayer.window"]
+        let mini = app.descendants(matching: .any)["miniPlayer.window"]
         XCTAssertTrue(mini.waitForExistence(timeout: 5))
+        let beforeMove = mini.frame
+        mini.hover()
+        let metadataDrag = mini.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 1))
+            .withOffset(CGVector(dx: 0, dy: -112))
+        metadataDrag.press(forDuration: 0.1, thenDragTo: metadataDrag.withOffset(CGVector(dx: 40, dy: 30)))
+        let moved = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            abs(mini.frame.minX - beforeMove.minX - 40) <= 1 && abs(mini.frame.minY - beforeMove.minY - 30) <= 1
+        }, object: nil)
+        wait(for: [moved], timeout: 3)
+        XCTAssertEqual(mini.frame.size.width, beforeMove.width, accuracy: 1)
+        XCTAssertEqual(mini.frame.size.height, beforeMove.height, accuracy: 1)
         for left in [true, false] {
             let before = mini.frame
             let corner = mini.coordinate(withNormalizedOffset: CGVector(dx: left ? 0 : 1, dy: 0))
@@ -376,15 +387,6 @@ final class AirmedyUITests: XCTestCase {
             XCTAssertEqual(left ? mini.frame.maxX : mini.frame.minX, left ? before.maxX : before.minX, accuracy: 1)
             XCTAssertEqual(mini.frame.maxY, before.maxY, accuracy: 1)
         }
-        let beforeMove = mini.frame
-        let artworkDrag = mini.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-        artworkDrag.press(forDuration: 0.1, thenDragTo: artworkDrag.withOffset(CGVector(dx: 40, dy: 30)))
-        let moved = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-            abs(mini.frame.minX - beforeMove.minX - 40) <= 1 && abs(mini.frame.minY - beforeMove.minY - 30) <= 1
-        }, object: nil)
-        wait(for: [moved], timeout: 3)
-        XCTAssertEqual(mini.frame.size.width, beforeMove.width, accuracy: 1)
-        XCTAssertEqual(mini.frame.size.height, beforeMove.height, accuracy: 1)
     }
 
     override func setUpWithError() throws {
@@ -2637,7 +2639,7 @@ final class AirmedyUITests: XCTestCase {
         // The mini player's playback model also received the fixture's missing-file error.
         XCTAssertTrue(restoreError.waitForExistence(timeout: 5))
         restoreError.click()
-        let mini = app.windows["miniPlayer.window"]
+        let mini = app.descendants(matching: .any)["miniPlayer.window"]
         XCTAssertTrue(mini.waitForExistence(timeout: 5))
         mini.hover()
         let playPause = mini.buttons["miniPlayer.control.playPause"]

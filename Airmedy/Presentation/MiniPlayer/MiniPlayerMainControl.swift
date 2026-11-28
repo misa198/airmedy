@@ -33,6 +33,7 @@ struct MiniPlayerMainControl: View {
                         .transition(.identity)
                 }
             }
+            .accessibilityElement(children: .contain)
             .accessibilityIdentifier(mode == .compact ? "miniPlayer.control.compact" : "miniPlayer.control.normal")
             // Keep the layer mounted so reversing a fast fade cannot revive an outgoing normal view.
             .opacity(showsTransition ? 0 : 1)
@@ -49,10 +50,6 @@ struct MiniPlayerMainControl: View {
         .frame(maxWidth: .infinity)
         .frame(height: showsTransition ? size.height : min(size.height, mode == .compact ? 155 : size.width))
         .clipped()
-        .overlay {
-            MiniPlayerWindowDragRegion(controlsVisible: showsOverlay, mode: mode, volumeExpanded: volumeExpanded)
-                .accessibilityHidden(true)
-        }
         .overlay(alignment: .topLeading) {
             if showsOverlay {
                 LiquidGlassButtonGroup {
@@ -66,6 +63,7 @@ struct MiniPlayerMainControl: View {
                 }
                 .environment(\.themePalette, mode == .normal ? ThemePalette(theme: .black) : palette)
                 .environment(\.colorScheme, mode == .normal ? .dark : colorScheme)
+                .miniPlayerControlBounds()
                 .padding(8)
                 .transition(.opacity)
             }
@@ -81,54 +79,53 @@ struct MiniPlayerMainControl: View {
                     .allowsHitTesting(showsOverlay)
                     .accessibilityHidden(!showsOverlay)
         }
+        .overlayPreferenceValue(MiniPlayerControlBounds.self) { anchors in
+            GeometryReader { geometry in
+                MiniPlayerWindowDragRegion(exclusions: anchors.map { geometry[$0] })
+                    .frame(width: geometry.size.width, height: geometry.size.height)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+        }
         .onHover { hovering = $0 }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: showsOverlay)
     }
 }
 
-/// A native sibling of the controls; no ancestor window-drag recognizer can steal slider tracking.
+private struct MiniPlayerControlBounds: PreferenceKey {
+    static let defaultValue: [Anchor<CGRect>] = []
+    static func reduce(value: inout [Anchor<CGRect>], nextValue: () -> [Anchor<CGRect>]) {
+        value.append(contentsOf: nextValue())
+    }
+}
+
+extension View {
+    func miniPlayerControlBounds(visible: Bool = true) -> some View {
+        anchorPreference(key: MiniPlayerControlBounds.self, value: .bounds) { visible ? [$0] : [] }
+    }
+}
+
 struct MiniPlayerWindowDragRegion: NSViewRepresentable {
-    let controlsVisible: Bool
-    let mode: MiniPlayerLayout.Mode
-    let volumeExpanded: Bool
+    let exclusions: [CGRect]
 
     func makeNSView(context: Context) -> DragView { DragView() }
 
     func updateNSView(_ view: DragView, context: Context) {
-        view.controlsVisible = controlsVisible
-        view.mode = mode
-        view.volumeExpanded = volumeExpanded
+        view.exclusions = exclusions
     }
 
     final class DragView: NSView {
-        var controlsVisible = false
-        var mode: MiniPlayerLayout.Mode = .normal
-        var volumeExpanded = false
+        var exclusions: [CGRect] = []
         override var isFlipped: Bool { true }
-        override var mouseDownCanMoveWindow: Bool { false }
-        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
-        override func hitTest(_ point: NSPoint) -> NSView? {
-            let local = convert(point, from: superview)
-            if controlsVisible {
-                let panelControlsWidth = volumeExpanded ? MiniPlayerPanelControls.expandedWidth : MiniPlayerPanelControls.collapsedWidth
-                let exclusions = [
-                    CGRect(x: 8, y: 8, width: 60, height: 32),
-                    CGRect(x: bounds.width - panelControlsWidth - 8, y: 8, width: panelControlsWidth, height: 32),
-                    CGRect(x: 0, y: bounds.height - (mode == .compact ? 80 : 140),
-                           width: bounds.width, height: mode == .compact ? 80 : 140),
-                    CGRect(x: bounds.width - 60, y: 40, width: 60, height: mode == .compact ? 35 : 0)
-                ]
-                if exclusions.contains(where: { $0.contains(local) }) { return nil }
-            }
-            return super.hitTest(point)
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            (window as? MiniPlayerWindow)?.dragRegion = self
         }
 
-        override func mouseDown(with event: NSEvent) {
-            guard let window else { return }
-            window.isMovable = true
-            defer { window.isMovable = false }
-            window.performDrag(with: event)
+        func canDrag(at windowPoint: CGPoint) -> Bool {
+            let point = convert(windowPoint, from: nil)
+            return bounds.contains(point) && !exclusions.contains { $0.contains(point) }
         }
     }
 }
