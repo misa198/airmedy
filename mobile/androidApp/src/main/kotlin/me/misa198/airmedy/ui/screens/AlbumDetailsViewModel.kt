@@ -13,6 +13,7 @@ import me.misa198.airmedy.sync.AndroidLibrarySyncStore
 import me.misa198.airmedy.sync.LibraryAlbum
 import me.misa198.airmedy.sync.LibraryTrack
 import me.misa198.airmedy.sync.metadataObject
+import java.util.Locale
 
 data class AlbumDetailsUiState(
     val album: LibraryAlbum? = null,
@@ -70,22 +71,14 @@ internal fun albumTotalDurationSeconds(tracks: List<LibraryTrack>): Long = track
         ?: 0L
 }
 
-internal fun formatAlbumTotalDuration(
-    totalSeconds: Long,
-    day: (Long) -> String,
-    hour: (Long) -> String,
-    minute: (Long) -> String,
-    second: (Long) -> String,
-): String {
+internal fun formatAlbumTotalDuration(totalSeconds: Long, locale: Locale): String {
     val seconds = totalSeconds.coerceAtLeast(0L)
-    val days = seconds / 86_400L
-    val hours = seconds % 86_400L / 3_600L
+    val hours = seconds / 3_600L
     val minutes = seconds % 3_600L / 60L
     val remainder = seconds % 60L
-    return when {
-        days > 0 -> "${day(days)} ${hour(hours)}"
-        hours > 0 -> "${hour(hours)} ${minute(minutes)}"
-        minutes > 0 -> minute(minutes)
-        else -> second(remainder)
+    return if (hours > 0) {
+        String.format(locale, "%d:%02d:%02d", hours, minutes, remainder)
+    } else {
+        String.format(locale, "%d:%02d", minutes, remainder)
     }
 }
