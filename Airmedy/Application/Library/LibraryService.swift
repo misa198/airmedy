@@ -498,14 +498,14 @@ actor LibraryService {
         publish()
         defer { snapshot.busy = false; publish() }
         try await mutate {
-            try await self.persistSettings(settings, oldInterval: oldInterval)
+            try await self.persistSettings(settings)
         }
+        if oldInterval != settings.interval && !stopped { schedule(initialDelay: false) }
     }
 
-    private func persistSettings(_ settings: LibrarySettings, oldInterval: String) async throws {
+    private func persistSettings(_ settings: LibrarySettings) async throws {
         try await repository.saveSettings(settings)
         try await refresh()
-        if oldInterval != settings.interval && !stopped { schedule(initialDelay: false) }
     }
 
     func sync(background: Bool = false) async {
