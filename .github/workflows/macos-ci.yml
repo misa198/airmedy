@@ -3,7 +3,7 @@ run-name: "macOS CI · ${{ github.event.pull_request.number && format('PR #{0}',
 
 on:
   push:
-    branches: [main]
+    branches: [master]
     paths: &macos_ci_paths
       - 'Airmedy/**'
       - 'AirmedyTests/**'
@@ -16,7 +16,7 @@ on:
       - '.github/workflows/macos-*.yml'
       - '.github/workflows/landing-download-version.yml'
   pull_request:
-    branches: [main]
+    branches: [master]
     paths: *macos_ci_paths
   workflow_dispatch:
 
