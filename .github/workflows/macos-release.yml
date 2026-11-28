@@ -55,6 +55,9 @@ jobs:
     needs: check
     if: needs.check.outputs.published != 'true'
     uses: ./.github/workflows/macos-build.yml
+    secrets:
+      LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
+      LASTFM_API_SECRET: ${{ secrets.LASTFM_API_SECRET }}
 
   release:
     needs: [check, build]
