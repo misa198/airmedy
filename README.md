@@ -22,14 +22,16 @@
 
 </div>
 
-Airmedy is built in Swift with SwiftUI and AppKit. Listen in the mini player or full screen, and control playback from the macOS menu bar. The Android companion lets you take your library with you.
-
 <p align="center">
   <img src="docs/v2-hero.webp" alt="Airmedy v2 preview" width="840" />
 </p>
 
+## Overview
+
+**Airmedy** is built in Swift with SwiftUI and AppKit. Listen in the mini player or full screen, and control playback from the macOS menu bar. The Android companion lets you take your library with you.
+
 <details>
-<summary>Looking for the Linux or Windows version?</summary>
+<summary><strong>Looking for the Linux or Windows version?</strong></summary>
 
 I built Airmedy v1 with Wails 3 for macOS, Linux, and Windows. The UI ran in a WebView, and I kept running into issues that varied by platform, from resource usage to complex animations, blur effects, and font rendering. Wayland on Linux was especially hard to optimize. I couldn't reliably keep the window at a fixed aspect ratio while resizing it.
 
@@ -45,7 +47,7 @@ Airmedy runs on **macOS 26 or later**. Open **Settings → Library → Add Folde
 
 The companion app runs on **Android 12 or later**. To take your music with you, connect both devices to the same local network, open **Settings → Mobile Devices** on your Mac, and scan the pairing QR code from **Sync Settings** on Android. Choose your whole library or selected playlists on your Mac and start a sync. Downloaded music is available offline on Android.
 
-**Airmedy for macOS v2.x requires Airmedy for Android v2.x for pairing and sync.** Data migration from v1 is unavailable.
+**Airmedy for macOS v2.x requires Airmedy for Android v2.x for pairing and sync. Data migration from v1 is unavailable.** 
 
 <details>
 <summary><strong>Screenshots</strong></summary>
