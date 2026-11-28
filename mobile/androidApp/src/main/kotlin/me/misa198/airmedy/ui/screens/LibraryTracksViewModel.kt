@@ -1,5 +1,6 @@
 package me.misa198.airmedy.ui.screens
 
+import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import android.util.Log
@@ -10,6 +11,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import me.misa198.airmedy.R
 import me.misa198.airmedy.sync.AndroidLibrarySyncStore
 import me.misa198.airmedy.player.PlaybackController
 import me.misa198.airmedy.player.PlaybackRequest
@@ -17,13 +20,23 @@ import me.misa198.airmedy.player.PlaybackLogTag
 import me.misa198.airmedy.player.MaxPlaybackQueueSize
 import me.misa198.airmedy.sync.LibraryTrack
 import me.misa198.airmedy.ui.libraryAlphabeticalComparator
+import java.time.Instant
 import kotlin.random.Random
 
-enum class TrackSortOption {
-    Name,
-    Artist,
-    PlayCount,
-    DateAdded,
+enum class TrackSortOption(@StringRes val labelRes: Int) {
+    Name(R.string.sort_name),
+    Artist(R.string.sort_artist),
+    Duration(R.string.track_info_duration),
+    Album(R.string.sort_album),
+    Year(R.string.track_info_year),
+    ReleaseDate(R.string.sort_release_date),
+    OriginalDate(R.string.sort_original_date),
+    PlayCount(R.string.sort_play_count),
+    DiscNumber(R.string.sort_disc_number),
+    TrackNumber(R.string.sort_track_number),
+    AlbumArtist(R.string.sort_album_artist),
+    Composer(R.string.track_info_composer),
+    DateAdded(R.string.sort_date_added),
 }
 
 enum class SortOrder {
@@ -50,19 +63,19 @@ data class HomeUiState(
 internal class LibraryTracksViewModel(
     syncStore: AndroidLibrarySyncStore,
     private val playbackController: PlaybackController,
+    private val displayPreferences: LibraryDisplayPreferences,
 ) : ViewModel() {
     class Factory(
         private val syncStore: AndroidLibrarySyncStore,
         private val playbackController: PlaybackController,
+        private val displayPreferences: LibraryDisplayPreferences,
     ) : androidx.lifecycle.ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return LibraryTracksViewModel(syncStore, playbackController) as T
+            return LibraryTracksViewModel(syncStore, playbackController, displayPreferences) as T
         }
     }
 
-    private val sortOptionFlow = MutableStateFlow(TrackSortOption.Name)
-    private val sortOrderFlow = MutableStateFlow(SortOrder.Ascending)
     private val filterQueryFlow = MutableStateFlow("")
 
     val homeUiState: StateFlow<HomeUiState> = combine(syncStore.tracks, syncStore.lastListenedAt) { rawTracks, lastListenedAt ->
@@ -82,10 +95,9 @@ internal class LibraryTracksViewModel(
 
     val uiState: StateFlow<LibraryTracksUiState> = combine(
         syncStore.tracks,
-        sortOptionFlow,
-        sortOrderFlow,
+        displayPreferences.trackSort.selection,
         filterQueryFlow,
-    ) { rawTracks, option, order, query ->
+    ) { rawTracks, (option, order), query ->
         val filtered = rawTracks.filter { track ->
             matchesVisibleTrackTextFilter(query, track)
         }
@@ -108,23 +120,15 @@ internal class LibraryTracksViewModel(
     )
 
     fun setSortOption(option: TrackSortOption) {
-        sortOptionFlow.value = option
+        viewModelScope.launch { displayPreferences.trackSort.setOption(option) }
     }
 
     fun setFilterQuery(query: String) {
         filterQueryFlow.value = query
     }
 
-    fun setSortOrder(order: SortOrder) {
-        sortOrderFlow.value = order
-    }
-
     fun toggleSortOrder() {
-        sortOrderFlow.value = if (sortOrderFlow.value == SortOrder.Ascending) {
-            SortOrder.Descending
-        } else {
-            SortOrder.Ascending
-        }
+        viewModelScope.launch { displayPreferences.trackSort.toggleOrder() }
     }
 
     fun playTrack(trackId: String) {
@@ -201,22 +205,53 @@ internal fun sortTracks(
     val comparator = when (option) {
         TrackSortOption.Name -> compareBy<LibraryTrack, String>(libraryAlphabeticalComparator) { it.sortTitle }
             .thenBy(libraryAlphabeticalComparator) { it.sortArtists }
-            .thenBy { it.id }
         TrackSortOption.Artist -> compareBy<LibraryTrack, String>(libraryAlphabeticalComparator) { it.sortArtists }
-            .thenBy(libraryAlphabeticalComparator) { it.sortTitle }
-            .thenBy { it.id }
+        TrackSortOption.Duration -> compareBy<LibraryTrack> { it.duration }
+        TrackSortOption.Album -> compareBy<LibraryTrack, String>(libraryAlphabeticalComparator) {
+            it.albumSortTitle.ifBlank { it.album }
+        }
+        TrackSortOption.Year -> return sortTracksByDate(tracks, order) { it.yearForSorting.takeIf { year -> year > 0 } }
+        TrackSortOption.ReleaseDate -> return sortTracksByDate(tracks, order, LibraryTrack::releaseDateForSorting)
+        TrackSortOption.OriginalDate -> return sortTracksByDate(tracks, order, LibraryTrack::originalDateForSorting)
         TrackSortOption.PlayCount -> compareBy<LibraryTrack> { it.playCount }
-            .thenBy(libraryAlphabeticalComparator) { it.sortTitle }
-            .thenBy { it.id }
+        TrackSortOption.DiscNumber -> compareBy<LibraryTrack> { it.discNumber }
+        TrackSortOption.TrackNumber -> compareBy<LibraryTrack> { it.trackNumber }
+        TrackSortOption.AlbumArtist -> compareBy<LibraryTrack, String>(libraryAlphabeticalComparator) { it.rawAlbumArtistNames }
+        TrackSortOption.Composer -> compareBy<LibraryTrack, String>(libraryAlphabeticalComparator) { it.rawComposerNames }
         TrackSortOption.DateAdded -> compareBy<LibraryTrack> { it.createdAt }
-            .thenBy(libraryAlphabeticalComparator) { it.sortTitle }
-            .thenBy { it.id }
     }
+    val withTieBreaks = if (option == TrackSortOption.Name) {
+        comparator
+    } else {
+        comparator.thenBy(libraryAlphabeticalComparator) { it.sortTitle }
+    }.thenBy { it.id }
 
-    val sorted = tracks.sortedWith(comparator)
+    val sorted = tracks.sortedWith(withTieBreaks)
     return if (order == SortOrder.Descending) {
         sorted.reversed()
     } else {
         sorted
     }
+}
+
+private fun <T : Comparable<T>> sortTracksByDate(
+    tracks: List<LibraryTrack>,
+    order: SortOrder,
+    date: (LibraryTrack) -> T?,
+): List<LibraryTrack> {
+    val (known, unknown) = tracks.partition { date(it) != null }
+    val knownSorted = known.sortedWith(
+        compareBy<LibraryTrack> { date(it) }
+            .thenBy(libraryAlphabeticalComparator) { it.sortTitle }
+            .thenBy { it.id },
+    )
+    val addedAt = unknown.associate { track ->
+        track.id to runCatching { Instant.parse(track.createdAt) }.getOrNull()
+    }
+    val unknownSorted = unknown.sortedWith(
+        compareByDescending<LibraryTrack> { addedAt[it.id] }
+            .thenBy(libraryAlphabeticalComparator) { it.sortTitle.ifBlank { it.title } }
+            .thenBy { it.id },
+    )
+    return if (order == SortOrder.Descending) knownSorted.asReversed() + unknownSorted else unknownSorted + knownSorted
 }

@@ -178,6 +178,26 @@ than hard-coded bottom padding.
 | Settings | `SettingsContent`, `AppearanceContent`, playback/sync/integration screens | Preferences and Android adapters are in the host/ViewModel. Lyrics Settings shows the source above the Providers and Formats cards. Desktop sync remains the default source. |
 | Player | `MiniPlayer`, `FullScreenPlayer`, Queue/Lyrics panels | Render `PlaybackModel`; all mutations use playback actions. |
 
+The Tracks sort menu offers name, artist, duration, album, year, release date,
+original date, play count, disc number, track number, album artist, composer,
+and date added. The Albums display menu offers name, artist, year, and date
+added in both list and grid layouts. Both menus support ascending and descending
+order and scroll when their options exceed the available height. Tracks,
+Albums, Artists, Genres, and Composers each remember their sort option and
+direction independently across app restarts. Album Year
+comes from the synced album release date. Track Year uses the first available
+year from the track release date, track original date, and album release date.
+Track Release Date uses that same source order and compares the full stored
+partial date. Track Original Date uses the track original date, track release
+date, album original date, then album release date. For all three sorts,
+tracks without a date from any applicable source appear first in ascending
+order and last in descending order. Within that group, newest additions come
+first, with title and track ID breaking ties. Track album sorting uses the
+album's sort title when present.
+
+Track Info displays Release Date and Original Date immediately above Copyright.
+Each date keeps its synced precision and its row is omitted when the value is blank.
+
 Mood Radio is enabled only by the active sync manifest's
 `library_analysis_enabled` flag. A disabled replacement snapshot ends the
 in-memory radio session and stops refills without changing the current queue.

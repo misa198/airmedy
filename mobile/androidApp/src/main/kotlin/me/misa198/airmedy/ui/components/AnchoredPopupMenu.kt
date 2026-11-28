@@ -6,8 +6,11 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -137,6 +140,9 @@ private fun AnchoredPopupMenuOverlay(
     ) {
         val density = androidx.compose.ui.platform.LocalDensity.current
         val edgeInsetPx = with(density) { 16.dp.roundToPx() }
+        val safeDrawing = WindowInsets.safeDrawing
+        val topInsetPx = maxOf(edgeInsetPx, safeDrawing.getTop(density))
+        val bottomInsetPx = maxOf(edgeInsetPx, safeDrawing.getBottom(density))
         val hostWidthPx = with(density) { maxWidth.roundToPx() }
         val hostHeightPx = with(density) { maxHeight.roundToPx() }
         val menuWidthPx = with(density) { activeRequest.width.roundToPx() }
@@ -148,10 +154,10 @@ private fun AnchoredPopupMenuOverlay(
         val constrainedX = preferredX.coerceIn(edgeInsetPx, maxX)
         val belowY = (activeRequest.anchorBottomPx + offsetY).roundToInt()
         val aboveY = (activeRequest.anchorTopPx - offsetY - menuHeightPx).roundToInt()
-        val renderAbove = menuHeightPx > 0 && belowY + menuHeightPx > hostHeightPx - edgeInsetPx
+        val renderAbove = menuHeightPx > 0 && belowY + menuHeightPx > hostHeightPx - bottomInsetPx
         val preferredY = if (renderAbove) aboveY else belowY
-        val maxY = (hostHeightPx - menuHeightPx - edgeInsetPx).coerceAtLeast(edgeInsetPx)
-        val constrainedY = preferredY.coerceIn(edgeInsetPx, maxY)
+        val maxY = (hostHeightPx - menuHeightPx - bottomInsetPx).coerceAtLeast(topInsetPx)
+        val constrainedY = preferredY.coerceIn(topInsetPx, maxY)
         Box(
             modifier = Modifier
                 .align(Alignment.TopStart)
@@ -159,6 +165,7 @@ private fun AnchoredPopupMenuOverlay(
                     IntOffset(constrainedX, constrainedY)
                 }
                 .width(activeRequest.width)
+                .heightIn(max = with(density) { (hostHeightPx - topInsetPx - bottomInsetPx).coerceAtLeast(0).toDp() })
                 .onSizeChanged { size -> if (menuHeightPx != size.height) menuHeightPx = size.height }
                 .graphicsLayer {
                     alpha = progress.value

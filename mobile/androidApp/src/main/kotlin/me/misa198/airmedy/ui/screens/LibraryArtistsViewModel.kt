@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import me.misa198.airmedy.sync.AndroidLibrarySyncStore
 import me.misa198.airmedy.sync.LibraryArtist
 import me.misa198.airmedy.ui.libraryAlphabeticalComparator
@@ -28,26 +29,27 @@ data class LibraryArtistsUiState(
 
 internal class LibraryArtistsViewModel(
     syncStore: AndroidLibrarySyncStore,
+    private val sortPreferences: LibrarySortPreferences<ArtistSortOption>,
 ) : ViewModel() {
-    class Factory(private val syncStore: AndroidLibrarySyncStore) : androidx.lifecycle.ViewModelProvider.Factory {
+    class Factory(
+        private val syncStore: AndroidLibrarySyncStore,
+        private val sortPreferences: LibrarySortPreferences<ArtistSortOption>,
+    ) : androidx.lifecycle.ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return LibraryArtistsViewModel(syncStore) as T
+            return LibraryArtistsViewModel(syncStore, sortPreferences) as T
         }
     }
 
-    private val sortOptionFlow = MutableStateFlow(ArtistSortOption.Name)
-    private val sortOrderFlow = MutableStateFlow(SortOrder.Ascending)
     private val filterQueryFlow = MutableStateFlow("")
     private val appliedFilterQuery = filterQueryFlow.debouncedLibrarySearchQuery()
 
     val uiState: StateFlow<LibraryArtistsUiState> = combine(
         syncStore.artists,
-        sortOptionFlow,
-        sortOrderFlow,
+        sortPreferences.selection,
         filterQueryFlow,
         appliedFilterQuery,
-    ) { artists, option, order, query, appliedQuery ->
+    ) { artists, (option, order), query, appliedQuery ->
         LibraryArtistsUiState(
             isLoaded = true,
             artists = sortArtists(artists.filter { matchesLibraryTextFilter(appliedQuery, it.name) }, option, order),
@@ -62,7 +64,7 @@ internal class LibraryArtistsViewModel(
     )
 
     fun setSortOption(option: ArtistSortOption) {
-        sortOptionFlow.value = option
+        viewModelScope.launch { sortPreferences.setOption(option) }
     }
 
     fun setFilterQuery(query: String) {
@@ -70,11 +72,7 @@ internal class LibraryArtistsViewModel(
     }
 
     fun toggleSortOrder() {
-        sortOrderFlow.value = if (sortOrderFlow.value == SortOrder.Ascending) {
-            SortOrder.Descending
-        } else {
-            SortOrder.Ascending
-        }
+        viewModelScope.launch { sortPreferences.toggleOrder() }
     }
 }
 

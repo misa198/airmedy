@@ -266,6 +266,12 @@
     <string name="alphabetical_index">ดัชนีตัวอักษร</string>
     <string name="sort_name">ชื่อ</string>
     <string name="sort_artist">ศิลปิน</string>
+    <string name="sort_album">อัลบั้ม</string>
+    <string name="sort_release_date">วันที่เผยแพร่</string>
+    <string name="sort_original_date">วันที่เผยแพร่ครั้งแรก</string>
+    <string name="sort_disc_number">หมายเลขแผ่น</string>
+    <string name="sort_track_number">หมายเลขเพลง</string>
+    <string name="sort_album_artist">ศิลปินอัลบั้ม</string>
     <string name="sort_play_count">จำนวนครั้งที่เล่น</string>
     <string name="sort_date_added">วันที่เพิ่ม</string>
     <string name="sort_order_asc">จากน้อยไปมาก</string>

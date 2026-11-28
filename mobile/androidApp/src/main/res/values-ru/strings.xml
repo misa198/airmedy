@@ -269,6 +269,12 @@
     <string name="alphabetical_index">Алфавитный указатель</string>
     <string name="sort_name">Название</string>
     <string name="sort_artist">Исполнитель</string>
+    <string name="sort_album">Альбом</string>
+    <string name="sort_release_date">Дата выпуска</string>
+    <string name="sort_original_date">Дата первоначального выпуска</string>
+    <string name="sort_disc_number">№ диска</string>
+    <string name="sort_track_number">№ трека</string>
+    <string name="sort_album_artist">Исполнитель альбома</string>
     <string name="sort_play_count">Количество прослушиваний</string>
     <string name="sort_date_added">Дата добавления</string>
     <string name="sort_order_asc">По возрастанию</string>

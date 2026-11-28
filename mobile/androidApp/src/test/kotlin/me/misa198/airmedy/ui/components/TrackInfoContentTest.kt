@@ -86,6 +86,21 @@ class TrackInfoContentTest {
         assertTrue(details.contains(TrackInfoValue(R.string.track_info_copyright, "© 2026 Example Records")))
         assertTrue(details.contains(TrackInfoValue(R.string.track_info_file_size, "1.0 MB")))
         assertFalse(details.any { it.labelRes == R.string.track_info_isrc })
+        assertFalse(details.any { it.labelRes == R.string.sort_release_date || it.labelRes == R.string.sort_original_date })
+    }
+
+    @Test
+    fun displaysPartialDatesImmediatelyAboveCopyright() {
+        val details = trackInfoValues(track("""{"release_date":"1999-03","original_date":"1987","copyright":"© Example"}"""))
+        val copyrightIndex = details.indexOfFirst { it.labelRes == R.string.track_info_copyright }
+
+        assertEquals(
+            listOf(
+                TrackInfoValue(R.string.sort_release_date, "1999-03"),
+                TrackInfoValue(R.string.sort_original_date, "1987"),
+            ),
+            details.subList(copyrightIndex - 2, copyrightIndex),
+        )
     }
 
     @Test

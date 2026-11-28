@@ -37,4 +37,20 @@ final class TrackInfoTests: XCTestCase {
         XCTAssertNil(fields["track_info.bpm"])
         XCTAssertNil(fields["track_info.codec"])
     }
+
+    @MainActor
+    func testDetailsShowStoredDatesAboveCopyright() {
+        let locale = Locale(identifier: "en_US")
+        for (release, original) in [("2024-06-15", "1998-04"), ("2024", "1998")] {
+            let track = Track(releaseDate: release, originalDate: original, copyright: "© Example")
+            let rows = TrackInfoDetails.rows(for: track, locale: locale)
+            XCTAssertEqual(rows.suffix(3).map(\.key), [
+                "track_table.releaseDate", "track_table.originalDate", "track_info.copyright",
+            ])
+            XCTAssertEqual(rows.suffix(3).map(\.value), [release, original, "© Example"])
+        }
+
+        let track = Track(albumReleaseDate: "2024", albumOriginalDate: "1998", copyright: "© Example")
+        XCTAssertEqual(TrackInfoDetails.rows(for: track, locale: locale).map(\.key), ["track_info.copyright"])
+    }
 }

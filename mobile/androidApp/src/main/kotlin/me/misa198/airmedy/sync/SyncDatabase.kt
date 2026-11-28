@@ -506,7 +506,28 @@ data class LibraryTrack(
     val audioPath: String? = null,
     val sortTitle: String = "",
     val sortArtists: String = "",
-)
+    val duration: Int = 0,
+    val albumSortTitle: String = "",
+    val releaseDate: String = "",
+    val originalDate: String = "",
+    val rawAlbumArtistNames: String = "",
+    val rawComposerNames: String = "",
+    val albumReleaseDate: String = "",
+    val albumOriginalDate: String = "",
+) {
+    val releaseDateForSorting: String? = releaseDate.takeUnless(String::isBlank)
+        ?: originalDate.takeUnless(String::isBlank)
+        ?: albumReleaseDate.takeUnless(String::isBlank)
+
+    val originalDateForSorting: String? = originalDate.takeUnless(String::isBlank)
+        ?: releaseDate.takeUnless(String::isBlank)
+        ?: albumOriginalDate.takeUnless(String::isBlank)
+        ?: albumReleaseDate.takeUnless(String::isBlank)
+
+    val yearForSorting: Int = releaseYear(releaseDate).takeIf { it > 0 }
+        ?: releaseYear(originalDate).takeIf { it > 0 }
+        ?: releaseYear(albumReleaseDate)
+}
 
 internal data class LibraryPlaylistRow(val id: String, val name: String, val trackIdsJson: String, val rawJson: String)
 data class LibraryPlaylist(val id: String, val name: String, val trackIds: List<String>, val metadataJson: String, val syncFailed: Boolean = false)
@@ -625,6 +646,7 @@ internal class AndroidLibrarySyncStore(
         }.toMap()
         rows.map { row ->
             val metadata = row.metadataObject()
+            val album = metadata?.get("album") as? JsonObject
             LibraryTrack(
                 id = row.id,
                 title = trackDisplayTitle(row.title),
@@ -640,6 +662,14 @@ internal class AndroidLibrarySyncStore(
                 discNumber = row.discNumber,
                 trackNumber = row.trackNumber,
                 syncOrder = row.syncOrder,
+                duration = metadata?.int("duration") ?: 0,
+                albumSortTitle = album?.string("sort_title").orEmpty(),
+                albumReleaseDate = album?.string("release_date").orEmpty(),
+                albumOriginalDate = album?.string("original_date").orEmpty(),
+                releaseDate = metadata?.string("release_date").orEmpty(),
+                originalDate = metadata?.string("original_date").orEmpty(),
+                rawAlbumArtistNames = metadata?.string("raw_album_artist_names").orEmpty(),
+                rawComposerNames = metadata?.string("raw_composer_names").orEmpty(),
                 metadataJson = overrides[row.id]?.let { favorite ->
                     val root = runCatching { LibrarySyncProtocol.json.parseToJsonElement(row.rawJson).jsonObject }.getOrDefault(JsonObject(emptyMap()))
                     JsonObject(root + ("is_favorite" to JsonPrimitive(favorite))).toString()

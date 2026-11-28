@@ -267,6 +267,12 @@
     <string name="alphabetical_index">Index alphabétique</string>
     <string name="sort_name">Nom</string>
     <string name="sort_artist">Artiste</string>
+    <string name="sort_album">Album</string>
+    <string name="sort_release_date">Date de sortie</string>
+    <string name="sort_original_date">Date de sortie originale</string>
+    <string name="sort_disc_number">N° de disque</string>
+    <string name="sort_track_number">N° de piste</string>
+    <string name="sort_album_artist">Artiste de l\'album</string>
     <string name="sort_play_count">Nombre d\'écoutes</string>
     <string name="sort_date_added">Date d\'ajout</string>
     <string name="sort_order_asc">Croissant</string>

@@ -218,6 +218,8 @@ enum TrackInfoDetails {
             ("track_info.track", position(track.trackNumber, total: track.totalTracks, showTotal: track.totalTracks > 0)),
             ("track_info.play_count", number(track.playCount)),
             ("track_info.label", track.label),
+            ("track_table.releaseDate", track.releaseDate),
+            ("track_table.originalDate", track.originalDate),
             ("track_info.copyright", track.copyright),
             ("track_info.isrc", track.isrc),
             ("track_info.duration", track.duration == 0 ? "" : duration),

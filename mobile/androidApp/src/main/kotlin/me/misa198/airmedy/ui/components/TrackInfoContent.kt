@@ -128,6 +128,8 @@ internal fun trackInfoValues(track: LibraryTrack): List<TrackInfoValue> {
         TrackInfoValue(R.string.track_info_track, trackNumberText(trackNumber, totalTracks)),
         TrackInfoValue(R.string.track_info_play_count, (number("play_count") ?: track.playCount.toLong()).takeIf { it > 0 }?.toString().orEmpty()),
         TrackInfoValue(R.string.track_info_label, text("label")),
+        TrackInfoValue(R.string.sort_release_date, text("release_date")),
+        TrackInfoValue(R.string.sort_original_date, text("original_date")),
         TrackInfoValue(R.string.track_info_copyright, text("copyright")),
         TrackInfoValue(R.string.track_info_isrc, text("isrc")),
         TrackInfoValue(R.string.track_info_duration, formatTrackDuration(number("duration"))),

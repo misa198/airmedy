@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import me.misa198.airmedy.sync.AndroidLibrarySyncStore
 import me.misa198.airmedy.sync.LibraryComposer
 import me.misa198.airmedy.ui.libraryAlphabeticalComparator
@@ -28,26 +29,27 @@ data class LibraryComposersUiState(
 
 internal class LibraryComposersViewModel(
     syncStore: AndroidLibrarySyncStore,
+    private val sortPreferences: LibrarySortPreferences<ComposerSortOption>,
 ) : ViewModel() {
-    class Factory(private val syncStore: AndroidLibrarySyncStore) : androidx.lifecycle.ViewModelProvider.Factory {
+    class Factory(
+        private val syncStore: AndroidLibrarySyncStore,
+        private val sortPreferences: LibrarySortPreferences<ComposerSortOption>,
+    ) : androidx.lifecycle.ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return LibraryComposersViewModel(syncStore) as T
+            return LibraryComposersViewModel(syncStore, sortPreferences) as T
         }
     }
 
-    private val sortOptionFlow = MutableStateFlow(ComposerSortOption.Name)
-    private val sortOrderFlow = MutableStateFlow(SortOrder.Ascending)
     private val filterQueryFlow = MutableStateFlow("")
     private val appliedFilterQuery = filterQueryFlow.debouncedLibrarySearchQuery()
 
     val uiState: StateFlow<LibraryComposersUiState> = combine(
         syncStore.composers,
-        sortOptionFlow,
-        sortOrderFlow,
+        sortPreferences.selection,
         filterQueryFlow,
         appliedFilterQuery,
-    ) { composers, option, order, query, appliedQuery ->
+    ) { composers, (option, order), query, appliedQuery ->
         LibraryComposersUiState(
             isLoaded = true,
             composers = sortComposers(composers.filter { matchesLibraryTextFilter(appliedQuery, it.name) }, option, order),
@@ -62,7 +64,7 @@ internal class LibraryComposersViewModel(
     )
 
     fun setSortOption(option: ComposerSortOption) {
-        sortOptionFlow.value = option
+        viewModelScope.launch { sortPreferences.setOption(option) }
     }
 
     fun setFilterQuery(query: String) {
@@ -70,11 +72,7 @@ internal class LibraryComposersViewModel(
     }
 
     fun toggleSortOrder() {
-        sortOrderFlow.value = if (sortOrderFlow.value == SortOrder.Ascending) {
-            SortOrder.Descending
-        } else {
-            SortOrder.Ascending
-        }
+        viewModelScope.launch { sortPreferences.toggleOrder() }
     }
 }
 

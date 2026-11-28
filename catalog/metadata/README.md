@@ -145,6 +145,11 @@ Year of `2024` while retaining both values in the snapshot.
 [Android track info](../../mobile/androidApp/src/main/kotlin/me/misa198/airmedy/ui/components/TrackInfoContent.kt) ·
 [Mobile README](../../mobile/README.md)
 
+On macOS, Track Info shows Release Date and Original Date above Copyright.
+Like the track table, it displays `2024-06` and `1998` at their stored
+precision. Track Info omits rows for empty dates.
+[TrackInfoDrawer](../../Airmedy/Presentation/Playback/TrackInfoDrawer.swift)
+
 ## Verification
 
 - `LibraryMetadataTests` reads native fixtures without changing their bytes and

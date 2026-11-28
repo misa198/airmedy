@@ -92,7 +92,7 @@ import kotlin.math.roundToInt
 import me.misa198.airmedy.ui.screens.LibraryTracksViewModel
 import me.misa198.airmedy.ui.screens.LibraryArtistsViewModel
 import me.misa198.airmedy.ui.screens.LibraryAlbumsViewModel
-import me.misa198.airmedy.ui.screens.LibraryAlbumsLayoutPreferences
+import me.misa198.airmedy.ui.screens.LibraryDisplayPreferences
 import me.misa198.airmedy.ui.screens.LibraryGenresViewModel
 import me.misa198.airmedy.ui.screens.LibraryComposersViewModel
 import me.misa198.airmedy.ui.screens.LibraryPlaylistsViewModel
@@ -207,8 +207,13 @@ class MainActivity : ComponentActivity() {
             },
         )
     }
+    private val libraryDisplayPreferences by lazy { LibraryDisplayPreferences(applicationContext) }
     private val tracksViewModel: LibraryTracksViewModel by viewModels {
-        LibraryTracksViewModel.Factory(AndroidSyncRuntime.syncStore(), AndroidPlaybackRuntime.controller())
+        LibraryTracksViewModel.Factory(
+            AndroidSyncRuntime.syncStore(),
+            AndroidPlaybackRuntime.controller(),
+            libraryDisplayPreferences,
+        )
     }
     private val insightViewModel: InsightViewModel by viewModels {
         InsightViewModel.Factory(
@@ -218,20 +223,29 @@ class MainActivity : ComponentActivity() {
         )
     }
     private val artistsViewModel: LibraryArtistsViewModel by viewModels {
-        LibraryArtistsViewModel.Factory(AndroidSyncRuntime.syncStore())
+        LibraryArtistsViewModel.Factory(
+            AndroidSyncRuntime.syncStore(),
+            libraryDisplayPreferences.artistSort,
+        )
     }
     private val albumsViewModel: LibraryAlbumsViewModel by viewModels {
         LibraryAlbumsViewModel.Factory(
             AndroidSyncRuntime.syncStore(),
             AndroidPlaybackRuntime.controller(),
-            LibraryAlbumsLayoutPreferences(applicationContext),
+            libraryDisplayPreferences,
         )
     }
     private val genresViewModel: LibraryGenresViewModel by viewModels {
-        LibraryGenresViewModel.Factory(AndroidSyncRuntime.syncStore())
+        LibraryGenresViewModel.Factory(
+            AndroidSyncRuntime.syncStore(),
+            libraryDisplayPreferences.genreSort,
+        )
     }
     private val composersViewModel: LibraryComposersViewModel by viewModels {
-        LibraryComposersViewModel.Factory(AndroidSyncRuntime.syncStore())
+        LibraryComposersViewModel.Factory(
+            AndroidSyncRuntime.syncStore(),
+            libraryDisplayPreferences.composerSort,
+        )
     }
     private val playlistsViewModel: LibraryPlaylistsViewModel by viewModels {
         LibraryPlaylistsViewModel.Factory(applicationContext, AndroidSyncRuntime.syncStore())
