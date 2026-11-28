@@ -178,6 +178,9 @@ than hard-coded bottom padding.
 | Settings | `SettingsContent`, `AppearanceContent`, playback/sync/integration screens | Preferences and Android adapters are in the host/ViewModel. Lyrics Settings shows the source above the Providers and Formats cards. Desktop sync remains the default source. |
 | Player | `MiniPlayer`, `FullScreenPlayer`, Queue/Lyrics panels | Render `PlaybackModel`; all mutations use playback actions. |
 
+The Album Details hero shows the total track duration to the second, matching
+macOS. It uses `m:ss` below one hour and `h:mm:ss` from one hour onward.
+
 The Tracks sort menu offers name, artist, duration, album, year, release date,
 original date, play count, disc number, track number, album artist, composer,
 and date added. The Albums display menu offers name, artist, year, and date

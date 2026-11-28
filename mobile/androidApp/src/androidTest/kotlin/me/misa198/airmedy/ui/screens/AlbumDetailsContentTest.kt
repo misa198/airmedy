@@ -31,7 +31,7 @@ class AlbumDetailsContentTest {
                     AlbumDetailsUiState(
                         album = LibraryAlbum("album", "Absolution", "Muse", releaseDate = "2003-09-15"),
                         tracks = listOf(
-                            LibraryTrack("one", "One", "Muse", metadataJson = """{"duration":60}"""),
+                            LibraryTrack("one", "One", "Muse", metadataJson = """{"duration":61}"""),
                             LibraryTrack("two", "Two", "Muse", metadataJson = """{"duration":120}"""),
                         ),
                     ),
@@ -40,7 +40,7 @@ class AlbumDetailsContentTest {
         }
 
         composeTestRule.onNodeWithText("Muse").assertExists()
-        composeTestRule.onNodeWithText("2003 · 2 tracks · 3 min").assertExists()
+        composeTestRule.onNodeWithText("2003 · 2 tracks · 3:01").assertExists()
         composeTestRule.onAllNodesWithTag("album-detail-track-divider").assertCountEquals(3)
     }
 
