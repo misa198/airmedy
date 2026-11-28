@@ -8,7 +8,7 @@
 extern "C" {
 #endif
 
-/// Sandboxed Lua 5.4 state for lyrics provider plugins. All Lua API calls that can raise
+/// Sandboxed Lua 5.4 state for provider plugins. All Lua API calls that can raise
 /// errors run inside protected calls in C; Swift only sees plain values and callbacks.
 typedef struct am_lua am_lua;
 
@@ -85,10 +85,32 @@ void am_lua_close(am_lua *state);
 bool am_lua_run(am_lua *state, am_lua_bytes script, const char *method, const am_lua_input *input,
                 char *error, size_t error_capacity);
 
+typedef struct {
+    am_lua_bytes artist_name;
+    am_lua_bytes musicbrainz_artist_id;
+    am_lua_bytes disambiguation;
+    am_lua_bytes wikidata_id;
+} am_lua_artist_query;
+
+typedef struct {
+    am_lua_bytes artist_name;
+    am_lua_bytes external_id;
+    am_lua_bytes image_url;
+    am_lua_bytes source_url;
+    am_lua_bytes musicbrainz_artist_id;
+    am_lua_bytes disambiguation;
+} am_lua_artist_image;
+
+/// Requires `search`; a NULL query validates the interface without invoking it.
+bool am_lua_run_artist(am_lua *state, am_lua_bytes script, const am_lua_artist_query *query,
+                       char *error, size_t error_capacity);
+
 /// Reads the array returned by the last successful `am_lua_run`. Returned byte pointers stay
 /// valid until `am_lua_close`.
 am_lua_results_status am_lua_results(am_lua *state, am_lua_lyric *output, int capacity, int *count,
                                      char *error, size_t error_capacity);
+am_lua_results_status am_lua_artist_results(am_lua *state, am_lua_artist_image *output, int capacity, int *count,
+                                            char *error, size_t error_capacity);
 
 #ifdef __cplusplus
 }

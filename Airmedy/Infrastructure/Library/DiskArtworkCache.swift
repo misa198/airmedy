@@ -6,20 +6,40 @@ import UniformTypeIdentifiers
 /// Content-addressed artwork store. Originals are `{sha256}.{jpg|png|webp}`;
 /// resized JPEG variants are `{sha256}_sm.jpg` (64 px) and `{sha256}_md.jpg`
 /// (500 px), matching the desktop cache layout.
-actor DiskArtworkCache: ArtworkCache, PlaylistCoverFiles {
+actor DiskArtworkCache: ArtworkCache, PlaylistCoverFiles, ArtistArtworkCache {
     private static let maxBytes = 32 * 1024 * 1024
     private let directory: URL
-    private var coverImports = 0
-    private var coverRevision = 0
+    private var pendingRegistrations = 0
+    private var registrationRevision = 0
     init(directory: URL) { self.directory = directory }
 
     func importCover(_ url: URL, register: @Sendable (String) async throws -> Void) async throws {
         try Task.checkCancellation()
         let data = try Self.readCover(url)
         let key = try save(data)
-        coverImports += 1
-        coverRevision += 1
-        defer { coverImports -= 1 }
+        try await registerArtwork(key, register: register)
+    }
+
+    func registerArtistArtwork(_ data: Data, register: @Sendable (String) async throws -> Void) async throws -> Bool {
+        let key: String
+        do {
+            key = try save(data)
+        } catch let error as CocoaError where error.code == .fileReadCorruptFile {
+            return false
+        }
+        try await registerArtwork(key, register: register)
+        return true
+    }
+
+    func validateArtistArtwork(_ data: Data) throws {
+        try Task.checkCancellation()
+        _ = try Self.validatedSource(data)
+    }
+
+    private func registerArtwork(_ key: String, register: @Sendable (String) async throws -> Void) async throws {
+        pendingRegistrations += 1
+        registrationRevision += 1
+        defer { pendingRegistrations -= 1 }
         try Task.checkCancellation()
         try await register(key)
     }
@@ -45,23 +65,8 @@ actor DiskArtworkCache: ArtworkCache, PlaylistCoverFiles {
 
     func save(_ data: Data) throws -> String {
         try Task.checkCancellation()
-        guard !data.isEmpty, data.count <= Self.maxBytes,
-              let source = CGImageSourceCreateWithData(data as CFData, nil),
-              let type = CGImageSourceGetType(source),
-              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-              let width = properties[kCGImagePropertyPixelWidth] as? Int,
-              let height = properties[kCGImagePropertyPixelHeight] as? Int,
-              width > 0, height > 0, width <= 32768, height <= 32768,
-              let small = Self.resized(source, size: .small) else {
-            throw CocoaError(.fileReadCorruptFile)
-        }
-        let suffix: String
-        switch type as String {
-        case UTType.png.identifier: suffix = ".png"
-        case UTType.jpeg.identifier: suffix = ".jpg"
-        case UTType.webP.identifier: suffix = ".webp"
-        default: throw CocoaError(.fileReadCorruptFile)
-        }
+        let (source, suffix) = try Self.validatedSource(data)
+        guard let small = Self.resized(source, size: .small) else { throw CocoaError(.fileReadCorruptFile) }
         let hash = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let url = directory.appendingPathComponent(hash + suffix)
@@ -76,6 +81,26 @@ actor DiskArtworkCache: ArtworkCache, PlaylistCoverFiles {
             try? jpeg.write(to: variant, options: .atomic)
         }
         return hash + suffix
+    }
+
+    private static func validatedSource(_ data: Data) throws -> (CGImageSource, String) {
+        guard !data.isEmpty, data.count <= Self.maxBytes,
+              let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let type = CGImageSourceGetType(source),
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = properties[kCGImagePropertyPixelWidth] as? Int,
+              let height = properties[kCGImagePropertyPixelHeight] as? Int,
+              width > 0, height > 0, width <= 32768, height <= 32768 else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        let suffix: String
+        switch type as String {
+        case UTType.png.identifier: suffix = ".png"
+        case UTType.jpeg.identifier: suffix = ".jpg"
+        case UTType.webP.identifier: suffix = ".webp"
+        default: throw CocoaError(.fileReadCorruptFile)
+        }
+        return (source, suffix)
     }
 
     func original(for key: String) throws -> Data? {
@@ -100,11 +125,11 @@ actor DiskArtworkCache: ArtworkCache, PlaylistCoverFiles {
     }
 
     func cleanup(activeKeys: @Sendable () async throws -> Set<String>) async throws {
-        // The database snapshot must include every cover saved before this sweep.
-        guard coverImports == 0 else { return }
-        let revision = coverRevision
+        // The database snapshot must include every artwork file saved before this sweep.
+        guard pendingRegistrations == 0 else { return }
+        let revision = registrationRevision
         let keys = try await activeKeys()
-        guard revision == coverRevision else { return }
+        guard revision == registrationRevision else { return }
         guard FileManager.default.fileExists(atPath: directory.path) else { return }
         let activeHashes = Set(keys.compactMap(Self.hash(ofKey:)))
         for url in try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) {

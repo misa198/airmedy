@@ -69,6 +69,8 @@ struct DetailHero<Subtitle: View, MenuButton: View>: View {
     var play: (() -> Void)?
     var shuffle: (() -> Void)?
     var editCover: (() -> Void)? = nil
+    var editCoverTitle: LocalizedStringKey = "playlist.edit_cover"
+    var editCoverIdentifier = "playlistDetail.editCover"
     var removeCover: (() -> Void)? = nil
     var coverBusy = false
     var open: (() -> Void)?
@@ -156,8 +158,13 @@ struct DetailHero<Subtitle: View, MenuButton: View>: View {
 
     private func coverActions(editCover: @escaping () -> Void) -> some View {
         let visible = coverHovered || focusedCoverAction != nil
+        let backdrop = if artworkCircular {
+            (artwork.first ?? nil) == nil ? palette.text.opacity(0.16) : Color.black.opacity(0.38)
+        } else {
+            palette.background.opacity(0.2)
+        }
         return ZStack(alignment: .topTrailing) {
-            palette.background.opacity(visible ? 0.2 : 0)
+            Rectangle().fill(backdrop).opacity(visible ? 1 : 0)
                 .allowsHitTesting(false)
 
             Button(action: editCover) {
@@ -167,14 +174,14 @@ struct DetailHero<Subtitle: View, MenuButton: View>: View {
                     .background(palette.text, in: Circle())
                     .opacity(visible ? 1 : 0)
                     .padding(6)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
-                    .contentShape(.rect(cornerRadius: 14))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: artworkCircular ? .bottom : .bottomTrailing)
+                    .contentShape(.rect(cornerRadius: coverRadius))
             }
             .buttonStyle(.plain)
             .focused($focusedCoverAction, equals: .edit)
-            .accessibilityLabel("playlist.edit_cover")
-            .accessibilityIdentifier("playlistDetail.editCover")
-            .help("playlist.edit_cover")
+            .accessibilityLabel(Text(editCoverTitle))
+            .accessibilityIdentifier(editCoverIdentifier)
+            .help(Text(editCoverTitle))
 
             if let removeCover {
                 Button(action: removeCover) {

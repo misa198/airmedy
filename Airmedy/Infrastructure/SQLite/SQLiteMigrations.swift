@@ -21,6 +21,11 @@ nonisolated enum SQLiteMigrations {
         .v008LyricsPlugins,
         .v009Lyrics,
         .v010MobileSync,
+        .v011ArtistArtworkPlugins,
+        .v012MusicBrainzCache,
+        .v013ArtistArtworkLookup,
+        .v014MusicBrainzCacheRetention,
+        .v015ArtistArtworkAutomaticFetch,
     ]
 
     static func apply(_ migrations: [SQLiteMigration], to db: SQLiteConnection) throws {

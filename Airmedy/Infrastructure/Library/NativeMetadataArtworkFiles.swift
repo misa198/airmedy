@@ -3,17 +3,22 @@ import ImageIO
 import UniformTypeIdentifiers
 
 nonisolated struct NativeMetadataArtworkFiles: MetadataArtworkFiles {
+    private static let maxBytes = 32 * 1024 * 1024
+
     @concurrent func read(_ url: URL) async throws -> Data {
         guard url.isFileURL else { throw MetadataEditError.invalidArtwork }
         let access = url.startAccessingSecurityScopedResource()
         defer { if access { url.stopAccessingSecurityScopedResource() } }
         let values = try url.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey])
-        guard values.isRegularFile == true, let size = values.fileSize, size <= 32 * 1024 * 1024 else {
+        guard values.isRegularFile == true, let size = values.fileSize, (1...Self.maxBytes).contains(size) else {
             throw MetadataEditError.invalidArtwork
         }
         try Task.checkCancellation()
-        let data = try Data(contentsOf: url)
+        let file = try FileHandle(forReadingFrom: url)
+        defer { try? file.close() }
+        let data = try file.read(upToCount: Self.maxBytes + 1) ?? Data()
         _ = try Self.mime(data)
+        try Task.checkCancellation()
         return data
     }
 
@@ -26,7 +31,7 @@ nonisolated struct NativeMetadataArtworkFiles: MetadataArtworkFiles {
     }
 
     static func mime(_ data: Data) throws -> String {
-        guard !data.isEmpty, data.count <= 32 * 1024 * 1024,
+        guard !data.isEmpty, data.count <= Self.maxBytes,
               let source = CGImageSourceCreateWithData(data as CFData, nil),
               let type = CGImageSourceGetType(source).map({ $0 as String }),
               [UTType.jpeg.identifier, UTType.png.identifier].contains(type),

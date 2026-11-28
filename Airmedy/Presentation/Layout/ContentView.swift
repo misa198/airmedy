@@ -14,6 +14,7 @@ struct ContentView: View {
     let analytics: AnalyticsService?
     let lastFm: LastFmService?
     let lyricsPlugins: LyricsPluginService?
+    let artistArtworkPlugins: ArtistArtworkPluginService?
     let lyrics: LyricsService?
     let lyricsSelection: LyricsAuxiliarySelection
     let playlists: PlaylistService?
@@ -35,6 +36,7 @@ struct ContentView: View {
          analytics: AnalyticsService? = nil,
          playback: PlaybackService? = nil, lastFm: LastFmService? = nil,
          lyricsPlugins: LyricsPluginService? = nil, lyrics: LyricsService? = nil,
+         artistArtworkPlugins: ArtistArtworkPluginService? = nil,
          lyricsSelection: LyricsAuxiliarySelection = LyricsAuxiliarySelection(), playlists: PlaylistService? = nil,
          search: SearchService? = nil, pairing: PairingService? = nil, mobileSync: MobileLibrarySyncService? = nil,
          dataDirectory: URL? = nil, pendingSettings: Binding<SettingsCategory?> = .constant(nil)) {
@@ -45,6 +47,7 @@ struct ContentView: View {
         _pairingPrompt = State(initialValue: pairing.map(PairingPromptModel.init(pairing:)))
         self.lastFm = lastFm
         self.lyricsPlugins = lyricsPlugins
+        self.artistArtworkPlugins = artistArtworkPlugins
         self.lyrics = lyrics
         self.lyricsSelection = lyricsSelection
         self.library = library
@@ -358,7 +361,8 @@ struct ContentView: View {
     private var destinationContent: some View {
         if layout.destination == .settings {
             SettingsView(library: library, analysis: analysis, player: player, lastFm: lastFm,
-                         lyricsPlugins: lyricsPlugins, lyrics: lyrics, pairing: pairing, mobileSync: mobileSync,
+                         lyricsPlugins: lyricsPlugins, lyrics: lyrics, artistArtworkPlugins: artistArtworkPlugins,
+                         pairing: pairing, mobileSync: mobileSync,
                          playlists: playlists, dataDirectory: dataDirectory, initialCategory: layout.settingsCategory)
                 .id(layout.settingsRequest)
         } else if layout.destination == .home, let library, let player {

@@ -37,7 +37,7 @@ nonisolated struct LyricsPluginPreferences: Sendable, Equatable {
     func validate() throws {
         var seen = Set<String>()
         for provider in providers {
-            guard LyricsPolicy.isValidPluginID(provider.id), seen.insert(provider.id).inserted else {
+            guard LuaPluginID.isValid(provider.id), seen.insert(provider.id).inserted else {
                 throw LyricsPluginError("invalid or duplicate lyrics provider \"\(provider.id)\"")
             }
         }
@@ -104,10 +104,6 @@ nonisolated struct LyricsPluginError: LocalizedError, Equatable, Sendable {
 
 nonisolated enum LyricsPolicy {
     static let maxLyricBytes = 1 << 20
-
-    static func isValidPluginID(_ id: String) -> Bool {
-        id.wholeMatch(of: #/[a-z0-9][a-z0-9_-]{0,63}/#) != nil
-    }
 
     static func validate(content: String) throws {
         guard !content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,

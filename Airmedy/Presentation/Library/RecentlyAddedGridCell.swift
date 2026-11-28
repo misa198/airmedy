@@ -176,12 +176,12 @@ final class LibraryCellArtwork {
         }
     }
 
-    @concurrent static func decode(_ data: Data) async -> CGImage? {
+    @concurrent static func decode(_ data: Data, maxPixelSize: Int = 500) async -> CGImage? {
         guard !Task.isCancelled, let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
         return CGImageSourceCreateThumbnailAtIndex(source, 0, [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: 500,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
             kCGImageSourceShouldCacheImmediately: true,
         ] as CFDictionary)
     }
