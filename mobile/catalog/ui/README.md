@@ -608,7 +608,10 @@ scales 1.06 from the edge its text aligns to (duet: trailing). `lyricScaleInset`
 neighbouring row. Changes animate over 320ms with a (0.4, 0, 0.2, 1) curve and
 snap when Android's animation scale is zero.
 
-Follow mode anchors the focus `min(40dp, height/2)` from the top. Like the macOS mask, the timed list fades to transparent over its top 32dp and bottom 96dp (offscreen layer, `DstIn` gradient). When the
+Follow mode anchors the focus `min(24dp, height/2)` from the top in Square and
+`min(40dp, height/2)` in Phone and Wide. The timed list fades to transparent over
+the top 16dp in Square or 32dp in Phone and Wide, and the bottom 96dp in all
+layouts (offscreen layer, `DstIn` gradient). When the
 previous focus is visible, the list jumps and `LyricsLineSpring` animates rows
 from their old slots with a 50ms stagger; otherwise it jumps, or animates the
 scroll when resuming. Dragging enters browse mode, stops springs and restores

@@ -71,6 +71,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -113,16 +114,16 @@ private const val LyricsLineSeekHoldNanos = 1_000_000_000L
 
 /** Distance from the panel top to the active row, just below the top edge fade. */
 private val LyricsFollowOffset = 40.dp
+private val SquareLyricsFollowOffset = 24.dp
 
 /** Edge fades like the macOS fullscreen lyrics mask, so rows dissolve instead of being sliced. */
-private val LyricsTopFade = 32.dp
 private val LyricsBottomFade = 96.dp
 
-private fun Modifier.lyricsEdgeFade(): Modifier = this
+private fun Modifier.lyricsEdgeFade(topFade: Dp): Modifier = this
     .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
     .drawWithContent {
         drawContent()
-        val top = (LyricsTopFade.toPx() / size.height).coerceIn(0f, 0.5f)
+        val top = (topFade.toPx() / size.height).coerceIn(0f, 0.5f)
         val bottom = (1f - LyricsBottomFade.toPx() / size.height).coerceIn(0.5f, 1f)
         drawRect(
             Brush.verticalGradient(0f to Color.Transparent, top to Color.Black, bottom to Color.Black, 1f to Color.Transparent),
@@ -181,6 +182,7 @@ internal fun FullScreenPlayerLyricsPanel(
     onSeek: (Long) -> Unit,
     modifier: Modifier = Modifier,
     useLargeText: Boolean = false,
+    compactFollow: Boolean = false,
     textScale: Float = 1f,
     showControlsButton: Boolean = false,
     onShowControls: () -> Unit = {},
@@ -237,6 +239,7 @@ internal fun FullScreenPlayerLyricsPanel(
                 visible = visible,
                 glowEnabled = glowEnabled,
                 animateLayoutChanges = animateLayoutChanges,
+                preferredFollowOffset = if (compactFollow) SquareLyricsFollowOffset else LyricsFollowOffset,
                 bottomInset = if (cornerButtons > 0) LyricsCornerButtonSize * cornerButtons + LyricsCornerButtonGap * (cornerButtons - 1) + 24.dp else 0.dp,
                 onSeek = onSeek,
                 modifier = Modifier.fillMaxSize(),
@@ -360,7 +363,8 @@ private fun TimedLyricsList(
     visible: Boolean,
     glowEnabled: Boolean,
     animateLayoutChanges: Boolean,
-    bottomInset: androidx.compose.ui.unit.Dp,
+    preferredFollowOffset: Dp,
+    bottomInset: Dp,
     onSeek: (Long) -> Unit,
     modifier: Modifier,
 ) {
@@ -484,14 +488,14 @@ private fun TimedLyricsList(
     val motionTime = frameNanos / 1e9
 
     BoxWithConstraints(modifier) {
-        val followOffset = minOf(LyricsFollowOffset, maxHeight / 2)
+        val followOffset = minOf(preferredFollowOffset, maxHeight / 2)
         LazyColumn(
             state = listState,
             contentPadding = PaddingValues(top = followOffset, bottom = maxOf(maxHeight - followOffset, bottomInset)),
             verticalArrangement = Arrangement.spacedBy(14.dp),
             modifier = Modifier
                 .fillMaxSize()
-                .lyricsEdgeFade()
+                .lyricsEdgeFade(preferredFollowOffset - 8.dp)
                 .testTag("synced_lyrics_list"),
         ) {
             itemsIndexed(timeline.rows, key = { _, row -> row.key() }) { _, row ->
