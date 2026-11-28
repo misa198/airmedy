@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import me.misa198.airmedy.sync.AndroidLibrarySyncStore
 import me.misa198.airmedy.sync.LibraryGenre
 import me.misa198.airmedy.ui.libraryAlphabeticalComparator
@@ -28,25 +29,26 @@ data class LibraryGenresUiState(
 
 internal class LibraryGenresViewModel(
     syncStore: AndroidLibrarySyncStore,
+    private val sortPreferences: LibrarySortPreferences<GenreSortOption>,
 ) : ViewModel() {
-    class Factory(private val syncStore: AndroidLibrarySyncStore) : androidx.lifecycle.ViewModelProvider.Factory {
+    class Factory(
+        private val syncStore: AndroidLibrarySyncStore,
+        private val sortPreferences: LibrarySortPreferences<GenreSortOption>,
+    ) : androidx.lifecycle.ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T =
-            LibraryGenresViewModel(syncStore) as T
+            LibraryGenresViewModel(syncStore, sortPreferences) as T
     }
 
-    private val sortOptionFlow = MutableStateFlow(GenreSortOption.Name)
-    private val sortOrderFlow = MutableStateFlow(SortOrder.Ascending)
     private val filterQueryFlow = MutableStateFlow("")
     private val appliedFilterQuery = filterQueryFlow.debouncedLibrarySearchQuery()
 
     val uiState: StateFlow<LibraryGenresUiState> = combine(
         syncStore.genres,
-        sortOptionFlow,
-        sortOrderFlow,
+        sortPreferences.selection,
         filterQueryFlow,
         appliedFilterQuery,
-    ) { genres, option, order, query, appliedQuery ->
+    ) { genres, (option, order), query, appliedQuery ->
         LibraryGenresUiState(
             isLoaded = true,
             genres = sortGenres(genres.filter { matchesLibraryTextFilter(appliedQuery, it.name) }, option, order),
@@ -61,7 +63,7 @@ internal class LibraryGenresViewModel(
     )
 
     fun setSortOption(option: GenreSortOption) {
-        sortOptionFlow.value = option
+        viewModelScope.launch { sortPreferences.setOption(option) }
     }
 
     fun setFilterQuery(query: String) {
@@ -69,11 +71,7 @@ internal class LibraryGenresViewModel(
     }
 
     fun toggleSortOrder() {
-        sortOrderFlow.value = if (sortOrderFlow.value == SortOrder.Ascending) {
-            SortOrder.Descending
-        } else {
-            SortOrder.Ascending
-        }
+        viewModelScope.launch { sortPreferences.toggleOrder() }
     }
 }
 

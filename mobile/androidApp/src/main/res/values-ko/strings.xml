@@ -266,6 +266,12 @@
     <string name="alphabetical_index">알파벳순 색인</string>
     <string name="sort_name">이름</string>
     <string name="sort_artist">아티스트</string>
+    <string name="sort_album">앨범</string>
+    <string name="sort_release_date">발매일</string>
+    <string name="sort_original_date">최초 발매일</string>
+    <string name="sort_disc_number">디스크 번호</string>
+    <string name="sort_track_number">트랙 번호</string>
+    <string name="sort_album_artist">앨범 아티스트</string>
     <string name="sort_play_count">재생 횟수</string>
     <string name="sort_date_added">추가된 날짜</string>
     <string name="sort_order_asc">오름차순</string>

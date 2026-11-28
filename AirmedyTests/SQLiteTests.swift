@@ -42,8 +42,8 @@ final class SQLiteTests: XCTestCase {
         XCTAssertEqual(try db.integers("SELECT count(*) FROM pragma_table_info('tracks') WHERE name='year'"), [0])
         XCTAssertEqual(try db.integers("SELECT count(*) FROM pragma_table_info('albums') WHERE name='year'"), [0])
         try db.run("""
-            INSERT INTO albums (id,title,sort_title,normalization_key,artwork_key,created_at,updated_at)
-            VALUES ('album','The Album','Album','album','cover','2026-01-01','2026-01-01')
+            INSERT INTO albums (id,title,sort_title,normalization_key,artwork_key,release_date,original_date,created_at,updated_at)
+            VALUES ('album','The Album','Album','album','cover','2024-06','1998','2026-01-01','2026-01-01')
             """)
         try db.run("""
             INSERT INTO tracks (id,path,title,sort_title,album_id,isrc,release_date,original_date,play_count,disc_number,
@@ -72,6 +72,8 @@ final class SQLiteTests: XCTestCase {
         XCTAssertEqual(row.artworkKey, "cover")
         XCTAssertEqual(row.releaseDate, "2026-01")
         XCTAssertEqual(row.originalDate, "1998-06-15")
+        XCTAssertEqual(row.albumReleaseDate, "2024-06")
+        XCTAssertEqual(row.albumOriginalDate, "1998")
         XCTAssertEqual([row.playCount, row.discNumber, row.trackNumber], [12, 2, 4])
         XCTAssertEqual(row.rawGenreNames, "Pop")
         XCTAssertEqual(row.rawAlbumArtistNames, "Artist")
@@ -83,6 +85,8 @@ final class SQLiteTests: XCTestCase {
         XCTAssertEqual(row.dateAdded, dateAdded)
         let queue = try await store.playbackTracks(ids: ["b", "a"])
         XCTAssertEqual(queue.map(\.id), ["b", "a"])
+        XCTAssertEqual(queue.map(\.albumReleaseDate), ["2024-06", ""])
+        XCTAssertEqual(queue.map(\.albumOriginalDate), ["1998", ""])
         XCTAssertEqual(queue.map(\.isrc), ["GBAYE9200070", ""])
         XCTAssertEqual(queue.map(\.dateAdded), [dateAdded, dateAdded])
         XCTAssertEqual(queue.first, row)

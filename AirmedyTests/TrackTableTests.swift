@@ -878,6 +878,36 @@ final class TrackTableTests: XCTestCase {
             XCTAssertEqual(second.map(\.id), descending)
         }
     }
+
+    func testDateSortsUseTrackAndAlbumFallbacksAndKeepUnknownDatesNewestFirst() async throws {
+        let earlier = Date(timeIntervalSince1970: 1)
+        let later = Date(timeIntervalSince1970: 2)
+        let tracks = [
+            Track(id: "older", title: "A", dateAdded: earlier),
+            Track(id: "track", releaseDate: "2021-06", originalDate: "1980", albumReleaseDate: "1970"),
+            Track(id: "newer-z", title: "Z", dateAdded: later),
+            Track(id: "original", originalDate: "2010", albumReleaseDate: "1960"),
+            Track(id: "album", albumReleaseDate: "2000-05-15", albumOriginalDate: "1990-09"),
+            Track(id: "newer-a", title: "A", dateAdded: later),
+            Track(id: "release", releaseDate: "2005-12", albumOriginalDate: "1970"),
+            Track(id: "album-release", albumReleaseDate: "2015"),
+        ]
+        let unknown = ["newer-a", "newer-z", "older"]
+        let cases: [(TrackColumn, [String])] = [
+            (.year, ["album", "release", "original", "album-release", "track"]),
+            (.releaseDate, ["album", "release", "original", "album-release", "track"]),
+            (.originalDate, ["track", "album", "release", "original", "album-release"]),
+        ]
+        for (column, known) in cases {
+            let locale = Locale(identifier: "en")
+            let ascending = try await TrackTableOptions.display(tracks, query: "", sort: column,
+                                                                descending: false, locale: locale)
+            let descending = try await TrackTableOptions.display(tracks, query: "", sort: column,
+                                                                 descending: true, locale: locale)
+            XCTAssertEqual(ascending.map(\.id), unknown + known)
+            XCTAssertEqual(descending.map(\.id), Array(known.reversed()) + unknown)
+        }
+    }
 }
 
 @Observable @MainActor

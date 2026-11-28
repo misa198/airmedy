@@ -39,9 +39,6 @@ nonisolated enum TrackColumn: String, CaseIterable, Codable {
         case .album: return string(a.albumSortTitle.isEmpty ? a.albumTitle : a.albumSortTitle,
                                   b.albumSortTitle.isEmpty ? b.albumTitle : b.albumSortTitle)
         case .duration: return value(a.duration, b.duration)
-        case .year: return value(a.releaseYear, b.releaseYear)
-        case .releaseDate: return value(a.releaseDate, b.releaseDate)
-        case .originalDate: return value(a.originalDate, b.originalDate)
         case .playCount: return value(a.playCount, b.playCount)
         case .discNumber: return value(a.discNumber, b.discNumber)
         case .trackNumber: return value(a.trackNumber, b.trackNumber)
@@ -49,6 +46,24 @@ nonisolated enum TrackColumn: String, CaseIterable, Codable {
         case .composer: return string(a.rawComposerNames, b.rawComposerNames)
         case .dateAdded: return value(a.dateAdded ?? .distantPast, b.dateAdded ?? .distantPast)
         default: return .orderedSame
+        }
+    }
+
+    fileprivate func dateForSorting(_ track: Track) -> String {
+        switch self {
+        case .year:
+            for date in [track.releaseDate, track.originalDate, track.albumReleaseDate] {
+                let year = date.prefix(4)
+                if year.count == 4, let value = Int(year), value > 0 { return String(year) }
+            }
+            return ""
+        case .releaseDate:
+            return [track.releaseDate, track.originalDate, track.albumReleaseDate]
+                .first(where: { !$0.isEmpty }) ?? ""
+        case .originalDate:
+            return [track.originalDate, track.releaseDate, track.albumOriginalDate, track.albumReleaseDate]
+                .first(where: { !$0.isEmpty }) ?? ""
+        default: return ""
         }
     }
 }
@@ -108,6 +123,24 @@ nonisolated struct TrackTableOptions: Codable, Equatable {
             }
         }
         guard let sort, sort.sortable else { return filtered }
+        if sort == .year || sort == .releaseDate || sort == .originalDate {
+            let dated = try filtered.map { track in
+                try Task.checkCancellation()
+                return (track: track, date: sort.dateForSorting(track))
+            }
+            return try dated.sorted { lhs, rhs in
+                try Task.checkCancellation()
+                if lhs.date != rhs.date {
+                    return descending ? lhs.date > rhs.date : lhs.date < rhs.date
+                }
+                guard lhs.date.isEmpty else { return false }
+                let lhsAdded = lhs.track.dateAdded ?? .distantPast
+                let rhsAdded = rhs.track.dateAdded ?? .distantPast
+                if lhsAdded != rhsAdded { return lhsAdded > rhsAdded }
+                let title = TrackColumn.title.compare(lhs.track, rhs.track, locale: locale)
+                return title == .orderedSame ? lhs.track.id < rhs.track.id : title == .orderedAscending
+            }.map(\.track)
+        }
         return try filtered.sorted {
             try Task.checkCancellation()
             return sort.compare($0, $1, locale: locale) == (descending ? .orderedDescending : .orderedAscending)

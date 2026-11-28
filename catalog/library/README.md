@@ -8,6 +8,18 @@ and the search index. Playback and playlists refer to tracks by library ID.
 [LibraryService](../../Airmedy/Application/Library/LibraryService.swift) ·
 [Database catalog](../database/README.md)
 
+## Sort tracks by date
+
+The track table uses the track release date, track original date, and album
+release date in that order for Release Date and Year. Year compares only the
+year. Original Date uses the track original date, track release date, album
+original date, and album release date in that order. For example, a track with
+only an album release date of `2000-05` sorts by `2000` under Year and by
+`2000-05` under Release Date. Tracks without a usable date appear first when
+ascending and last when descending. Inside that group, tracks sort by newest
+addition first, then title and track ID. Equal known dates retain the input
+order. [TrackTableOptions](../../Airmedy/Presentation/Playback/TrackTableOptions.swift)
+
 ## Add a folder and import its tracks
 
 In Library settings, Add Folder opens the macOS folder picker. The file adapter

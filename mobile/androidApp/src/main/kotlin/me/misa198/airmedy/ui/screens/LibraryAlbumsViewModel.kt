@@ -1,5 +1,6 @@
 package me.misa198.airmedy.ui.screens
 
+import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -10,16 +11,18 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import me.misa198.airmedy.R
 import me.misa198.airmedy.sync.AndroidLibrarySyncStore
 import me.misa198.airmedy.sync.LibraryAlbum
 import me.misa198.airmedy.sync.LibraryTrack
 import me.misa198.airmedy.ui.libraryAlphabeticalComparator
 import me.misa198.airmedy.player.PlaybackController
 
-enum class AlbumSortOption {
-    Name,
-    Artist,
-    DateAdded,
+enum class AlbumSortOption(@StringRes val labelRes: Int) {
+    Name(R.string.sort_name),
+    Artist(R.string.sort_artist),
+    Year(R.string.track_info_year),
+    DateAdded(R.string.sort_date_added),
 }
 
 enum class AlbumLayoutMode(val storageValue: String) {
@@ -45,28 +48,25 @@ data class LibraryAlbumsUiState(
 internal class LibraryAlbumsViewModel(
     syncStore: AndroidLibrarySyncStore,
     private val playbackController: PlaybackController,
-    private val layoutStore: LibraryAlbumsLayoutStore,
+    private val displayPreferences: LibraryDisplayPreferences,
 ) : ViewModel() {
     class Factory(
         private val syncStore: AndroidLibrarySyncStore,
         private val playbackController: PlaybackController,
-        private val layoutStore: LibraryAlbumsLayoutStore,
+        private val displayPreferences: LibraryDisplayPreferences,
     ) : androidx.lifecycle.ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T =
-            LibraryAlbumsViewModel(syncStore, playbackController, layoutStore) as T
+            LibraryAlbumsViewModel(syncStore, playbackController, displayPreferences) as T
     }
 
-    private val sortOptionFlow = MutableStateFlow(AlbumSortOption.Name)
-    private val sortOrderFlow = MutableStateFlow(SortOrder.Ascending)
     private val filterQueryFlow = MutableStateFlow("")
 
     private val sortedAlbumsState = combine(
         syncStore.albums, syncStore.tracks,
-        sortOptionFlow,
-        sortOrderFlow,
+        displayPreferences.albumSort.selection,
         filterQueryFlow,
-    ) { albums, tracks, option, order, query ->
+    ) { albums, tracks, (option, order), query ->
         LibraryAlbumsUiState(
             isLoaded = true,
             albums = sortAlbums(albums.filter { matchesLibraryTextFilter(query, it.title, it.artist) }, option, order),
@@ -79,7 +79,7 @@ internal class LibraryAlbumsViewModel(
 
     val uiState: StateFlow<LibraryAlbumsUiState> = combine(
         sortedAlbumsState,
-        layoutStore.layoutMode,
+        displayPreferences.layoutMode,
     ) { state, layoutMode ->
         state.copy(layoutMode = layoutMode)
     }.flowOn(Dispatchers.Default).stateIn(
@@ -89,7 +89,7 @@ internal class LibraryAlbumsViewModel(
     )
 
     fun setSortOption(option: AlbumSortOption) {
-        sortOptionFlow.value = option
+        viewModelScope.launch { displayPreferences.albumSort.setOption(option) }
     }
 
     fun setFilterQuery(query: String) {
@@ -97,11 +97,11 @@ internal class LibraryAlbumsViewModel(
     }
 
     fun toggleSortOrder() {
-        sortOrderFlow.value = if (sortOrderFlow.value == SortOrder.Ascending) SortOrder.Descending else SortOrder.Ascending
+        viewModelScope.launch { displayPreferences.albumSort.toggleOrder() }
     }
 
     fun setLayoutMode(layoutMode: AlbumLayoutMode) {
-        viewModelScope.launch { layoutStore.setLayoutMode(layoutMode) }
+        viewModelScope.launch { displayPreferences.setLayoutMode(layoutMode) }
     }
 
     fun playAll(shuffle: Boolean) {
@@ -128,6 +128,9 @@ internal fun sortAlbums(
             .thenBy(libraryAlphabeticalComparator) { it.sortArtist }
             .thenBy { it.id }
         AlbumSortOption.Artist -> compareBy<LibraryAlbum, String>(libraryAlphabeticalComparator) { it.sortArtist }
+            .thenBy(libraryAlphabeticalComparator) { it.sortTitle }
+            .thenBy { it.id }
+        AlbumSortOption.Year -> compareBy<LibraryAlbum> { it.year }
             .thenBy(libraryAlphabeticalComparator) { it.sortTitle }
             .thenBy { it.id }
         AlbumSortOption.DateAdded -> compareBy<LibraryAlbum> { it.createdAt }

@@ -266,6 +266,12 @@
     <string name="alphabetical_index">Mục lục chữ cái</string>
     <string name="sort_name">Tên</string>
     <string name="sort_artist">Nghệ sĩ</string>
+    <string name="sort_album">Album</string>
+    <string name="sort_release_date">Ngày phát hành</string>
+    <string name="sort_original_date">Ngày phát hành gốc</string>
+    <string name="sort_disc_number">Số đĩa</string>
+    <string name="sort_track_number">Số bài</string>
+    <string name="sort_album_artist">Nghệ sĩ album</string>
     <string name="sort_play_count">Lượt phát</string>
     <string name="sort_date_added">Ngày thêm</string>
     <string name="sort_order_asc">Tăng dần</string>

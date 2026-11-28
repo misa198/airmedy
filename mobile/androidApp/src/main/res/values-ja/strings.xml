@@ -266,6 +266,12 @@
     <string name="alphabetical_index">アルファベット順インデックス</string>
     <string name="sort_name">名前</string>
     <string name="sort_artist">アーティスト</string>
+    <string name="sort_album">アルバム</string>
+    <string name="sort_release_date">リリース日</string>
+    <string name="sort_original_date">初回リリース日</string>
+    <string name="sort_disc_number">ディスク番号</string>
+    <string name="sort_track_number">トラック番号</string>
+    <string name="sort_album_artist">アルバムアーティスト</string>
     <string name="sort_play_count">再生回数</string>
     <string name="sort_date_added">追加日</string>
     <string name="sort_order_asc">昇順</string>

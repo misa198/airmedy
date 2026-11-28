@@ -12,6 +12,8 @@ nonisolated struct Track: Sendable, Equatable, Identifiable {
     var playCount = 0
     var releaseDate = ""
     var originalDate = ""
+    var albumReleaseDate = ""
+    var albumOriginalDate = ""
     var trackNumber = 0
     var totalTracks = 0
     var discNumber = 0

@@ -10,7 +10,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -107,14 +109,14 @@ private fun <T> LibrarySortMenu(
 ) {
     val colors = LocalAirmedyColors.current
     Column(
-        modifier = Modifier.width(220.dp),
+        modifier = Modifier.width(220.dp).verticalScroll(rememberScrollState()),
     ) {
         options.forEachIndexed { index, option ->
             val selected = option.value == selectedOption
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 44.dp)
+                    .heightIn(min = 48.dp)
                     .selectable(
                         selected = selected,
                         onClick = { onSortOptionSelected(option.value) },
@@ -174,7 +176,7 @@ private fun <T> LibrarySortMenu(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 44.dp)
+                .heightIn(min = 48.dp)
                 .selectable(
                     selected = false,
                     onClick = onToggleSortOrder,
@@ -240,7 +242,7 @@ private fun AlbumLayoutOption(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 44.dp)
+            .heightIn(min = 48.dp)
             .selectable(
                 selected = selected,
                 onClick = { onSelected(mode) },

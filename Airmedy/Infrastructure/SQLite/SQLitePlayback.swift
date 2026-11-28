@@ -93,7 +93,8 @@ extension SQLiteStore: PlaybackRepository {
         t.release_date,t.original_date,t.play_count,t.disc_number,t.track_number,
         t.raw_genre_names,t.raw_album_artist_names,t.raw_composer_names,t.created_at,
         COALESCE(NULLIF(t.artwork_key,''),a.artwork_key,'') AS artwork_key,
-        COALESCE(a.title,'') AS album_title, COALESCE(a.sort_title,'') AS album_sort_title
+        COALESCE(a.title,'') AS album_title, COALESCE(a.sort_title,'') AS album_sort_title,
+        COALESCE(a.release_date,'') AS album_release_date, COALESCE(a.original_date,'') AS album_original_date
         """
 
     func playbackTracks(ids: [String]) throws -> [Track] {
@@ -215,6 +216,8 @@ extension SQLiteStore: PlaybackRepository {
         track.albumSortTitle = row["album_sort_title"]?.string ?? ""
         track.releaseDate = row["release_date"]?.string ?? ""
         track.originalDate = row["original_date"]?.string ?? ""
+        track.albumReleaseDate = row["album_release_date"]?.string ?? ""
+        track.albumOriginalDate = row["album_original_date"]?.string ?? ""
         track.playCount = Int(row["play_count"]?.integer ?? 0)
         track.discNumber = Int(row["disc_number"]?.integer ?? 0)
         track.trackNumber = Int(row["track_number"]?.integer ?? 0)
