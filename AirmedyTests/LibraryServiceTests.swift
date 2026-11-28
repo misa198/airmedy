@@ -481,8 +481,11 @@ final class LibraryServiceTests: XCTestCase {
         try await eventually { await f.clock.pending() == [.seconds(15)] }
         settings.interval = "launch"
         try await f.service.saveSettings(settings)
+        try await eventually {
+            let snapshot = await f.service.currentSnapshot()
+            return snapshot.background && snapshot.phase == .complete
+        }
         try await eventually { await f.clock.pending().isEmpty }
-        expectTrue(await f.service.currentSnapshot().background)
     }
 
     private func expectEqual<T: Equatable>(_ actual: T, _ expected: T, file: StaticString = #filePath, line: UInt = #line) {

@@ -1,5 +1,4 @@
 import AppKit
-import Combine
 import SwiftUI
 import XCTest
 @testable import Airmedy
@@ -206,20 +205,18 @@ final class LiquidGlassContextMenuTests: XCTestCase {
             return try XCTUnwrap(bitmap.colorAt(x: bitmap.pixelsWide / 2, y: bitmap.pixelsHigh / 2)).alphaComponent
         }
 
-        func setExpanded(_ value: Bool) async {
-            let redraw = expectation(description: "Menu renderer observes expansion change")
-            redraw.assertForOverFulfill = false
-            let observation = renderer.objectWillChange.sink { redraw.fulfill() }
-            defer { observation.cancel() }
+        func setExpanded(_ value: Bool, expectedAlpha: CGFloat) async {
             expansion.expanded = value
-            await fulfillment(of: [redraw], timeout: 2)
+            let rendered = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                guard let alpha = try? centerAlpha() else { return false }
+                return abs(alpha - expectedAlpha) < 0.01
+            }, object: nil)
+            await fulfillment(of: [rendered], timeout: 2)
         }
 
         XCTAssertEqual(try centerAlpha(), 0, accuracy: 0.01)
-        await setExpanded(true)
-        XCTAssertGreaterThan(try centerAlpha(), 0.99, "Opening must update the rendered opacity, not only the state")
-        await setExpanded(false)
-        XCTAssertEqual(try centerAlpha(), 0, accuracy: 0.01)
+        await setExpanded(true, expectedAlpha: 1)
+        await setExpanded(false, expectedAlpha: 0)
     }
 
     private final class ClickRecordingWindow: NSWindow {
