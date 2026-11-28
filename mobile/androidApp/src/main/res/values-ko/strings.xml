@@ -252,6 +252,7 @@
     <string name="about_description">현대적인 로컬 음악 플레이어</string>
     <string name="about_version">버전</string>
     <string name="about_github">GitHub</string>
+    <string name="about_sponsor">후원하기</string>
     <string name="about_license">라이선스</string>
     <string name="about_third_party_licenses">타사 라이선스</string>
     <string name="theme_system">시스템</string>

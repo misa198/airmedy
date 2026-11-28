@@ -1183,6 +1183,7 @@ final class AirmedyUITests: XCTestCase {
         XCTAssertTrue(version.waitForExistence(timeout: 5))
         XCTAssertTrue((version.value as? String)?.hasPrefix("Version ") == true)
         XCTAssertTrue(content.buttons["GitHub Repository"].isHittable)
+        XCTAssertTrue(content.buttons["Sponsor"].isHittable)
         let license = content.buttons["License Info"]
         let thirdPartyLicenses = content.buttons["Third-Party Licenses"]
         XCTAssertTrue(license.isHittable)

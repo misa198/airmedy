@@ -253,6 +253,7 @@
     <string name="about_description">Un moderno lettore musicale locale</string>
     <string name="about_version">Versione</string>
     <string name="about_github">GitHub</string>
+    <string name="about_sponsor">Sostieni</string>
     <string name="about_license">Licenza</string>
     <string name="about_third_party_licenses">Licenze di terze parti</string>
     <string name="theme_system">Sistema</string>

@@ -499,7 +499,7 @@ class AppNavigationTest {
     }
 
     @Test
-    fun aboutLinkDispatchesOneTimeExternalUrlIntent() {
+    fun aboutGithubAndSponsorLinksDispatchExternalUrlIntents() {
         val harness = AppHarness(
             AppUiState(
                 selectedDestination = AppDestination.Settings,
@@ -514,6 +514,13 @@ class AppNavigationTest {
 
         assertEquals(
             AppIntent.OpenExternalUrl("https://github.com/misa198/airmedy"),
+            harness.intents.last(),
+        )
+
+        composeTestRule.onNodeWithContentDescription(string(R.string.about_sponsor)).performClick()
+
+        assertEquals(
+            AppIntent.OpenExternalUrl("https://airmedy.pages.dev/sponsor"),
             harness.intents.last(),
         )
     }

@@ -252,6 +252,7 @@
     <string name="about_description">モダンなローカル音楽プレーヤー</string>
     <string name="about_version">バージョン</string>
     <string name="about_github">GitHub</string>
+    <string name="about_sponsor">スポンサーになる</string>
     <string name="about_license">ライセンス</string>
     <string name="about_third_party_licenses">サードパーティライセンス</string>
     <string name="theme_system">システム</string>

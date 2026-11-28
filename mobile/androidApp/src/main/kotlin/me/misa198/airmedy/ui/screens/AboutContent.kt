@@ -21,6 +21,7 @@ import me.misa198.airmedy.ui.components.HeroCard
 import me.misa198.airmedy.ui.theme.LocalAirmedyColors
 
 private const val AirmedyGithubUrl = "https://github.com/misa198/airmedy"
+private const val AirmedySponsorUrl = "https://airmedy.pages.dev/sponsor"
 private const val AirmedyLicenseUrl = "https://github.com/misa198/airmedy/blob/master/LICENSE"
 private const val AirmedyNoticesUrl = "https://github.com/misa198/airmedy/blob/master/NOTICES"
 
@@ -59,6 +60,10 @@ internal fun AboutContent(
                 ActionListItem(
                     labelRes = R.string.about_github,
                     onClick = { onOpenExternalUrl(AirmedyGithubUrl) },
+                ),
+                ActionListItem(
+                    labelRes = R.string.about_sponsor,
+                    onClick = { onOpenExternalUrl(AirmedySponsorUrl) },
                 ),
                 ActionListItem(
                     labelRes = R.string.about_license,

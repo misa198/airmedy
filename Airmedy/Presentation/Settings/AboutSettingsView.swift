@@ -51,6 +51,10 @@ struct AboutSettingsView: View {
                     openURL(URL(string: "https://github.com/misa198/airmedy")!)
                 }
                 PlaybackSettingDivider()
+                resourceButton("settings.about.sponsor") {
+                    openURL(URL(string: "https://airmedy.pages.dev/sponsor")!)
+                }
+                PlaybackSettingDivider()
                 resourceButton("settings.about.license") {
                     openURL(URL(string: "https://github.com/misa198/airmedy/blob/master/LICENSE")!)
                 }

@@ -255,6 +255,7 @@
     <string name="about_description">Современный локальный аудиоплеер</string>
     <string name="about_version">Версия</string>
     <string name="about_github">GitHub</string>
+    <string name="about_sponsor">Поддержать</string>
     <string name="about_license">Лицензия</string>
     <string name="about_third_party_licenses">Лицензии сторонних компонентов</string>
     <string name="theme_system">Системная</string>
