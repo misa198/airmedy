@@ -48,6 +48,14 @@ final class MarqueeTextTests: XCTestCase {
         let image = contents as! CGImage
         let scale = strip.layer?.contentsScale ?? 1
         XCTAssertEqual(CGFloat(image.width) / scale, width * 2 + 32, accuracy: 1)
+        let bitmap = NSBitmapImageRep(cgImage: image)
+        let copyStart = Int((width + MarqueeMetrics.gap) * scale)
+        let hasVisibleCopy = (copyStart..<bitmap.pixelsWide).contains { x in
+            (0..<bitmap.pixelsHigh).contains { y in
+                (bitmap.colorAt(x: x, y: y)?.alphaComponent ?? 0) > 0.5
+            }
+        }
+        XCTAssertTrue(hasVisibleCopy, "The trailing copy must be drawn at its point offset at the current backing scale.")
 
         view.configure(text: "Short", font: font, color: .labelColor, fade: true, reduceMotion: false)
         view.layoutSubtreeIfNeeded()

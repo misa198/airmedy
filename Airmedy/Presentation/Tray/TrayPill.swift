@@ -224,9 +224,10 @@ final class TrayPillRenderer {
         guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width * scale),
                                          pixelsHigh: Int(size.height * scale), bitsPerSample: 8, samplesPerPixel: 4,
                                          hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
-                                         bytesPerRow: 0, bitsPerPixel: 0),
-              let context = NSGraphicsContext(bitmapImageRep: rep) else { return }
+                                         bytesPerRow: 0, bitsPerPixel: 0) else { return }
+        // AppKit derives the drawing scale when it creates the context.
         rep.size = size
+        guard let context = NSGraphicsContext(bitmapImageRep: rep) else { return }
         NSGraphicsContext.saveGraphicsState()
         NSGraphicsContext.current = context
         appearance.performAsCurrentDrawingAppearance { draw(in: NSRect(origin: .zero, size: size)) }

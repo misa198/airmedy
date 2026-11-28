@@ -263,10 +263,11 @@ private final class MarqueeStripView: NSView {
                   colorSpaceName: .deviceRGB,
                   bytesPerRow: 0,
                   bitsPerPixel: 0
-              ),
-              let context = NSGraphicsContext(bitmapImageRep: rep)
+              )
         else { return nil }
+        // AppKit derives the drawing scale when it creates the context.
         rep.size = CGSize(width: CGFloat(pixelsWide) / scale, height: CGFloat(pixelsHigh) / scale)
+        guard let context = NSGraphicsContext(bitmapImageRep: rep) else { return nil }
 
         NSGraphicsContext.saveGraphicsState()
         NSGraphicsContext.current = context

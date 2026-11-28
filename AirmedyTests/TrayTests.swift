@@ -93,6 +93,19 @@ final class TrayTests: XCTestCase {
                        "Unknown track • Artist A")
     }
 
+    func testPillFillsItsBitmap() throws {
+        let statusBar = NSStatusBar.system
+        let item = statusBar.statusItem(withLength: TrayPillRenderer.width)
+        defer { statusBar.removeStatusItem(item) }
+        let button = try XCTUnwrap(item.button)
+        let renderer = TrayPillRenderer(button: button)
+        defer { renderer.stop() }
+
+        let bitmap = try XCTUnwrap(button.image?.representations.first as? NSBitmapImageRep)
+        let rightHalf = try XCTUnwrap(bitmap.colorAt(x: bitmap.pixelsWide * 3 / 4, y: bitmap.pixelsHigh / 2))
+        XCTAssertGreaterThan(rightHalf.alphaComponent, 0.5)
+    }
+
     func testTrayStringsAreTranslatedInEveryLocale() {
         let keys = ["tray.no_track", "tray.unknown_track", "tray.unknown_artist", "tray.show_airmedy", "tray.quit", "tray.seek"]
         for language in AppLanguage.allCases {
