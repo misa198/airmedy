@@ -56,7 +56,17 @@ The proposed layer folders in the guides are created as features are implemented
 - See the [database contract](catalog/database/README.md) for the storage location, migration rules, and recovery behavior.
 - See the [Library contract](catalog/library/README.md) and [metadata contract](catalog/metadata/README.md) for behavior, native dependencies, verification and remaining gaps.
 
-To connect Last.fm, open **Settings → Integrations → Scrobbling** and select **Connect**. Local builds need `APIKey` and `APISecret` string values in the git-ignored `Airmedy/Resources/LastFmSecrets.plist`, bundled as an app resource. See the [Last.fm catalog](catalog/lastfm/README.md) for session and submission behavior.
+#### Optional macOS configuration
+
+For Last.fm, copy [Airmedy/Resources/LastFmSecrets.plist.example](Airmedy/Resources/LastFmSecrets.plist.example) to `Airmedy/Resources/LastFmSecrets.plist` and fill in `APIKey` and `APISecret`. Rebuild, then open **Settings → Integrations → Scrobbling** and select **Connect**. The local plist is git-ignored and bundled as an app resource. See the [Last.fm catalog](catalog/lastfm/README.md) for session and submission behavior.
+
+For Sparkle update checks, copy [.env.example](.env.example) to `.env` and fill in `AIRMEDY_SPARKLE_PUBLIC_KEY`. The local `.env` is git-ignored. From the repository root, load it in your shell and pass the key as an Xcode build setting.
+
+```sh
+. ./.env
+xcodebuild -project Airmedy.xcodeproj -scheme Airmedy \
+  AIRMEDY_SPARKLE_PUBLIC_KEY="$AIRMEDY_SPARKLE_PUBLIC_KEY" build
+```
 
 ---
 

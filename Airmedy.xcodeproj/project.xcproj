@@ -43,6 +43,7 @@
           "target": "Airmedy",
           "exclusions": [
             "Info.plist",
+            "Resources/LastFmSecrets.plist.example",
           ],
         },
       ],

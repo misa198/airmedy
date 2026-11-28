@@ -65,7 +65,8 @@ xcuserdata/
 *.dSYM.zip
 *.xcresult
 
-# Last.fm API credentials (see catalog/lastfm/README.md)
+# Local macOS configuration (see README.md)
+/.env
 /Airmedy/Resources/LastFmSecrets.plist
 
 # AI

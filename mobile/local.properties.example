@@ -1,0 +1,12 @@
+# Copy to local.properties, or add the settings you need to your existing file.
+# Uncomment and fill in each setting you use.
+
+# Android SDK path. Android Studio usually writes this for you.
+# sdk.dir=/path/to/Android/sdk
+
+# Optional Python executable for the Material Symbols font subset task.
+# python3=/path/to/python3
+
+# Optional Last.fm API credentials for Android.
+# LASTFM_API_KEY=
+# LASTFM_API_SECRET=

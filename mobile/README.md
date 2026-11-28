@@ -359,14 +359,10 @@ owns `LrcLyricsParser`, `TtmlLyricsParser` (with a DTD-free XML reader),
 ## Last.fm
 
 Android authenticates independently from desktop through the browser and the
-`airmedy://lastfm/auth` callback. Supply its dedicated API credentials in the
-Git-ignored `mobile/local.properties` file (environment variables remain the CI
-fallback):
-
-```properties
-LASTFM_API_KEY=your_key
-LASTFM_API_SECRET=your_secret
-```
+`airmedy://lastfm/auth` callback. Copy [local.properties.example](local.properties.example)
+to `mobile/local.properties`, or add the Last.fm settings to your existing file.
+Uncomment and fill in `LASTFM_API_KEY` and `LASTFM_API_SECRET`. Gradle falls back
+to environment variables when these properties are absent. Git ignores the local file.
 
 Builds without them remain usable, but the Last.fm Connect action is disabled.
 
