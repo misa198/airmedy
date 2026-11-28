@@ -253,6 +253,7 @@
     <string name="about_description">Ein moderner lokaler Musikplayer</string>
     <string name="about_version">Version</string>
     <string name="about_github">GitHub</string>
+    <string name="about_sponsor">Unterstützen</string>
     <string name="about_license">Lizenz</string>
     <string name="about_third_party_licenses">Drittanbieterlizenzen</string>
     <string name="theme_system">System</string>

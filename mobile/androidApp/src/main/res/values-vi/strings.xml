@@ -252,6 +252,7 @@
     <string name="about_description">Trình phát nhạc cục bộ hiện đại</string>
     <string name="about_version">Phiên bản</string>
     <string name="about_github">GitHub</string>
+    <string name="about_sponsor">Tài trợ</string>
     <string name="about_license">Giấy phép</string>
     <string name="about_third_party_licenses">Giấy phép bên thứ ba</string>
     <string name="theme_system">Hệ thống</string>

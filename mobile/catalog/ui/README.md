@@ -228,8 +228,9 @@ plan activates, when its synced replacement is already available.
 The Sync settings page provides a single ActionList FAQ row and, when the active snapshot enables library analysis, its library-analysis percentage. It emits
 `AppIntent.OpenExternalUrl`; the Android host owns opening the browser.
 
-About shows the installed version and links to the GitHub repository, the app
-license, and third-party licenses. Tapping Third-Party Licenses below License
+About shows the installed version and links to GitHub, the Airmedy sponsorship
+page, the app license, and third-party licenses. Tapping Sponsor opens the
+sponsorship page through the Android host. Tapping Third-Party Licenses below License
 asks the Android host to open the repository's `NOTICES` file in the browser.
 [AboutContent](../../androidApp/src/main/kotlin/me/misa198/airmedy/ui/screens/AboutContent.kt)
 

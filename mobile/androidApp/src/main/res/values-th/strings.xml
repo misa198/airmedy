@@ -252,6 +252,7 @@
     <string name="about_description">เครื่องเล่นเพลงในเครื่องที่ทันสมัย</string>
     <string name="about_version">เวอร์ชัน</string>
     <string name="about_github">GitHub</string>
+    <string name="about_sponsor">สนับสนุน</string>
     <string name="about_license">สัญญาอนุญาต</string>
     <string name="about_third_party_licenses">สัญญาอนุญาตของบุคคลที่สาม</string>
     <string name="theme_system">ระบบ</string>

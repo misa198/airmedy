@@ -273,6 +273,7 @@
     <string name="about_description">A modern local music player</string>
     <string name="about_version">Version</string>
     <string name="about_github">GitHub</string>
+    <string name="about_sponsor">Sponsor</string>
     <string name="about_license">License</string>
     <string name="about_third_party_licenses">Third-Party Licenses</string>
     <string name="theme_system">System</string>
