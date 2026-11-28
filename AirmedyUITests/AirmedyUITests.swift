@@ -2647,6 +2647,7 @@ final class AirmedyUITests: XCTestCase {
         playPause.rightClick()
         let refresh = app.buttons["Refresh Lyrics"].firstMatch
         XCTAssertTrue(refresh.waitForExistence(timeout: 5))
+        XCTAssertTrue(refresh.isEnabled)
         XCTAssertTrue(app.buttons["Show in Finder"].firstMatch.exists)
         XCTAssertFalse(remove.exists)
         XCTAssertFalse(app.buttons["Play Next"].exists)
@@ -2669,6 +2670,7 @@ final class AirmedyUITests: XCTestCase {
         for title in ["Play Next", "Refresh Lyrics", "Show in Finder"] {
             XCTAssertTrue(app.buttons[title].firstMatch.exists, title)
         }
+        XCTAssertFalse(refresh.isEnabled)
     }
 
     func testQueueDrawerClickPlaysWithoutLeavingRowSelected() {
