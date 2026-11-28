@@ -89,7 +89,7 @@ struct AirmedyApp: App {
                 .environment(lifecycle.updates)
                 .environment(tray.preferences)
                 .background(TrayWindowOpener(tray: tray))
-                .frame(minWidth: 1200, minHeight: 768)
+                .frame(minWidth: 1000, minHeight: 768)
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1280, height: 800)

@@ -38,26 +38,32 @@ struct FullscreenPlayerView: View {
                 VStack(spacing: 0) {
                     header
                     GeometryReader { content in
-                        let half = content.size.width / 2
+                        let headerHeight = window.size.height - content.size.height
+                        let halfWidth = content.size.width / 2
+                        let inset = min(48, halfWidth * 0.07)
+                        let playerWidth = min(640, halfWidth - inset)
+                        let panelWidth = min(896, halfWidth - inset)
                         ZStack(alignment: .leading) {
-                            FullscreenPlayerControls(player: player, windowHeight: window.size.height, artworkMenu: artworkMenu) {
+                            FullscreenPlayerControls(player: player, windowSize: window.size, artworkMenu: artworkMenu) {
                                 layout.showTrackInfo(player?.snapshot.current)
                             }
-                            .frame(width: half, height: content.size.height)
-                            .offset(x: layout.fullscreenPanel == nil ? half / 2 : 0)
+                            .padding(.bottom, headerHeight - 32)
+                            .frame(width: playerWidth, height: content.size.height)
+                            .frame(width: halfWidth)
+                            .offset(x: layout.fullscreenPanel == nil ? halfWidth / 2 : 0)
                             ForEach([MainLayoutState.Drawer.lyrics, .queue]) { panel in
                                 Group {
                                     if panel == .queue {
                                         queuePanel
-                                            .padding(.top, content.size.height * 0.02)
-                                            .padding(.bottom, content.size.height * 0.08)
+                                            .padding(.vertical, content.size.height * 0.05)
                                     } else {
                                         lyricsPanel
                                     }
                                 }
-                                .frame(width: half, height: content.size.height)
+                                .frame(width: panelWidth, height: content.size.height)
+                                .frame(width: halfWidth)
                                 .geometryGroup()
-                                .offset(x: half + (layout.fullscreenPanel == panel ? 0 : half / 2))
+                                .offset(x: halfWidth + (layout.fullscreenPanel == panel ? 0 : halfWidth / 2))
                                 .opacity(layout.fullscreenPanel == panel ? 1 : 0)
                                 .allowsHitTesting(layout.fullscreenPanel == panel)
                                 .accessibilityHidden(layout.fullscreenPanel != panel)
@@ -67,7 +73,7 @@ struct FullscreenPlayerView: View {
                                    value: layout.fullscreenPanel)
                     }
                     .padding(.horizontal, 32)
-                    .frame(maxWidth: 1400)
+                    .frame(maxWidth: 1920)
                     .frame(maxWidth: .infinity)
                 }
                 .foregroundStyle(.white)
@@ -239,7 +245,7 @@ private struct FullscreenPlayerControls: View {
     @Environment(\.locale) private var locale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let player: PlaybackModel?
-    let windowHeight: CGFloat
+    let windowSize: CGSize
     let artworkMenu: CurrentTrackContextMenu
     let showTrackInfo: () -> Void
 
@@ -252,16 +258,18 @@ private struct FullscreenPlayerControls: View {
         return track.title.isEmpty ? URL(fileURLWithPath: track.path).lastPathComponent : track.title
     }
     private var motion: Animation? { reduceMotion ? nil : .timingCurve(0.4, 0, 0.2, 1, duration: 0.7) }
+    private var scale: CGFloat { FullscreenPlayerLayout.scale(for: windowSize) }
 
     var body: some View {
-        let spacing = min(24, max(12, windowHeight * 0.025))
-        FullscreenPlayerLayout(spacing: spacing + 16) {
+        let spacing = min(18, max(10, windowSize.height * 0.02))
+        let verticalPadding = min(80, 24 + max(0, windowSize.height - 800) * 0.2)
+        FullscreenPlayerLayout(spacing: spacing + 12, scale: scale) {
             artwork
             controls(spacing: spacing)
         }
-        .padding(.top, 16)
-        .padding(.bottom, 32)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(maxHeight: 900, alignment: .top)
+        .padding(.vertical, verticalPadding)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
     private func controls(spacing: CGFloat) -> some View {
@@ -283,19 +291,20 @@ private struct FullscreenPlayerControls: View {
                 favorite
             }
             seekBar
-            HStack(spacing: 24) {
+                .padding(.bottom, -12)
+            HStack(spacing: 24 * scale) {
                 control("player.shuffle", symbol: "shuffle", size: 20, active: snapshot.shuffle,
                         toggle: player?.shuffle)
                 control("player.previous", symbol: "backward.fill", size: 24, toggle: player?.previous)
                 Button { player?.toggle() } label: {
                     Circle().fill(.white)
                         .overlay {
-                            PlayPauseIcon(isPlaying: isPlaying, playOffset: 1.6, pauseOffset: 1)
-                                .font(.system(size: 26, weight: .medium))
+                            PlayPauseIcon(isPlaying: isPlaying, playOffset: 1.6 * scale, pauseOffset: scale)
+                                .font(.system(size: 22 * scale, weight: .medium))
                                 .blendMode(.destinationOut)
                         }
                         .compositingGroup()
-                        .frame(width: 56, height: 56)
+                        .frame(width: 48 * scale, height: 48 * scale)
                         .shadow(color: .black.opacity(0.25), radius: 12, y: 8)
                 }
                 .buttonStyle(StaticButtonStyle())
@@ -311,8 +320,8 @@ private struct FullscreenPlayerControls: View {
                     volumeIcon(volume: snapshot.volume, muted: snapshot.muted, filled: false)
                         .resizable()
                         .scaledToFit()
-                        .frame(width: 24, height: 14, alignment: .leading)
-                        .frame(height: 24)
+                        .frame(width: 24 * scale, height: 14 * scale, alignment: .leading)
+                        .frame(height: 24 * scale)
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(.white.opacity(0.8))
@@ -321,10 +330,10 @@ private struct FullscreenPlayerControls: View {
                 AppSlider(value: Binding(
                     get: { snapshot.muted ? 0 : snapshot.volume }, set: { player?.volume($0) }
                 ), allowsScrollWheel: true, label: "player.volume", foreground: .white)
-                    .frame(height: 24)
+                    .frame(height: 24 * scale)
                     .accessibilityIdentifier("fullscreen.volume")
             }
-            .frame(maxWidth: 220)
+            .frame(maxWidth: 220 * scale)
         }
     }
 
@@ -378,7 +387,7 @@ private struct FullscreenPlayerControls: View {
                 Spacer()
                 Text(TrayRules.time(duration))
             }
-            .font(.system(size: 10.5).monospacedDigit())
+            .font(.system(size: 10.5 * scale).monospacedDigit())
             .foregroundStyle(.white.opacity(0.6))
         }
     }
@@ -387,9 +396,9 @@ private struct FullscreenPlayerControls: View {
                          active: Bool? = nil, toggle: (() -> Void)?) -> some View {
         Button { toggle?() } label: {
             Image(systemName: symbol)
-                .font(.system(size: size))
+                .font(.system(size: size * scale))
                 .foregroundStyle(.white.opacity(active == false ? 0.3 : 0.8))
-                .frame(minWidth: 24, minHeight: 32)
+                .frame(minWidth: 24 * scale, minHeight: 32 * scale)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -402,9 +411,15 @@ private struct FullscreenPlayerControls: View {
 
 struct FullscreenPlayerLayout: Layout {
     let spacing: CGFloat
+    let scale: CGFloat
+
+    static func scale(for windowSize: CGSize) -> CGFloat {
+        max(1, min(1.45, windowSize.width / 1280, windowSize.height / 800))
+    }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let width = min(450, proposal.width ?? 450)
+        let maximumSide = min(640, 450 * scale)
+        let width = min(maximumSide, proposal.width ?? maximumSide)
         let controlsHeight = subviews[1].sizeThatFits(.init(width: width, height: nil)).height
         let side = max(0, min(width, (proposal.height ?? .infinity) - controlsHeight - spacing))
         let fittedControls = subviews[1].sizeThatFits(.init(width: side, height: nil))

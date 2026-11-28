@@ -14,7 +14,7 @@ final class PlaybackModel {
     private(set) var tableQueue: [Track] = []
     private(set) var tableQueueOrderRevision = 0
     private(set) var seekPreview = SeekPreviewState()
-    /// Current track artwork, `md` variant (500 px): footer player and tray panel.
+    /// The footer player and tray panel use the current track's `md` variant.
     private(set) var artwork: NSImage?
     /// Current track artwork, `sm` variant (64 px): menu bar tray pill.
     private(set) var smallArtwork: NSImage?

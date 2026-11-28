@@ -99,10 +99,12 @@ dimensions on save and caps image data at 32 MiB.
 | --- | --- |
 | `H.png` | Original bytes |
 | `H_sm.jpg` | 64 × approximately 51 px JPEG, used by album rows |
-| `H_md.jpg` | 500 × 400 px JPEG, used by artwork cards |
+| `H_md.jpg` | 640 × 512 px JPEG, used by artwork cards |
 
-Variants preserve aspect ratio and never upscale. If the medium variant is
-missing, a read rebuilds it from the original and attempts to write it back.
+New medium variants have a maximum long edge of 640 px. Variants preserve
+aspect ratio and never upscale. Existing variants are reused, including
+medium variants saved with the earlier 500 px limit. If the medium variant
+is missing, a read rebuilds it from the original and attempts to write it back.
 The read still returns the generated JPEG if that write fails. If both the
 requested variant and original are missing, the read returns no image.
 
@@ -139,9 +141,9 @@ background driven by the decoded cover.
 [PlaybackModel](../../Airmedy/Presentation/Playback/PlaybackModel.swift) loads
 the medium and small images separately from the palette. For a nonempty new
 key, it holds the previous images until the reads finish and then applies
-only the current request. If the new cover is missing, the fullscreen cover
-shows a music-note placeholder once the read finishes. An empty key clears
-both images immediately.
+only the current request. The fullscreen cover uses the medium image and
+shows a music-note placeholder if the read finds no cover. An empty key
+clears both images immediately.
 
 The fullscreen player and the mini player's normal controls share the
 **Blend artwork during crossfade** preference. For example, if track B's

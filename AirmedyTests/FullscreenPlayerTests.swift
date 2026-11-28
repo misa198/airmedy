@@ -93,12 +93,17 @@ final class FullscreenPlayerTests: XCTestCase {
     }
 
     func testPlayerFitsSquareArtworkAndControlsWithinTheViewport() throws {
-        for (viewport, expected) in [
-            (CGSize(width: 600, height: 800), CGSize(width: 450, height: 674)),
-            (CGSize(width: 600, height: 550), CGSize(width: 326, height: 550)),
-            (CGSize(width: 300, height: 800), CGSize(width: 300, height: 524))
+        let standardWindow = CGSize(width: 1280, height: 800)
+        let largeWindow = CGSize(width: 2300, height: 1350)
+        for (window, viewport, expected) in [
+            (standardWindow, CGSize(width: 608, height: 656), CGSize(width: 432, height: 656)),
+            (CGSize(width: 2300, height: 800), CGSize(width: 668, height: 800), CGSize(width: 450, height: 674)),
+            (CGSize(width: 664, height: 800), CGSize(width: 300, height: 656), CGSize(width: 300, height: 524)),
+            (largeWindow, CGSize(width: 668, height: 1100), CGSize(width: 640, height: 864)),
+            (largeWindow, CGSize(width: 668, height: 850), CGSize(width: 626, height: 850))
         ] {
-            let renderer = ImageRenderer(content: FullscreenPlayerLayout(spacing: 24) {
+            let layout = FullscreenPlayerLayout(spacing: 24, scale: FullscreenPlayerLayout.scale(for: window))
+            let renderer = ImageRenderer(content: layout {
                 Color.red
                 Color.blue.frame(height: 200)
             })
