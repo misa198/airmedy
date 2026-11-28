@@ -1,30 +1,30 @@
 {
   "name": "public",
+  "private": true,
   "version": "0.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vue-tsc -b && vite build",
-    "preview": "vite preview",
-    "test": "vitest run",
-    "lint": "vue-tsc --noEmit"
+    "build": "tsc -b && vite build",
+    "lint": "oxlint",
+    "preview": "vite preview"
   },
   "dependencies": {
-    "@lucide/vue": "1.23.0",
-    "dompurify": "3.4.11",
-    "marked": "18.0.5",
-    "vue": "3.5.40",
-    "vue-router": "5.0.7"
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-markdown": "^10.1.0",
+    "react-router-dom": "^7.18.7",
+    "remark-gfm": "^4.0.1"
   },
   "devDependencies": {
-    "@types/node": "24.13.3",
-    "@vitejs/plugin-vue": "6.0.8",
-    "@vue/tsconfig": "0.9.1",
-    "typescript": "6.0.2",
-    "vite": "8.2.0",
-    "vitest": "1.6.0",
-    "@vue/test-utils": "2.4.6",
-    "jsdom": "24.0.0",
-    "vue-tsc": "3.3.11"
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/node": "^26.6.6",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "oxlint": "^1.94.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "~7.0.2",
+    "vite": "^8.4.0"
   }
 }
