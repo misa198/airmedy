@@ -7,9 +7,9 @@ import org.junit.Test
 
 class LyricsSourceTest {
     @Test
-    fun glowDefaultsOffAndAllowsExplicitOptIn() {
-        assertFalse(LyricsSettings().glowEnabled)
-        assertTrue(LyricsSettings(glowEnabled = true).glowEnabled)
+    fun glowDefaultsOnAndAllowsExplicitOptOut() {
+        assertTrue(LyricsSettings().glowEnabled)
+        assertFalse(LyricsSettings(glowEnabled = false).glowEnabled)
     }
 
     @Test
