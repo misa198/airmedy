@@ -365,6 +365,7 @@ internal fun FullScreenPlayer(
                             onAuxiliaryChoicesChange = { lyricsAuxiliaryChoices = it },
                             loading = lyricsLoading,
                             useLargeText = layoutMode == PlayerLayoutMode.Wide && safeHeight >= 480.dp,
+                            compactFollow = layoutMode == PlayerLayoutMode.Square,
                             textScale = if (isLargeWidePlayer(safeWidth.value, safeHeight.value)) 1.6f else 1f,
                             visible = visible && panel == FullScreenPlayerPanel.Lyrics,
                             glowEnabled = lyricsGlowEnabled,

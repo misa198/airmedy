@@ -25,6 +25,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.assertIsSelected
@@ -519,6 +520,30 @@ class AdaptivePlayerTest {
         restoration.emulateSavedInstanceStateRestore()
         compose.onNodeWithTag("full_screen_queue_list").assertExists()
         assertEquals(offset, queueScrollOffset(), 0.01f)
+    }
+
+    @Test fun squareAnchorsActiveLyricHigherThanPhone() {
+        var size by mutableStateOf(400.dp to 900.dp)
+        lateinit var lyricsLabel: String
+        compose.setContent {
+            lyricsLabel = LocalContext.current.getString(R.string.player_lyrics)
+            Player(size, positionMs = 5_000L, lyricContent = "[00:00]First\n[00:05]Active\n[00:10]Next")
+        }
+        compose.onNodeWithContentDescription(lyricsLabel).performClick()
+
+        fun activeLineOffset(): Dp {
+            compose.waitUntil(5_000) {
+                compose.onAllNodesWithTag("lyrics_line_1").fetchSemanticsNodes().size == 1
+            }
+            val list = compose.onNodeWithTag("synced_lyrics_list").getUnclippedBoundsInRoot()
+            val line = compose.onNodeWithTag("lyrics_line_1").getUnclippedBoundsInRoot()
+            return line.top - list.top
+        }
+
+        val phoneOffset = activeLineOffset()
+        compose.runOnIdle { size = 360.dp to 360.dp }
+        compose.onNodeWithTag("square_player_layout").assertExists()
+        assertEquals(16f, (phoneOffset - activeLineOffset()).value, 1f)
     }
 
     @Test fun browsedLyricsViewportSurvivesSquareVisit() {
