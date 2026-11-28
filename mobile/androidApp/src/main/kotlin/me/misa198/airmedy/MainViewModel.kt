@@ -91,6 +91,7 @@ class MainViewModel(
         when (intent) {
             is AppIntent.SelectDestination -> selectDestination(intent.destination)
             is AppIntent.OpenPage -> openPage(intent.page)
+            is AppIntent.ShowPageFromRoot -> showPageFromRoot(intent.page)
             is AppIntent.OpenAlbumDetails -> openAlbumDetails(intent.albumId)
             is AppIntent.OpenPlaylistDetails -> openPlaylistDetails(intent.playlistId)
             is AppIntent.OpenArtistDetails -> openArtistDetails(intent.artistId)
@@ -126,6 +127,14 @@ class MainViewModel(
                 stacks + (destination to stack + page)
             }
         }
+    }
+
+    private fun showPageFromRoot(page: AppStackPage) {
+        val destination = page.destination
+        val discardedPages = destinationStacks.value.getValue(destination).drop(1).filter { it != page }
+        selectedDestination.value = destination
+        destinationStacks.update { stacks -> stacks + (destination to listOf(AppStackPage.Root, page)) }
+        discardedPages.forEach { discarded -> invalidatePoppedPageState(destination, discarded) }
     }
 
     private fun openAlbumDetails(albumId: String) {

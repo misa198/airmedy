@@ -1,0 +1,51 @@
+name: macOS CI
+run-name: "macOS CI · ${{ github.event.pull_request.number && format('PR #{0}', github.event.pull_request.number) || github.ref_name }} · Run ${{ github.run_number }}"
+
+on:
+  push:
+    branches: [master]
+    paths: &macos_ci_paths
+      - 'Airmedy/**'
+      - 'AirmedyTests/**'
+      - 'AirmedyUITests/**'
+      - 'Airmedy.xcodeproj/**'
+      - 'AppIcon.icon/**'
+      - 'Packages/**'
+      - 'scripts/**'
+      - '.github/actions/setup-macos/**'
+      - '.github/workflows/macos-*.yml'
+      - '.github/workflows/landing-download-version.yml'
+  pull_request:
+    branches: [master]
+    paths: *macos_ci_paths
+  workflow_dispatch:
+
+concurrency:
+  group: macos-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: xcode-27
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Test release scripts
+        run: node --test scripts/bump-macos-version.test.cjs scripts/publish-download-versions.test.cjs
+
+      - uses: ./.github/actions/setup-macos
+
+      - name: Run macOS unit tests
+        shell: bash
+        run: |
+          # Match the app's deployment target so test bundles can run on the hosted OS.
+          xcodebuild -project Airmedy.xcodeproj -scheme Airmedy -configuration Debug \
+            -destination 'platform=macOS,arch=arm64' -derivedDataPath "$RUNNER_TEMP/macos-derived" \
+            -only-testing:AirmedyTests MACOSX_DEPLOYMENT_TARGET=26.0 \
+            CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
+            CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO CODE_SIGN_ENTITLEMENTS="$MACOS_ADHOC_ENTITLEMENTS" test

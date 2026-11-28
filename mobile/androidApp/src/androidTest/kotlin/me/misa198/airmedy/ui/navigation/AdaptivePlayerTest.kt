@@ -23,7 +23,9 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.junit4.StateRestorationTester
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.assertIsSelected
@@ -278,23 +280,19 @@ class AdaptivePlayerTest {
 
     @Test fun largeWideScalesEveryLyricsLayerAndRestoresAfterResize() {
         var size by mutableStateOf(1279.dp to 720.dp)
-        var lyrics by mutableStateOf("[00:00]Primary ^ Translation")
+        var lyrics by mutableStateOf("[00:00]Primary")
         var theme by mutableStateOf(ThemeMode.Light)
         compose.setContent { Player(size, theme, lyricContent = lyrics) }
         assertLyricTypography("Primary", 28.sp, 38.sp)
-        assertLyricTypography("Translation", 20.sp, 30.sp)
         for (mode in listOf(ThemeMode.Light, ThemeMode.Dark)) {
             compose.runOnIdle { theme = mode; size = 1280.dp to 720.dp }
             assertLyricTypography("Primary", 28.sp * 1.6f, 38.sp * 1.6f)
-            assertLyricTypography("Translation", 20.sp * 1.6f, 30.sp * 1.6f)
-            compose.runOnIdle { lyrics = "[00:00]Hello <00:01>world<00:02> ^ Translation" }
-            assertLyricTypography("Hello", 28.sp * 1.6f, 38.sp * 1.6f)
-            assertLyricTypography("world", 28.sp * 1.6f, 38.sp * 1.6f)
-            assertLyricTypography("Translation", 20.sp * 1.6f, 30.sp * 1.6f)
-            compose.runOnIdle { lyrics = "Plain lyric ^ Plain translation"; size = 1920.dp to 1080.dp }
-            assertLyricTypography("Plain lyric", 20.sp * 1.6f, 30.sp * 1.6f)
-            assertLyricTypography("Plain translation", 20.sp * 1.6f, 30.sp * 1.6f)
-            compose.runOnIdle { lyrics = "[00:00]Primary ^ Translation"; size = 1920.dp to 719.dp }
+            compose.runOnIdle { lyrics = "[00:00]Hello <00:01>world<00:02>" }
+            assertLyricTypography("Hello world", 28.sp * 1.6f, 38.sp * 1.6f)
+            compose.runOnIdle { lyrics = "Plain lyric\nPlain second line"; size = 1920.dp to 1080.dp }
+            assertLyricTypography("Plain lyric", 28.sp * 1.6f * 0.75f, 38.sp * 1.6f * 0.75f)
+            assertLyricTypography("Plain second line", 28.sp * 1.6f * 0.75f, 38.sp * 1.6f * 0.75f)
+            compose.runOnIdle { lyrics = "[00:00]Primary"; size = 1920.dp to 719.dp }
             assertLyricTypography("Primary", 28.sp, 38.sp)
             compose.runOnIdle { size = 1920.dp to 479.dp }
             assertLyricTypography("Primary", 24.sp, 32.sp)
@@ -341,27 +339,23 @@ class AdaptivePlayerTest {
         assertPadding(large = true)
     }
 
-    @Test fun wideLyricsResizeTranslationsPlainTextAndEveryKaraokeLayer() {
-        var lyrics by mutableStateOf("[00:00]Primary ^ Translation")
+    @Test fun wideLyricsResizeTimedAndPlainText() {
+        var lyrics by mutableStateOf("[00:00]Primary\n[00:00]Translation")
         var theme by mutableStateOf(ThemeMode.Dark)
         var seekPosition: Long? = null
         compose.setContent {
             Player(1000.dp to 600.dp, theme, lyricContent = lyrics, onSeekRequested = { seekPosition = it })
         }
         assertLyricTypography("Primary", 28.sp, 38.sp)
-        assertLyricTypography("Translation", 20.sp, 30.sp)
-        compose.onNodeWithTag("synced_lyric_0.0").performClick()
+        // LRC translations are auxiliary tracks, hidden until the listener selects one.
+        compose.onAllNodesWithText("Translation").assertCountEquals(0)
+        compose.onNodeWithTag("lyrics_line_0").performClick()
         compose.runOnIdle { assertEquals(0L, seekPosition) }
-        compose.runOnIdle { lyrics = "[00:00]Hello <00:01>world<00:02> ^ Translation" }
-        assertLyricTypography("Hello", 28.sp, 38.sp)
-        assertLyricTypography("world", 28.sp, 38.sp)
-        assertLyricTypography("Translation", 20.sp, 30.sp)
-        compose.runOnIdle { lyrics = "Plain lyric ^ Plain translation"; theme = ThemeMode.Light }
-        assertLyricTypography("Plain lyric", 20.sp, 30.sp)
-        assertLyricTypography("Plain translation", 20.sp, 30.sp)
+        compose.runOnIdle { lyrics = "Plain lyric\nPlain second line"; theme = ThemeMode.Light }
+        assertLyricTypography("Plain lyric", 28.sp * 0.75f, 38.sp * 0.75f)
         val longLine = "A long lyric line that must wrap comfortably. ".repeat(3).trim()
         compose.runOnIdle { lyrics = longLine }
-        assertTrue(assertLyricTypography(longLine, 20.sp, 30.sp).all { it.lineCount > 1 })
+        assertTrue(assertLyricTypography(longLine, 28.sp * 0.75f, 38.sp * 0.75f).all { it.lineCount > 1 })
     }
 
     private fun assertLyricTypography(text: String, fontSize: TextUnit, lineHeight: TextUnit): List<TextLayoutResult> {
@@ -526,6 +520,30 @@ class AdaptivePlayerTest {
         restoration.emulateSavedInstanceStateRestore()
         compose.onNodeWithTag("full_screen_queue_list").assertExists()
         assertEquals(offset, queueScrollOffset(), 0.01f)
+    }
+
+    @Test fun squareAnchorsActiveLyricHigherThanPhone() {
+        var size by mutableStateOf(400.dp to 900.dp)
+        lateinit var lyricsLabel: String
+        compose.setContent {
+            lyricsLabel = LocalContext.current.getString(R.string.player_lyrics)
+            Player(size, positionMs = 5_000L, lyricContent = "[00:00]First\n[00:05]Active\n[00:10]Next")
+        }
+        compose.onNodeWithContentDescription(lyricsLabel).performClick()
+
+        fun activeLineOffset(): Dp {
+            compose.waitUntil(5_000) {
+                compose.onAllNodesWithTag("lyrics_line_1").fetchSemanticsNodes().size == 1
+            }
+            val list = compose.onNodeWithTag("synced_lyrics_list").getUnclippedBoundsInRoot()
+            val line = compose.onNodeWithTag("lyrics_line_1").getUnclippedBoundsInRoot()
+            return line.top - list.top
+        }
+
+        val phoneOffset = activeLineOffset()
+        compose.runOnIdle { size = 360.dp to 360.dp }
+        compose.onNodeWithTag("square_player_layout").assertExists()
+        assertEquals(16f, (phoneOffset - activeLineOffset()).value, 1f)
     }
 
     @Test fun browsedLyricsViewportSurvivesSquareVisit() {
@@ -870,7 +888,7 @@ class AdaptivePlayerTest {
                     else if (playing) PlaybackState.Playing(item.copy(trackId = currentTrackId), positionMs, 120_000L)
                     else PlaybackState.Paused(item.copy(trackId = currentTrackId), positionMs, 120_000L),
                 queue = PlaybackQueueSnapshot(activeTrackIds = (1..40).map { "track-$it" }, currentIndex = 0),
-                lyrics = lyricContent, keepScreenOnForLyrics = true,
+                lyrics = me.misa198.airmedy.lyrics.Lyric(lyricContent, "test"), keepScreenOnForLyrics = true,
                 livingArtworkBackground = livingArtworkBackground,
                 volume = 0.5f, onSeek = { onTransport(); onSeekRequested(it) }, onVolumeChange = {},
                 onPrevious = onPrevious, onPlayPause = onTransport, onNext = onNext,

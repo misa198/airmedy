@@ -499,7 +499,7 @@ class AppNavigationTest {
     }
 
     @Test
-    fun aboutLinkDispatchesOneTimeExternalUrlIntent() {
+    fun aboutGithubAndSponsorLinksDispatchExternalUrlIntents() {
         val harness = AppHarness(
             AppUiState(
                 selectedDestination = AppDestination.Settings,
@@ -516,10 +516,17 @@ class AppNavigationTest {
             AppIntent.OpenExternalUrl("https://github.com/misa198/airmedy"),
             harness.intents.last(),
         )
+
+        composeTestRule.onNodeWithContentDescription(string(R.string.about_sponsor)).performClick()
+
+        assertEquals(
+            AppIntent.OpenExternalUrl("https://airmedy.pages.dev/sponsor"),
+            harness.intents.last(),
+        )
     }
 
     @Test
-    fun aboutSponsorLinkDispatchesOneTimeExternalUrlIntent() {
+    fun aboutThirdPartyLicensesLinkDispatchesExternalUrlIntent() {
         val harness = AppHarness(
             AppUiState(
                 selectedDestination = AppDestination.Settings,
@@ -530,10 +537,10 @@ class AppNavigationTest {
         )
         composeTestRule.setContent { harness.Render() }
 
-        composeTestRule.onNodeWithContentDescription(string(R.string.about_sponsor_github)).performClick()
+        composeTestRule.onNodeWithContentDescription(string(R.string.about_third_party_licenses)).performClick()
 
         assertEquals(
-            AppIntent.OpenExternalUrl("https://github.com/sponsors/misa198"),
+            AppIntent.OpenExternalUrl("https://github.com/misa198/airmedy/blob/master/NOTICES"),
             harness.intents.last(),
         )
     }
@@ -932,6 +939,10 @@ private fun reduceAppState(state: AppUiState, intent: AppIntent): AppUiState = w
             },
         )
     }
+    is AppIntent.ShowPageFromRoot -> state.copy(
+        selectedDestination = intent.page.destination,
+        destinationStacks = state.destinationStacks + (intent.page.destination to listOf(AppStackPage.Root, intent.page)),
+    )
     is AppIntent.OpenAlbumDetails -> {
         val stack = state.stackFor(AppDestination.Library)
         state.copy(

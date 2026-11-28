@@ -5,13 +5,16 @@ import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.net.wifi.WifiManager
 import java.nio.charset.StandardCharsets
+import java.security.MessageDigest
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import me.misa198.airmedy.pairing.PairingBroadcastRecord
 import me.misa198.airmedy.pairing.PairingBroadcastResolver
+import me.misa198.airmedy.pairing.PairingDiscoveryToken
 import me.misa198.airmedy.pairing.PairingEndpoint
 import me.misa198.airmedy.pairing.PairedDesktop
 
+/** Short, caller-bounded DNS-SD browse for the paired desktop's `_airmedy-pair._tcp` record. */
 interface TrustedDesktopDiscovery {
     val endpoints: Flow<PairingEndpoint>
     val unavailableEndpoints: Flow<PairingEndpoint>
@@ -35,6 +38,7 @@ class AndroidTrustedDesktopDiscovery(context: Context) : TrustedDesktopDiscovery
     private var discoveryStarted = false
     private var generation = 0L
     private var trustedDesktop: PairedDesktop? = null
+    private var expectedToken = ""
     private var listener: NsdManager.DiscoveryListener? = null
     private val resolvingServices = mutableSetOf<String>()
     private val endpointsByService = mutableMapOf<String, PairingEndpoint>()
@@ -44,6 +48,7 @@ class AndroidTrustedDesktopDiscovery(context: Context) : TrustedDesktopDiscovery
         stop()
         active = true
         trustedDesktop = desktop
+        expectedToken = discoveryToken(desktop.publicKey)
         val currentGeneration = ++generation
         if (!multicastLock.isHeld) multicastLock.acquire()
         listener = object : NsdManager.DiscoveryListener {
@@ -80,6 +85,7 @@ class AndroidTrustedDesktopDiscovery(context: Context) : TrustedDesktopDiscovery
         val activeListener = listener
         active = false
         trustedDesktop = null
+        expectedToken = ""
         generation++
         resolvingServices.clear()
         endpointsByService.clear()
@@ -100,14 +106,13 @@ class AndroidTrustedDesktopDiscovery(context: Context) : TrustedDesktopDiscovery
 
             override fun onServiceResolved(serviceInfo: NsdServiceInfo) {
                 resolvingServices.remove(serviceInfo.serviceName)
-                val desktop = trustedDesktop ?: return
-                if (!active || currentGeneration != generation) return
+                if (trustedDesktop == null || !active || currentGeneration != generation) return
                 val endpoint = PairingBroadcastResolver.resolve(
                     PairingBroadcastRecord(
                         srvPort = serviceInfo.port,
                         txt = serviceInfo.attributes.mapValues { (_, value) -> String(value, StandardCharsets.UTF_8) },
                     ),
-                    desktop.desktopId,
+                    expectedToken,
                 ) ?: return
                 endpointsByService[serviceInfo.serviceName] = endpoint
                 _endpoints.tryEmit(endpoint)
@@ -119,3 +124,7 @@ class AndroidTrustedDesktopDiscovery(context: Context) : TrustedDesktopDiscovery
         const val ServiceType = "_airmedy-pair._tcp."
     }
 }
+
+/** Derives the opaque token a paired desktop advertises instead of its UUID. */
+fun discoveryToken(desktopPublicKey: ByteArray): String =
+    PairingDiscoveryToken.derive(desktopPublicKey) { MessageDigest.getInstance("SHA-256").digest(it) }

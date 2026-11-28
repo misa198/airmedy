@@ -58,7 +58,7 @@ class ReleaseNotesMarkdownTest {
                             ![Vector](${server.url}/image.svg)
 
                             ![Unavailable](${server.url}/missing.png)
-                        """.trimIndent(), "https://github.com/misa198/airmedy/releases/tag/mobile-v2.0.0"),
+                        """.trimIndent(), "https://github.com/misa198/airmedy/releases/tag/android-v2.0.0"),
                         { visible = false }, { opened = it },
                     )
                 }

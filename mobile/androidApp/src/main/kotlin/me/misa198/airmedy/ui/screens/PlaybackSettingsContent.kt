@@ -34,6 +34,7 @@ import me.misa198.airmedy.ui.components.AirmedyTrackSlider
 import me.misa198.airmedy.ui.theme.LocalAirmedyColors
 import me.misa198.airmedy.player.EqualizerFrequenciesHz
 import me.misa198.airmedy.player.EqualizerSettings
+import me.misa198.airmedy.player.LivingArtworkStyle
 import me.misa198.airmedy.player.normalizeEqGain
 
 @Composable
@@ -42,14 +43,18 @@ internal fun PlaybackSettingsContent(
     onShowFullscreenQualityBadgeChanged: (Boolean) -> Unit,
     keepScreenOnForLyrics: Boolean,
     onKeepScreenOnForLyricsChanged: (Boolean) -> Unit,
+    lyricsGlowEnabled: Boolean,
+    onLyricsGlowChanged: (Boolean) -> Unit,
     onSongTransitionSelected: () -> Unit,
     onVolumeNormalizationSelected: () -> Unit,
     onEqualizerSelected: () -> Unit,
     livingArtworkBackground: Boolean = true,
     onLivingArtworkBackgroundChanged: (Boolean) -> Unit = {},
+    livingArtworkStyle: LivingArtworkStyle = LivingArtworkStyle.Mesh,
+    onLivingArtworkStyleChanged: (LivingArtworkStyle) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(SettingsSectionSpacing)) {
         me.misa198.airmedy.ui.components.Card {
             ActionList(
                 items = listOf(
@@ -82,6 +87,13 @@ internal fun PlaybackSettingsContent(
                         },
                         onClick = { onKeepScreenOnForLyricsChanged(!keepScreenOnForLyrics) },
                     ),
+                    ActionListItem(
+                        labelRes = R.string.lyrics_glow,
+                        trailingContent = {
+                            Switch(checked = lyricsGlowEnabled, onCheckedChange = onLyricsGlowChanged)
+                        },
+                        onClick = { onLyricsGlowChanged(!lyricsGlowEnabled) },
+                    ),
                 ),
                 containerStyle = ActionListContainerStyle.Plain,
                 dividerStyle = ActionListDividerStyle.FullWidth,
@@ -106,6 +118,19 @@ internal fun PlaybackSettingsContent(
                 stringResource(R.string.playback_background_solid),
             ),
         )
+        if (livingArtworkBackground) {
+            LabeledCard(label = stringResource(R.string.playback_living_style)) {
+                RadioList(
+                    options = listOf(
+                        SelectionOption(LivingArtworkStyle.Mesh, R.string.playback_living_style_mesh),
+                        SelectionOption(LivingArtworkStyle.Blurred, R.string.playback_living_style_blurred),
+                    ),
+                    selectedValue = livingArtworkStyle,
+                    onValueSelected = onLivingArtworkStyleChanged,
+                )
+            }
+            TextHelper(text = stringResource(R.string.playback_living_style_helper))
+        }
     }
 }
 
@@ -119,7 +144,7 @@ internal fun EqualizerContent(
 ) {
     val enabledLabel = stringResource(R.string.equalizer_enable)
     val colors = LocalAirmedyColors.current
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(SettingsSectionSpacing)) {
         me.misa198.airmedy.ui.components.Card {
             ActionList(
                 items = listOf(
@@ -189,7 +214,7 @@ internal fun VolumeNormalizationContent(
     onNormalizationChanged: (me.misa198.airmedy.player.NormalizationSettings) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(SettingsSectionSpacing)) {
         me.misa198.airmedy.ui.components.Card {
             ActionList(
                 items = listOf(
@@ -253,7 +278,7 @@ internal fun SongTransitionContent(
     val crossfadeLabel = stringResource(R.string.playback_crossfade)
     Column(
         modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(SettingsSectionSpacing),
     ) {
         me.misa198.airmedy.ui.components.Card {
             ActionList(
@@ -281,7 +306,7 @@ internal fun SongTransitionContent(
             enter = fadeIn(animationSpec = tween(durationMillis = 200)),
             exit = fadeOut(animationSpec = tween(durationMillis = 150)),
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(SettingsSectionSpacing)) {
                 LabeledCard(label = stringResource(R.string.playback_crossfade_duration)) {
                     Column(
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),

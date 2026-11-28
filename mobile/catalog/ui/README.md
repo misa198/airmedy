@@ -70,7 +70,8 @@ platform API call from a composable.
 and `AppUpdateViewModel`. The `prod` flavor starts one check per Activity/ViewModel
 session; recomposition, configuration changes, and foreground returns retain that
 check and pending dialog. The `dev` flavor does not start it. Shared
-`CheckForAppUpdate` owns numeric version comparison and already-shown eligibility.
+`CheckForAppUpdate` accepts `android-vX.Y.Z` release tags and owns numeric version
+comparison and already-shown eligibility.
 The version is persisted atomically before exposing dialog state; errors skip
 presentation, log through the Android host, and permit retry next session.
 
@@ -116,6 +117,14 @@ reconciliation requests. Revocation cancels pairing/reconciliation, disconnects
 MQTT, stops discovery and asks the host to cancel the foreground sync service;
 it never clears the binding or local library. Granting access attempts the saved
 route once and resumes discovery only under the existing visible-screen rules.
+A desktop pairing link opened before access is granted is held in memory and
+paired once access is granted.
+
+The sync session declares this build in its MQTT CONNECT user name
+(`SyncCompatibility.hello`). When the desktop refuses it as incompatible, the session stops
+retrying and Sync Settings says whether the phone or the desktop needs an update; the pairing is
+kept and the next compatible connection clears the message. See the repository mobile-sync
+catalog for the contract.
 The sync runtime and service also check permission before accepting a transfer.
 `LocalNetworkAccessTest` and `SyncViewModelTest` cover permission states and
 network lifecycle on the host. `SyncContentTest` covers retry/settings actions
@@ -166,8 +175,31 @@ than hard-coded bottom padding.
 | Insight | `InsightContent`, `InsightViewModel` | Derived listening/library analytics; filters and periods stay in the ViewModel. |
 | Library | `LibraryContent` and `Library*Content/ViewModel` | Virtualized lists; sort, filter, and page state belong to the ViewModel. |
 | Details | `Album/Artist/Genre/Composer/PlaylistDetailsContent` | ID selection is in `AppUiState`; playback builds its queue through the ViewModel/controller. |
-| Settings | `SettingsContent`, `AppearanceContent`, playback/sync/integration screens | Preferences and Android adapters are in the host/ViewModel, not shared UI. Integration persists LRCLIB/KuGou switches and a lyrics-source preference: desktop sync is the default; auto-fetch prefers Android provider cache and falls back to desktop. |
+| Settings | `SettingsContent`, `AppearanceContent`, playback/sync/integration screens | Preferences and Android adapters are in the host/ViewModel. Lyrics Settings shows the source above the Providers and Formats cards. Desktop sync remains the default source. |
 | Player | `MiniPlayer`, `FullScreenPlayer`, Queue/Lyrics panels | Render `PlaybackModel`; all mutations use playback actions. |
+
+The Album Details hero shows the total track duration to the second, matching
+macOS. It uses `m:ss` below one hour and `h:mm:ss` from one hour onward.
+
+The Tracks sort menu offers name, artist, duration, album, year, release date,
+original date, play count, disc number, track number, album artist, composer,
+and date added. The Albums display menu offers name, artist, year, and date
+added in both list and grid layouts. Both menus support ascending and descending
+order and scroll when their options exceed the available height. Tracks,
+Albums, Artists, Genres, and Composers each remember their sort option and
+direction independently across app restarts. Album Year
+comes from the synced album release date. Track Year uses the first available
+year from the track release date, track original date, and album release date.
+Track Release Date uses that same source order and compares the full stored
+partial date. Track Original Date uses the track original date, track release
+date, album original date, then album release date. For all three sorts,
+tracks without a date from any applicable source appear first in ascending
+order and last in descending order. Within that group, newest additions come
+first, with title and track ID breaking ties. Track album sorting uses the
+album's sort title when present.
+
+Track Info displays Release Date and Original Date immediately above Copyright.
+Each date keeps its synced precision and its row is omitted when the value is blank.
 
 Mood Radio is enabled only by the active sync manifest's
 `library_analysis_enabled` flag. A disabled replacement snapshot ends the
@@ -196,6 +228,12 @@ plan activates, when its synced replacement is already available.
 The Sync settings page provides a single ActionList FAQ row and, when the active snapshot enables library analysis, its library-analysis percentage. It emits
 `AppIntent.OpenExternalUrl`; the Android host owns opening the browser.
 
+About shows the installed version and links to GitHub, the Airmedy sponsorship
+page, the app license, and third-party licenses. Tapping Sponsor opens the
+sponsorship page through the Android host. Tapping Third-Party Licenses below License
+asks the Android host to open the repository's `NOTICES` file in the browser.
+[AboutContent](../../androidApp/src/main/kotlin/me/misa198/airmedy/ui/screens/AboutContent.kt)
+
 ## Shared composables
 
 `ui/components` is a reusable Android Compose layer, not a new mini design
@@ -216,9 +254,27 @@ shell renders the transient insufficient-storage sync failure above every
 destination from `AndroidSyncState.Failed`; its Close callback resets the
 runtime state to `Idle`, and the failure is never persisted.
 
-Settings card groups use a consistent 12dp gap between adjacent cards.
+Android Settings uses a 20dp gap between sections.
 `ActionList` also reserves 12dp between row titles and custom trailing content,
 including switches, so wrapping labels cannot touch the control.
+
+Lyrics plugin cards place a switch and a 48dp reorder grip beside each name.
+Only the grip starts a vertical drag. The dragged row stays within its card
+while neighboring rows slide aside. Dropping commits the order once, and
+cancellation restores the original order. The grip offers accessible Move up
+and Move down actions. `LyricsPluginSettingsViewModel` loads preferences and
+serializes writes through the shared service, reverting its preview on error.
+The Providers card ends with a centered Install plugin text action that uses
+the primary color when enabled. The row opens Android's file picker for plugin
+ZIPs and is disabled while a plugin operation is in progress.
+Installation failures open an `AirmedyDialog` with a Close action. Dismissal
+clears the installation error without changing provider preferences.
+Successful installation refreshes the cards. Picker cancellation leaves the
+configured providers as they were.
+Swipe a user-installed provider left to reveal Delete, then tap it to remove
+the provider. Swipe right to close the action. The reorder grip also offers
+Delete as an accessibility action. Bundled providers have no Delete action.
+Successful removal refreshes the provider list and leaves cached lyrics available.
 
 `TextHelper(text, modifier)` renders non-interactive, wrapping annotations in
 body-small typography and theme `textMuted`, with horizontal insets aligned to
@@ -294,45 +350,70 @@ The shadow uses the themed player backdrop and sits outside the image clip, so
 artwork crossfades share one stable silhouette. `FullScreenPlayerArtworkTest`
 compares pixels outside the cover for Living/Solid in Light and Dark themes.
 
-Fullscreen artwork decoding also extracts a small three-cluster palette on a
-background dispatcher using the desktop area-weighted vibrant/muted rules.
-`LivingArtworkBackground` renders the desktop simplex-noise color fields through
-an offscreen OpenGL ES pbuffer, at reduced resolution and at most 30fps.
-The GL thread reads each small frame into an immutable bitmap; a Compose Image
-owns the displayed pixels. There is no AndroidView/TextureView in the player
-background, so Haze recording and panel transforms use the same Compose draw
-graph. Readback happens off the UI thread; frame delivery keeps only the latest
-pending image. Published bitmaps must not be mutated or recycled manually.
-It uses the existing artwork crossfade progress and equal-power weights when
-artwork blending is enabled; ordinary track changes approach the next
-palette smoothly. Paused playback slows the field to one tenth speed.
+With Blend artwork and background enabled, the fullscreen cover and fallback
+gradient blend for four seconds from the start of an automatic audio crossfade.
+For example, a two-second audio overlap ends halfway through the artwork blend,
+and an eight-second overlap continues after the artwork blend finishes.
+
+When Living artwork is selected, Playback Settings shows a second labeled card,
+Living artwork style, with Mesh gradient and Blurred radio rows and a helper
+line. It persists in `PlaybackPreferences` under `living_artwork_style` using
+the macOS storage values `mesh`/`blurred`; absent or unknown values mean Mesh
+gradient. Choosing Solid hides the card but keeps the saved style.
+
+`LivingArtworkBackground` ports both macOS renderers and takes the displayed
+cover itself, not a palette. During a playback crossfade it receives the
+incoming cover early; the renderer then fades between covers on its own.
+`FullScreenArtwork.source` (the artwork path) identifies a cover, so bitmaps
+re-decoded from the same file never restart a fade.
+
+- **Mesh gradient** (`LivingArtworkMesh`, `LivingArtworkImage`,
+  `LivingArtworkFades`): the cover is reduced to 32×32, color-adjusted and
+  box-blurred, then sampled through a randomly chosen bicubic Hermite mesh
+  (one of six presets, or a generated 6×6 layout 20% of the time) whose texture
+  coordinates rotate slowly, with a vignette. Each cover fades in over 500ms
+  with ease-in-out-sine; older layers are released once the newest settles.
+  Removing the cover fades everything out to transparency.
+- **Blurred** (`BlurredArtworkScene`, `BlurredArtworkFilters`): four rotating
+  cover sprites on a downsampled stage, one dense Gaussian with the variance of
+  the macOS stacked blur chain, the saturation/brightness/contrast matrices, a
+  final Gaussian, then two bulge warps with bicubic filtering over opaque black.
+  Covers crossfade over one second; a missing cover keeps the previous one.
+  The filter chain is sized from the canvas in dp, as macOS uses points.
+
+Both run in an OpenGL ES 3.0 context on a dedicated `HandlerThread`, render into
+framebuffer objects at 20% of the view's pixels and about 30fps, and read each
+frame back into an immutable bitmap that a Compose `Image` displays without
+further blur. The mesh pass and the blurred stage use up to 4× MSAA; blurred
+intermediates are RGBA16F with an RGBA8 fallback. There is no
+AndroidView/TextureView in the player background, so Haze recording and panel
+transforms use the same Compose draw graph. Readback happens off the UI thread
+and frame delivery keeps only the latest pending image. Published bitmaps must
+not be mutated or recycled manually. `ArtworkDither` adds stable achromatic
+noise at display-pixel resolution over the upscaled frame; it must not share the
+image's scale layer. Its pixel values are procedural post-processing data, not
+theme colors.
 
 The renderer exists only while its background is composed. It stops scheduling
-frames below lifecycle STARTED, renders statically when system animations are
-disabled, and releases its callbacks, GL thread, EGL resources and surface on
-disposal. Until the first artwork palette is decoded, the renderer stays idle
-and transparent over the themed player backdrop; its first colored frame uses
-the decoded palette immediately. Before any palette is available, missing
-artwork remains neutral. Compose clips the scaled and blurred Image to its
-background bounds during open/close and drag transforms. High-precision shading
-with sub-LSB dithering limits quantization in the small source frame.
-`ArtworkDither` adds stable achromatic noise at display-pixel resolution after
-the Image blur; it must not share the image's scale or blur layer, which would
-average the noise away and expose 8-bit contour bands again. Its pixel values
-are procedural post-processing data, not theme colors. Shader/EGL failures
-fall back to Solid without changing the saved preference. Artwork palettes are
-Android UI presentation data, not shared playback or sync state.
+frames below lifecycle STARTED and releases its callbacks, GL thread, EGL
+context, framebuffers, textures and buffers on disposal. With system animations
+disabled it renders until cover fades settle, then stops. Until the first cover
+is prepared it stays transparent over the themed player backdrop and its
+dominant-color fallback. Shader/EGL/framebuffer failures fall back to Solid
+without changing the saved preference. Covers and render state are Android UI
+presentation data, not shared playback or sync state.
 
-Host coverage lives in `ArtworkPaletteTest`; Android tests cover preference
+`LivingArtworkTest` checks mesh tessellation, seeded layout generation, layout
+choice, the cover pixel filter, fades, sprite motion and the blurred filter chain
+on the host against the macOS test vectors. Android tests cover preference
 persistence, Playback Settings selection and adaptive player background choice.
-`LivingArtworkBackgroundTest` samples the GPU output before/after the first
-palette to guard against placeholder-color flashes, and above a moving panel
-with Haze recording enabled to guard against artwork escaping its bounds.
-It also checks that a flat-color frame retains subtle pixel-level dither after
-blur, without changing its mean artwork color. `ArtworkDitherTest` checks the
-noise distribution, achromatic channels and stable seed on the host.
-The test APK can be built on the host; GPU appearance, Haze integration and power
-usage require explicitly authorized device/emulator verification.
+`LivingArtworkBackgroundTest` samples both styles before and after the first
+cover, checks that Mesh fades out when the cover is removed, and checks above a
+moving panel with Haze recording enabled that artwork never escapes its bounds.
+`ArtworkDitherTest` checks the noise distribution, achromatic channels and stable
+seed on the host. The test APK can be built on the host; GPU appearance, Haze
+integration and power usage require explicitly authorized device/emulator
+verification.
 
 ### Adaptive fullscreen layout
 
@@ -438,7 +519,7 @@ reserves room for this compact arrangement.
 The right column always shows Lyrics or Queue. A null shared selection displays
 Lyrics only in Wide without changing Phone/Square's Main selection. Tapping an
 active panel button does nothing. Queue reordering stays in the right column,
-leaving left controls visible; lyrics keep-awake and romanization work normally.
+leaving left controls visible; lyrics keep-awake works normally.
 
 Wide supports swipe left for Next and right for Previous in the left column's
 artwork/metadata region, using Phone's thresholds, haptics, and metadata drag
@@ -478,7 +559,7 @@ panel is shared across layouts. Queue scroll is independent of the current track
 lyrics state is scoped to track and text. Initial queue positioning runs once per
 panel opening, not on layout restoration. Pending seek confirmation runs in the
 host even when controls are absent. Layout/size changes reset transient gestures
-and context menus; queue commits after closing the panel/fullscreen are ignored. Lyrics keep-awake and romanization run only while their
+and context menus; queue commits after closing the panel/fullscreen are ignored. Lyrics keep-awake runs only while their
 UI is actually present.
 
 `MainActivity` collects Jetpack WindowManager folding features with lifecycle
@@ -533,83 +614,83 @@ Update the window flag directly rather than `View.keepScreenOn` during
 `BoxWithConstraints` subcomposition; tests assert the window flag across
 play/pause, panel changes, fullscreen dismissal, and layout changes.
 
-Lyrics parsing and display helpers live in `FullScreenPlayerLyricsPanel.kt`.
+`FullScreenPlayerLyricsPanel.kt` owns the panel, follow state and the
+languages menu; `FullScreenPlayerLyricLine.kt` owns row appearance, lines,
+karaoke, interlude dots, credit text and `LyricsLineSpring`. Parsing and
+timing come from shared `PrepareLyrics`/`LyricsTimeline`, prepared off the main
+thread per `Lyric`.
 
-Wide with at least 480dp safe height uses 28sp synced lyrics and 20sp secondary
-or plain lyrics, with 38sp and 30sp line heights respectively. Karaoke text and glow use the
-same typography. When `isLargeWidePlayer` is true, the lyrics panel multiplies
-these font sizes and line heights by 1.6: synced lyrics use 44.8sp/60.8sp,
-secondary/plain lyrics use 32sp/48sp. The override applies to primary,
-translation/romanization, plain text and every karaoke/glow layer, and resets
-when resizing below either large-window threshold. Compact Wide, Phone, and
-Square retain their existing sizes; loading/empty states and the romanization
-toggle are unchanged. `AdaptivePlayerTest` covers typography
-across resize, bilingual/plain lyrics, and karaoke layers.
-Playback position is authoritative for the active line; browsing or dragging
-only pauses auto-follow and changes playback only when a valid lyric tap
-dispatches seek.
-Enhanced LRC inline `<mm:ss.xxx>` timestamps are parsed into primary-word
-segments for the active follow-mode row only. A shared lyrics clock advances
-between playback samples and drives both the word sweep and active line, so
-the last word completes at the next line boundary. Pauses freeze it and seeks
-update it immediately;
-ordinary or malformed timing retains normal line highlighting. Timing tags are
-removed before display and romanization, while translations remain line-level.
-Enhanced rows animate sung and unsung opacity independently over 320ms. While
-following, the sung region has a short glow that fades after the word ends.
-Lyrics Settings persists a glow switch in Android DataStore; it defaults off
-and changes only the glow layer, leaving the timed word fill visible. The glow
-follows the displayed playback position, stops in browse mode, and is disabled
-when Android's animation scale is zero; the karaoke fill remains visible.
-Leaving the active state holds its last displayed fill while both regions fade
-to the inactive opacity; never replace that fill
-with a fully highlighted line at the old active opacity. The two text regions
-use complementary clips so translucent glyphs do not overlap and brighten.
-Entering follow mode starts at the current playback position; browsing fades
-both regions to full opacity. Blur remains animated. `FullScreenPlayerTest`
-samples the presentation through outgoing/incoming fades and interrupted
-browse transitions.
+Typography: the main line uses `headlineSmall` (24sp/32sp), or 28sp/38sp in
+Wide with at least 480dp safe height, multiplied by 1.6 when
+`isLargeWidePlayer`. Background vocals and translations use 0.6x, romanization
+0.5x of its line, credit 0.7x and plain text 0.75x at Medium weight and 70%
+opacity (larger than the macOS 0.5x for phone legibility).
 
-Chinese/Korean romanization is gated by the persisted Lyrics Settings switch,
-which defaults off. Disabling it cancels conversion, restores the original
-secondary lyrics, and hides the fullscreen toggle. While enabled, it runs
-offline while fullscreen lyrics are visible and the lifecycle is started.
-`RomanizationViewModel` owns inspection, cancellable conversion and current
-results; its process-local show/hide preference defaults off and survives
-Activity/player recreation, not process restart. The Android engine implements
-the shared `RomanizationEngine` port; `RomanizeLyrics`
-validates input and caches only the last successful result. Dictionaries load
-lazily and are released after two idle minutes.
+Rows follow macOS `FullscreenLyricAppearance`: opacity 1/0.25/0.15/0.1 and blur
+up to 6dp by distance, both 1 while browsing; a highlighted line-timed row
+scales 1.06 from the edge its text aligns to (duet: trailing). `lyricScaleInset` always reserves `width - width / 1.06` on the opposite side, so the scaled row stays inside the panel and never rewraps; the credit row reserves the same inset. Interludes count as a
+neighbouring row. Changes animate over 320ms with a (0.4, 0, 0.2, 1) curve and
+snap when Android's animation scale is zero.
 
-The panel sends only displayed primary lines and passes romanization separately
-to its rows. Converted lines replace bilingual secondary text; unsupported or
-failed lines retain it. Primary identity, timestamps and browse/seek state are
-preserved. Show/hide retains completed results for the current input, without
-reinspection or an intermediate loading state; input changes and disabling the
-setting clear them, and failed conversion still retries on the next show.
-Secondary height changes animate row placement in synced and plain lists only
-after a show/hide tap in the visible panel. Opening/reopening the panel or
-loading another track or stopping the Activity resets this opt-in, so initial/restored results use no
-placement animation and auto-follow aligns immediately. After a toggle,
-auto-follow realigns with the normal scroll animation. Browse and tap-to-seek state remain unchanged. The show/hide
-button stays at the viewport's bottom-right, outside the scroll list. Active
-styling matches the bottom lyrics control; inactive styling matches track More.
-Loading does not disable toggling; after errors, toggling off/on retries. Han
-defaults to Mandarin; kana-containing lines are unsupported. Host fixtures live
-in shared/Android lyrics tests; the fullscreen Compose test covers replacement
-and restoration of secondary text and intermediate row positions during toggles.
+Follow mode anchors the focus `min(24dp, height/2)` from the top in Square and
+`min(40dp, height/2)` in Phone and Wide. The timed list fades to transparent over
+the top 16dp in Square or 32dp in Phone and Wide, and the bottom 96dp in all
+layouts (offscreen layer, `DstIn` gradient). When the
+previous focus is visible, the list jumps and `LyricsLineSpring` animates rows
+from their old slots with a 50ms stagger; otherwise it jumps, or animates the
+scroll when resuming. Dragging enters browse mode, stops springs and restores
+follow 3 s after scrolling stops. Tapping a line seeks to its group and holds
+following until playback leaves the previous focus (at most 1 s). A slider
+seek always repositions. The clock extrapolates between playback samples and
+holds backward corrections under 250ms.
+
+Karaoke uses one text layout per line with complementary sung/unsung clips, so
+wrapped words fill continuously; unsung text is 35% inside the row opacity and
+brightens while browsing. Lyrics Glow appears below Keep Screen On in Playback
+Settings and defaults to on. When enabled, it draws a blurred, clipped copy
+that fades 500ms after each word. The languages button sits at the
+bottom-right only when the lyric has translations or romanizations. Its menu
+matches the track context menu: 272dp `AnchoredPopupMenu` with the fullscreen
+haze state, `ContextActionMenu` rows led by an Abc (romanization) or Translate
+icon, a full-width divider between the two groups, and a trailing primary check
+on the selected option; choosing it again clears it.
+In Phone Lyrics, `LyricsControlsAutoHideState` collapses the fullscreen controls
+after 5s without pointer input on them (observed, not consumed; a held pointer
+pauses the timer). They slide down like a queue reorder, the panel takes the
+freed height, and a 48dp glass Keyboard Arrow Up button styled like the
+languages button appears at the bottom-right, below it with an 8dp gap when both
+exist. Tapping it slides the controls back up and restarts the timer; leaving
+Lyrics, Phone layout or the fullscreen player always restores them. Wide and
+Square never auto-hide. Tests use
+`lyrics_line_<group>`, `lyrics_karaoke`, `lyrics_karaoke_glow`,
+`lyrics_credit`, `lyrics_auxiliary_menu`, `lyrics_show_controls` and
+`lyrics_invalid`; `LyricsControlsAutoHideTest` covers the idle timer.
+`FullScreenPlayerTest` and `AdaptivePlayerTest` cover seeking, karaoke, glow,
+interludes, credit, invalid lyrics and typography across resize.
 
 Bottom sheets may use `AirmedyBottomSheetStack`: only its top entry renders;
 popping removes that entry while the entry below retains its data. Find Lyrics
 uses it for a full-height, prefilled search sheet with leading input icons and
-placeholders (not separate labels), and a lyric-content-only preview sheet.
+placeholders (not separate labels). Results show provider and format in
+configured priority order. A lookup error and a clean miss have distinct
+messages. The compact Editor and Preview selector sits below the preview
+header, aligned to the trailing edge. Its selected background slides between
+the two labels. The controls have no tap ripple and show a focus outline for
+keyboard navigation. The sheet opens in a read-only,
+monospaced Editor with source line numbers. Source lines scroll horizontally without wrapping, and the
+line-number gutter stays fixed at the left edge. TTML is indented for display
+while preserving spaces inside lyric paragraphs. Preview shows the rendered lyric and the available
+romanization and translation below each line. Provider credit is pinned beneath both modes
+and supports web links. The sheet enables selection after parsing succeeds and
+stays open if saving fails.
 The read-only duration field sizes to its displayed value or localized placeholder;
 the artist field takes the remaining row width. `FindLyricsContentTest` covers
 long placeholders and duration values at increased font scale.
-Selecting
-a candidate saves the Android provider cache. If that track is playing, the
-shell uses the selection for the current playback session only; later plays
-continue to follow the configured Desktop sync or Auto fetch preference.
+Selecting a candidate saves the Android provider cache with its format and
+credit. If that track is playing, the shell uses the selection immediately.
+Later plays follow the configured Desktop sync or Auto fetch preference.
+Provider and format preference changes apply to new lookups and preserve
+cached lyrics.
 
 ## Tests and safe changes
 

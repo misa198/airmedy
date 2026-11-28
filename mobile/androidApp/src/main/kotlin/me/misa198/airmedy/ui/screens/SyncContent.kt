@@ -1,5 +1,6 @@
 package me.misa198.airmedy.ui.screens
 
+import me.misa198.airmedy.sync.SyncIncompatibility
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -15,7 +16,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -54,20 +55,16 @@ internal fun SyncContent(
     onUnpair: () -> Unit,
     onOpenExternalUrl: (String) -> Unit = {},
     onScreenVisible: () -> Unit = {},
-    onScreenHidden: () -> Unit = {},
     modifier: Modifier = Modifier,
     onRequestLocalNetworkAccess: () -> Unit = {},
 ) {
-    DisposableEffect(Unit) {
-        onScreenVisible()
-        onDispose(onScreenHidden)
-    }
+    LaunchedEffect(Unit) { onScreenVisible() }
     val colors = LocalAirmedyColors.current
     val isSyncRunning = syncUiState.librarySync is AndroidSyncState.Running
     var showRevokeConfirmation by remember { mutableStateOf(false) }
     Column(
         modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(SettingsSectionSpacing),
     ) {
         if (syncUiState.localNetworkAccess != LocalNetworkAccess.Granted) {
             HeroCard(
@@ -93,8 +90,12 @@ internal fun SyncContent(
                     symbol = MaterialSymbols.DesktopWindows,
                     title = syncUiState.desktop.displayName,
                     description = stringResource(
-                        if (syncUiState.isMqttConnected) R.string.sync_paired_device_description
-                        else R.string.sync_ready_to_connect_description,
+                        when {
+                            syncUiState.isMqttConnected -> R.string.sync_paired_device_description
+                            syncUiState.incompatibility == SyncIncompatibility.MobileOutdated -> R.string.sync_incompatible_update_app
+                            syncUiState.incompatibility == SyncIncompatibility.DesktopOutdated -> R.string.sync_incompatible_update_desktop
+                            else -> R.string.sync_ready_to_connect_description
+                        },
                     ),
                     belowTitle = {
                         MqttConnectionBadge(

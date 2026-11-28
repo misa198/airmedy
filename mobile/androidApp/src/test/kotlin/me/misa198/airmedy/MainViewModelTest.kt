@@ -65,6 +65,24 @@ class MainViewModelTest {
     }
 
     @Test
+    fun `showing a page from root replaces the destination stack`() = runTest {
+        val viewModel = MainViewModel(FakeThemeModeStore())
+        activateState(viewModel)
+
+        viewModel.dispatch(AppIntent.OpenPage(AppStackPage.SettingsSync))
+        viewModel.dispatch(AppIntent.OpenPage(AppStackPage.SettingsSyncScanner))
+        viewModel.dispatch(AppIntent.SelectDestination(AppDestination.Library))
+        viewModel.dispatch(AppIntent.ShowPageFromRoot(AppStackPage.SettingsSync))
+        advanceUntilIdle()
+
+        assertEquals(AppDestination.Settings, viewModel.uiState.value.selectedDestination)
+        assertEquals(
+            listOf(AppStackPage.Root, AppStackPage.SettingsSync),
+            viewModel.uiState.value.stackFor(AppDestination.Settings),
+        )
+    }
+
+    @Test
     fun `opening a settings page selects settings and back pops it`() = runTest {
         val viewModel = MainViewModel(FakeThemeModeStore())
         activateState(viewModel)

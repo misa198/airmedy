@@ -4,8 +4,6 @@ import me.misa198.airmedy.update.AppUpdateViewModel
 import me.misa198.airmedy.update.CheckForAppUpdate
 import me.misa198.airmedy.update.GitHubAppReleaseSource
 import me.misa198.airmedy.update.UpdateNoticePreferences
-import me.misa198.airmedy.lyrics.AndroidRomanizationEngine
-import me.misa198.airmedy.lyrics.RomanizationViewModel
 
 import androidx.window.layout.WindowInfoTracker
 import androidx.window.layout.WindowLayoutInfo
@@ -35,6 +33,8 @@ import androidx.lifecycle.lifecycleScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -43,6 +43,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.tooling.preview.Preview
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import android.os.Handler
@@ -52,6 +54,7 @@ import android.view.WindowInsetsController
 import android.view.KeyEvent
 import me.misa198.airmedy.settings.ThemeMode
 import me.misa198.airmedy.settings.ThemePreferences
+import me.misa198.airmedy.pairing.AndroidNetworkChanges
 import me.misa198.airmedy.pairing.AndroidPairingClock
 import me.misa198.airmedy.pairing.AndroidPairingIdGenerator
 import me.misa198.airmedy.pairing.HiveMqPairingTransport
@@ -60,6 +63,9 @@ import me.misa198.airmedy.pairing.MobilePairingUseCase
 import me.misa198.airmedy.pairing.PairingPreferences
 import me.misa198.airmedy.pairing.AndroidTrustedDesktopDiscovery
 import me.misa198.airmedy.sync.AndroidSyncRuntime
+import me.misa198.airmedy.sync.AndroidSyncState
+import me.misa198.airmedy.sync.LibrarySyncAbortVerifier
+import me.misa198.airmedy.sync.LibrarySyncClock
 import me.misa198.airmedy.sync.LibrarySyncService
 import me.misa198.airmedy.sync.AndroidPlaylistReconciliationTransport
 import me.misa198.airmedy.sync.PlaylistReconciliationClock
@@ -78,12 +84,15 @@ import me.misa198.airmedy.lastfm.AndroidLastFmRuntime
 import me.misa198.airmedy.lastfm.LastFmService
 import me.misa198.airmedy.lastfm.isLastFmAuthCallback
 import me.misa198.airmedy.lyrics.AndroidLyricsService
+import me.misa198.airmedy.lyrics.LyricsPluginSettingsAction
+import me.misa198.airmedy.lyrics.LyricsPluginSettingsViewModel
+import me.misa198.airmedy.lyrics.readLyricsPluginArchive
 import me.misa198.airmedy.lyrics.LyricsPreferences
 import kotlin.math.roundToInt
 import me.misa198.airmedy.ui.screens.LibraryTracksViewModel
 import me.misa198.airmedy.ui.screens.LibraryArtistsViewModel
 import me.misa198.airmedy.ui.screens.LibraryAlbumsViewModel
-import me.misa198.airmedy.ui.screens.LibraryAlbumsLayoutPreferences
+import me.misa198.airmedy.ui.screens.LibraryDisplayPreferences
 import me.misa198.airmedy.ui.screens.LibraryGenresViewModel
 import me.misa198.airmedy.ui.screens.LibraryComposersViewModel
 import me.misa198.airmedy.ui.screens.LibraryPlaylistsViewModel
@@ -96,9 +105,16 @@ import me.misa198.airmedy.ui.screens.GenreDetailsViewModel
 import me.misa198.airmedy.ui.screens.ComposerDetailsViewModel
 import me.misa198.airmedy.ui.screens.InsightViewModel
 
-private data class ManualLyricsOverride(val trackId: String, val content: String)
+private data class ManualLyricsOverride(val trackId: String, val lyric: me.misa198.airmedy.lyrics.Lyric)
 
 class MainActivity : ComponentActivity() {
+    private val lyricsPluginPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val context = applicationContext
+            lyricsPluginSettingsViewModel.install { readLyricsPluginArchive(context, uri) }
+        }
+    }
+
     private val localNetworkPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
         syncViewModel.setLocalNetworkAccess(currentLocalNetworkAccess())
     }
@@ -112,10 +128,8 @@ class MainActivity : ComponentActivity() {
             { error -> android.util.Log.w("AirmedyUpdate", "Update check failed", error) },
         )
     }
-    private val romanizationViewModel: RomanizationViewModel by viewModels {
-        RomanizationViewModel.Factory(
-            AndroidRomanizationEngine { applicationContext.assets.open(it) },
-        )
+    private val lyricsPluginSettingsViewModel: LyricsPluginSettingsViewModel by viewModels {
+        LyricsPluginSettingsViewModel.factory((application as AirmedyApplication).lyricsPlugins)
     }
     private val reconciliationMutex = Mutex()
     private lateinit var lastFm: LastFmService
@@ -143,6 +157,9 @@ class MainActivity : ComponentActivity() {
                 if (!hasLocalNetworkAccess()) return@withLock
                 preferences.current()?.let { desktop ->
                     AndroidSyncRuntime.initialize(applicationContext)
+                    // Reconciliation opens every desktop Sync; keep this session alive with the screen
+                    // off until the library plan it prepares arrives.
+                    AndroidSyncRuntime.awaitPlan(applicationContext, syncSession)
                     val coordinator = PlaylistReconciliationCoordinator(
                         identityProvider = preferences,
                         clock = PlaylistReconciliationClock { System.currentTimeMillis() },
@@ -164,7 +181,8 @@ class MainActivity : ComponentActivity() {
                                 outcome.results.filter { it.status == PlaylistMutationStatus.SCOPE_CONFLICT }.map { it.mutationId },
                             )
                         }
-                        else -> Unit
+                        // The desktop abandons Sync without a reconciliation result; no plan will follow.
+                        else -> AndroidSyncRuntime.stopAwaitingPlan()
                     }
                 }
                 }
@@ -178,10 +196,24 @@ class MainActivity : ComponentActivity() {
             libraryAnalysisEnabled = AndroidSyncRuntime.syncStore().libraryAnalysisEnabled,
             initialLocalNetworkAccess = currentLocalNetworkAccess(),
             onLocalNetworkAccessRevoked = { LibrarySyncService.cancel(applicationContext) },
+            routes = preferences,
+            syncHold = combine(AndroidSyncRuntime.state, AndroidSyncRuntime.awaitingPlanSession) { state, waiting ->
+                state is AndroidSyncState.Running || waiting != null
+            },
+            onSyncAborted = { payload ->
+                val desktop = preferences.current()
+                val verifier = LibrarySyncAbortVerifier(preferences, LibrarySyncClock { System.currentTimeMillis() })
+                if (desktop != null && verifier.accepts(payload, desktop)) AndroidSyncRuntime.stopAwaitingPlan()
+            },
         )
     }
+    private val libraryDisplayPreferences by lazy { LibraryDisplayPreferences(applicationContext) }
     private val tracksViewModel: LibraryTracksViewModel by viewModels {
-        LibraryTracksViewModel.Factory(AndroidSyncRuntime.syncStore(), AndroidPlaybackRuntime.controller())
+        LibraryTracksViewModel.Factory(
+            AndroidSyncRuntime.syncStore(),
+            AndroidPlaybackRuntime.controller(),
+            libraryDisplayPreferences,
+        )
     }
     private val insightViewModel: InsightViewModel by viewModels {
         InsightViewModel.Factory(
@@ -191,20 +223,29 @@ class MainActivity : ComponentActivity() {
         )
     }
     private val artistsViewModel: LibraryArtistsViewModel by viewModels {
-        LibraryArtistsViewModel.Factory(AndroidSyncRuntime.syncStore())
+        LibraryArtistsViewModel.Factory(
+            AndroidSyncRuntime.syncStore(),
+            libraryDisplayPreferences.artistSort,
+        )
     }
     private val albumsViewModel: LibraryAlbumsViewModel by viewModels {
         LibraryAlbumsViewModel.Factory(
             AndroidSyncRuntime.syncStore(),
             AndroidPlaybackRuntime.controller(),
-            LibraryAlbumsLayoutPreferences(applicationContext),
+            libraryDisplayPreferences,
         )
     }
     private val genresViewModel: LibraryGenresViewModel by viewModels {
-        LibraryGenresViewModel.Factory(AndroidSyncRuntime.syncStore())
+        LibraryGenresViewModel.Factory(
+            AndroidSyncRuntime.syncStore(),
+            libraryDisplayPreferences.genreSort,
+        )
     }
     private val composersViewModel: LibraryComposersViewModel by viewModels {
-        LibraryComposersViewModel.Factory(AndroidSyncRuntime.syncStore())
+        LibraryComposersViewModel.Factory(
+            AndroidSyncRuntime.syncStore(),
+            libraryDisplayPreferences.composerSort,
+        )
     }
     private val playlistsViewModel: LibraryPlaylistsViewModel by viewModels {
         LibraryPlaylistsViewModel.Factory(applicationContext, AndroidSyncRuntime.syncStore())
@@ -226,6 +267,26 @@ class MainActivity : ComponentActivity() {
     }
     private val composerDetailsViewModel: ComposerDetailsViewModel by viewModels {
         ComposerDetailsViewModel.Factory(AndroidSyncRuntime.syncStore(), AndroidPlaybackRuntime.controller())
+    }
+
+    private val networkChanges by lazy {
+        AndroidNetworkChanges(
+            applicationContext,
+            onChange = { syncViewModel.onNetworkAvailable() },
+            onLost = { syncViewModel.onNetworkLost() },
+        )
+    }
+
+    override fun onStart() {
+        super.onStart()
+        syncViewModel.onAppForeground()
+        networkChanges.start()
+    }
+
+    override fun onStop() {
+        networkChanges.stop()
+        syncViewModel.onAppBackground()
+        super.onStop()
     }
 
     override fun onResume() {
@@ -262,6 +323,7 @@ class MainActivity : ComponentActivity() {
         AndroidSyncRuntime.initialize(applicationContext)
         lastFm = AndroidLastFmRuntime.initialize(applicationContext, AndroidSyncRuntime.syncStore())
         handleLastFmIntent(intent)
+        if (savedInstanceState == null) handlePairingIntent(intent)
         AndroidPlaybackRuntime.initialize(applicationContext, AndroidSyncRuntime.syncStore())
         // Start the service once per app process so it can rebuild the last
         // private playback session before Compose observes its StateFlows.
@@ -290,12 +352,17 @@ class MainActivity : ComponentActivity() {
                     )
                 }
             }
-            val romanization by romanizationViewModel.state.collectAsStateWithLifecycle()
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
             val lastFmStatus by lastFm.status.collectAsStateWithLifecycle()
             val syncUiState by syncViewModel.uiState.collectAsStateWithLifecycle()
             val activePage = uiState.currentPage
             val activeDestination = uiState.selectedDestination
+            val pluginSettings by lyricsPluginSettingsViewModel.uiState.collectAsStateWithLifecycle()
+            LaunchedEffect(activePage) {
+                if (activePage == AppStackPage.SettingsLyrics) {
+                    lyricsPluginSettingsViewModel.dispatch(LyricsPluginSettingsAction.Reload)
+                }
+            }
             val allTracks by AndroidSyncRuntime.syncStore().tracks.collectAsStateWithLifecycle(initialValue = emptyList())
             val moodRadioEligibleTrackIds by AndroidSyncRuntime.syncStore().moodRadioEligibleTrackIds.collectAsStateWithLifecycle(initialValue = emptySet())
             val allPlaylists by AndroidSyncRuntime.syncStore().playlists.collectAsStateWithLifecycle(initialValue = emptyList())
@@ -331,12 +398,18 @@ class MainActivity : ComponentActivity() {
             val normalizationPreferences = remember { me.misa198.airmedy.player.NormalizationPreferences(applicationContext) }
             val equalizerPreferences = remember { me.misa198.airmedy.player.EqualizerPreferences(applicationContext) }
             val lyricsPreferences = remember { LyricsPreferences(applicationContext) }
-            val lyricsService = remember { AndroidLyricsService(AndroidSyncRuntime.syncStore()) }
+            val lyricsLibrary = AndroidSyncRuntime.syncStore()
+            val lyricsService = remember(lyricsLibrary) {
+                AndroidLyricsService(lyricsLibrary, (application as AirmedyApplication).lyricsPlugins)
+            }
             val preferenceScope = rememberCoroutineScope()
             val crossfadeSettings by playbackPreferences.settings.collectAsStateWithLifecycle(
                 initialValue = me.misa198.airmedy.player.CrossfadeSettings(0, 4, true),
             )
             val livingArtworkBackground by playbackPreferences.livingArtworkBackground.collectAsStateWithLifecycle(initialValue = true)
+            val livingArtworkStyle by playbackPreferences.livingArtworkStyle.collectAsStateWithLifecycle(
+                initialValue = me.misa198.airmedy.player.LivingArtworkStyle.Mesh,
+            )
             val showFullscreenQualityBadge by playbackPreferences.showFullscreenQualityBadge.collectAsStateWithLifecycle(initialValue = true)
             val keepScreenOnForLyrics by playbackPreferences.keepScreenOnForLyrics.collectAsStateWithLifecycle(initialValue = false)
             val normalizationSettings by normalizationPreferences.settings.collectAsStateWithLifecycle(
@@ -345,10 +418,8 @@ class MainActivity : ComponentActivity() {
             val equalizerSettings by equalizerPreferences.settings.collectAsStateWithLifecycle(
                 initialValue = me.misa198.airmedy.player.EqualizerSettings(),
             )
-            val lyricsSettings by lyricsPreferences.settings.collectAsStateWithLifecycle(initialValue = me.misa198.airmedy.lyrics.LyricsSettings())
-            LaunchedEffect(lyricsSettings.romanizationEnabled) {
-                romanizationViewModel.setAllowed(lyricsSettings.romanizationEnabled)
-            }
+            val savedLyricsSettings by lyricsPreferences.settings.collectAsStateWithLifecycle(initialValue = null)
+            val lyricsSettings = savedLyricsSettings ?: me.misa198.airmedy.lyrics.LyricsSettings()
             // Avoid clearing a valid preference while Room is still loading the active manifest.
             val normalizationAvailable by AndroidSyncRuntime.syncStore().analysisAvailable.collectAsStateWithLifecycle(initialValue = true)
             LaunchedEffect(normalizationAvailable) {
@@ -364,28 +435,39 @@ class MainActivity : ComponentActivity() {
                 is PlaybackState.Paused -> state.item.trackId
                 else -> null
             }
-            val desktopLyricsFlow = remember(lyricsTrackId) {
-                lyricsTrackId?.let(AndroidSyncRuntime.syncStore()::desktopLyrics) ?: flowOf(null)
+            val storedLyricsFlow = remember(lyricsTrackId, lyricsLibrary) {
+                lyricsTrackId?.let { id ->
+                    combine(lyricsLibrary.desktopLyrics(id), lyricsLibrary.providerLyrics(id)) { desktop, provider ->
+                        desktop to provider
+                    }
+                } ?: flowOf(null)
             }
-            val providerLyricsFlow = remember(lyricsTrackId) {
-                lyricsTrackId?.let(AndroidSyncRuntime.syncStore()::providerLyrics) ?: flowOf(null)
+            val storedLyrics = key(lyricsTrackId) {
+                storedLyricsFlow.collectAsStateWithLifecycle(initialValue = null).value
             }
-            val desktopLyrics by desktopLyricsFlow.collectAsStateWithLifecycle(initialValue = null)
-            val providerLyrics by providerLyricsFlow.collectAsStateWithLifecycle(initialValue = null)
+            val desktopLyrics = storedLyrics?.first
+            val providerLyrics = storedLyrics?.second
             var manualLyricsOverride by remember { mutableStateOf<ManualLyricsOverride?>(null) }
+            val currentLyricsTrackId by rememberUpdatedState(lyricsTrackId)
             LaunchedEffect(lyricsTrackId) {
                 if (manualLyricsOverride?.trackId != lyricsTrackId) manualLyricsOverride = null
             }
-            val lyrics = manualLyricsOverride?.takeIf { it.trackId == lyricsTrackId }?.content
+            val manualLyrics = manualLyricsOverride?.takeIf { it.trackId == lyricsTrackId }?.lyric
+            val lyrics = manualLyrics
                 ?: me.misa198.airmedy.lyrics.preferredLyrics(lyricsSettings.preferredSource, desktopLyrics, providerLyrics)
+            val needsProviderLyrics = savedLyricsSettings != null && storedLyrics != null && manualLyrics == null &&
+                providerLyrics == null &&
+                (lyricsSettings.preferredSource == me.misa198.airmedy.lyrics.LyricsSource.AutoFetch || desktopLyrics?.content.isNullOrBlank())
             var lyricsLoadingTrackId by remember { mutableStateOf<String?>(null) }
-            LaunchedEffect(lyricsTrackId, desktopLyrics, providerLyrics, lyricsSettings, manualLyricsOverride) {
-                if (lyricsTrackId == null || manualLyricsOverride?.trackId == lyricsTrackId || !providerLyrics.isNullOrBlank() ||
-                    (lyricsSettings.preferredSource == me.misa198.airmedy.lyrics.LyricsSource.Desktop && !desktopLyrics.isNullOrBlank())
-                ) return@LaunchedEffect
+            LaunchedEffect(lyricsTrackId, needsProviderLyrics) {
+                if (lyricsTrackId == null || !needsProviderLyrics) return@LaunchedEffect
                 lyricsLoadingTrackId = lyricsTrackId
                 try {
-                    lyricsService.fetch(lyricsTrackId, lyricsSettings)
+                    lyricsService.fetch(lyricsTrackId)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    android.util.Log.w("AirmedyLyrics", "Automatic lyrics lookup failed", failure)
                 } finally {
                     if (lyricsLoadingTrackId == lyricsTrackId) lyricsLoadingTrackId = null
                 }
@@ -539,7 +621,6 @@ class MainActivity : ComponentActivity() {
                     },
                     onUnpair = syncViewModel::unpair,
                     onSyncScreenVisible = syncViewModel::onSyncScreenVisible,
-                    onSyncScreenHidden = syncViewModel::onSyncScreenHidden,
                     lastFmStatus = lastFmStatus,
                     onLastFmConnect = {
                         lastFm.authorizationUrl()?.let { url -> startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
@@ -547,9 +628,11 @@ class MainActivity : ComponentActivity() {
                     onLastFmDisconnect = { preferenceScope.launch { lastFm.disconnect() } },
                     lyricsSettings = lyricsSettings,
                     onLyricsSourceChanged = { source -> preferenceScope.launch { lyricsPreferences.setPreferredSource(source) } },
-                    onLrclibChanged = { enabled -> preferenceScope.launch { lyricsPreferences.setLrclib(enabled) } },
-                    onKugouChanged = { enabled -> preferenceScope.launch { lyricsPreferences.setKugou(enabled) } },
-                    onRomanizationEnabledChanged = { enabled -> preferenceScope.launch { lyricsPreferences.setRomanizationEnabled(enabled) } },
+                    lyricsPluginSettings = pluginSettings,
+                    onLyricsPluginAction = lyricsPluginSettingsViewModel::dispatch,
+                    onInstallLyricsPlugin = {
+                        lyricsPluginPicker.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream"))
+                    },
                     onLyricsGlowChanged = { enabled -> preferenceScope.launch { lyricsPreferences.setGlowEnabled(enabled) } },
                     crossfadeSeconds = crossfadeSettings.seconds,
                     lastEnabledCrossfadeSeconds = crossfadeSettings.lastEnabledSeconds,
@@ -558,6 +641,8 @@ class MainActivity : ComponentActivity() {
                     onBlendArtworkDuringCrossfadeChanged = playbackController::setBlendArtworkDuringCrossfade,
                     livingArtworkBackground = livingArtworkBackground,
                     onLivingArtworkBackgroundChanged = { enabled -> preferenceScope.launch { playbackPreferences.setLivingArtworkBackground(enabled) } },
+                    livingArtworkStyle = livingArtworkStyle,
+                    onLivingArtworkStyleChanged = { style -> preferenceScope.launch { playbackPreferences.setLivingArtworkStyle(style) } },
                     showFullscreenQualityBadge = showFullscreenQualityBadge,
                     onShowFullscreenQualityBadgeChanged = { enabled -> preferenceScope.launch { playbackPreferences.setShowFullscreenQualityBadge(enabled) } },
                     keepScreenOnForLyrics = keepScreenOnForLyrics,
@@ -579,20 +664,17 @@ class MainActivity : ComponentActivity() {
                 queue = playbackQueue,
                 queueTracks = allTracks,
                 lyrics = lyrics,
-                lyricsLoading = lyricsLoadingTrackId == lyricsTrackId,
-                romanization = romanization,
-                romanizationAllowed = lyricsSettings.romanizationEnabled,
+                lyricsLoading = lyricsTrackId != null && lyricsLoadingTrackId == lyricsTrackId,
                 lyricsGlowEnabled = lyricsSettings.glowEnabled,
-                onRomanizationInput = romanizationViewModel::setInput,
-                onRomanizationToggle = romanizationViewModel::toggle,
-                onSearchLyrics = { track, title, artist -> lyricsService.search(track.id, title, artist, lyricsSettings) },
+                onSearchLyrics = { track, title, artist -> lyricsService.search(track.id, title, artist) },
                 onLyricsSelected = { trackId, lyric ->
-                    AndroidSyncRuntime.syncStore().saveProviderLyrics(trackId, lyric.content, lyric.source)
-                    if (trackId == lyricsTrackId) manualLyricsOverride = ManualLyricsOverride(trackId, lyric.content)
+                    lyricsLibrary.saveProviderLyrics(trackId, lyric.lyric)
+                    if (trackId == currentLyricsTrackId) manualLyricsOverride = ManualLyricsOverride(trackId, lyric.lyric)
                 },
                 artworkCrossfade = artworkCrossfade,
                 blendArtworkDuringCrossfade = crossfadeSettings.blendArtworkDuringCrossfade,
                 livingArtworkBackground = livingArtworkBackground,
+                livingArtworkStyle = livingArtworkStyle,
                 showFullscreenQualityBadge = showFullscreenQualityBadge,
                 keepScreenOnForLyrics = keepScreenOnForLyrics,
                 systemVolume = systemMusicVolumeState,
@@ -660,6 +742,16 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         handleLastFmIntent(intent)
+        handlePairingIntent(intent)
+    }
+
+    /** A pairing link copied from Airmedy Desktop is an alternative to scanning its QR code. */
+    private fun handlePairingIntent(intent: Intent?) {
+        val uri = intent?.data ?: return
+        if (uri.scheme != "airmedy" || uri.host != "pair") return
+        intent.data = null
+        viewModel.dispatch(AppIntent.ShowPageFromRoot(AppStackPage.SettingsSync))
+        syncViewModel.openPairingLink(uri.toString())
     }
 
     private fun handleLastFmIntent(intent: Intent?) {

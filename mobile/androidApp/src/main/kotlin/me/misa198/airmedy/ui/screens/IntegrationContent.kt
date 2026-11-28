@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.Switch
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -18,7 +17,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import me.misa198.airmedy.R
 import me.misa198.airmedy.lastfm.LastFmStatus
-import me.misa198.airmedy.lyrics.LyricsSettings
+import me.misa198.airmedy.lyrics.LyricsPluginSettingsAction
+import me.misa198.airmedy.lyrics.LyricsPluginSettingsState
 import me.misa198.airmedy.lyrics.LyricsSource
 import me.misa198.airmedy.ui.components.ActionList
 import me.misa198.airmedy.ui.components.ActionListContainerStyle
@@ -116,15 +116,14 @@ internal fun LastFmContent(
 
 @Composable
 internal fun LyricsContent(
-    settings: LyricsSettings,
+    preferredSource: LyricsSource,
     onSourceChanged: (LyricsSource) -> Unit,
-    onLrclibChanged: (Boolean) -> Unit,
-    onKugouChanged: (Boolean) -> Unit,
-    onRomanizationEnabledChanged: (Boolean) -> Unit,
-    onGlowChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    plugins: LyricsPluginSettingsState = LyricsPluginSettingsState(),
+    onPluginAction: (LyricsPluginSettingsAction) -> Unit = {},
+    onInstallPlugin: () -> Unit = {},
 ) {
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(SettingsSectionSpacing)) {
         LabeledCard(label = stringResource(R.string.lyrics_data_sources)) {
             Selection(
                 labelRes = R.string.lyrics_preferred_source,
@@ -132,31 +131,10 @@ internal fun LyricsContent(
                     SelectionOption(LyricsSource.Desktop, R.string.lyrics_source_desktop),
                     SelectionOption(LyricsSource.AutoFetch, R.string.lyrics_source_auto_fetch),
                 ),
-                selectedValue = settings.preferredSource,
+                selectedValue = preferredSource,
                 onValueSelected = onSourceChanged,
             )
-            me.misa198.airmedy.ui.components.ActionListDivider(style = ActionListDividerStyle.FullWidth)
-            ActionList(
-                items = listOf(
-                    ActionListItem(R.string.lyrics_lrclib, trailingContent = { Switch(checked = settings.lrclib, onCheckedChange = onLrclibChanged) }, onClick = { onLrclibChanged(!settings.lrclib) }),
-                    ActionListItem(R.string.lyrics_kugou, trailingContent = { Switch(checked = settings.kugou, onCheckedChange = onKugouChanged) }, onClick = { onKugouChanged(!settings.kugou) }),
-                    ActionListItem(R.string.lyrics_romanization, trailingContent = { Switch(checked = settings.romanizationEnabled, onCheckedChange = onRomanizationEnabledChanged) }, onClick = { onRomanizationEnabledChanged(!settings.romanizationEnabled) }),
-                ),
-                containerStyle = ActionListContainerStyle.Plain,
-                dividerStyle = ActionListDividerStyle.FullWidth,
-            )
         }
-        LabeledCard(label = stringResource(R.string.lyrics_display)) {
-            ActionList(
-                items = listOf(
-                    ActionListItem(
-                        R.string.lyrics_glow,
-                        trailingContent = { Switch(checked = settings.glowEnabled, onCheckedChange = onGlowChanged) },
-                        onClick = { onGlowChanged(!settings.glowEnabled) },
-                    ),
-                ),
-                containerStyle = ActionListContainerStyle.Plain,
-            )
-        }
+        LyricsPluginCards(plugins, onPluginAction, onInstallPlugin)
     }
 }

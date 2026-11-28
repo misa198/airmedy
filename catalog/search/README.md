@@ -1,115 +1,154 @@
 # Search
 
-## Summary
+The macOS Search destination finds tracks, albums, artists, playlists, and
+composers in the local library. Each window owns its query and visible results.
+The app shares one `SearchService`, and `SQLiteStore` owns the rebuildable search
+index alongside the library records.
 
-Full-text search across tracks, albums, artists, playlists, and composers using **Bleve v2**. A single global index stores all entity types. Queries use prefix + exact matching with AND semantics across terms.
+## Ownership and data flow
 
-## Files
-
-| File                                     | Purpose                         |
-| ---------------------------------------- | ------------------------------- |
-| `internal/infra/bleve/bleve.go`          | Index creation, indexing, query |
-| `internal/domain/search.go`              | SearchService interface         |
-| `internal/infra/wails/search_service.go` | Wails binding                   |
-
-## SearchService Interface
-
-```go
-type SearchService interface {
-    IndexTrack(ctx context.Context, track *TrackDTO) error
-    IndexAlbum(ctx context.Context, album *AlbumDTO) error
-    IndexArtist(ctx context.Context, artist *Artist) error
-    IndexPlaylist(ctx context.Context, playlist *Playlist) error
-    IndexComposer(ctx context.Context, composer *Composer) error
-    BatchReindex(ctx context.Context, data *ReindexData, onProgress func(path string)) error
-    Search(ctx context.Context, query string) ([]SearchResult, error)
-    DeleteFromIndex(ctx context.Context, id string) error
-    DeleteAlbumFromIndex(ctx context.Context, albumID string) error
-    DeleteArtistFromIndex(ctx context.Context, artistID string) error
-    DeleteComposerFromIndex(ctx context.Context, composerID string) error
-    DocCount(ctx context.Context) (uint64, error)
-    Reset(ctx context.Context) error
-    Close() error
-}
+```mermaid
+flowchart LR
+    View[SearchView] -->|Input and refresh events| Model[SearchModel]
+    Model -->|Query text| Service[SearchService]
+    Service -->|SearchRepository| Store[SQLiteStore]
+    Store -->|Match and rank| Index[SQLite FTS5]
+    Store -->|Resolve entity IDs| Rows[Library and playlist rows]
+    Service -->|Preview tracks| Playlists[PlaylistService]
 ```
 
-## Index Structure
+[`ContentView`](../../Airmedy/Presentation/Layout/ContentView.swift) keeps the
+window's [`SearchModel`](../../Airmedy/Presentation/Search/SearchModel.swift)
+when the user navigates away. Opening Search from the sidebar or with Command-F
+focuses the input on entry. For example, type `Queen`, go Home, then press
+Command-F to return to the `Queen` query with the input focused.
+[`SearchView`](../../Airmedy/Presentation/Search/SearchView.swift) ·
+[Focus UI test](../../AirmedyUITests/AirmedyUITests.swift)
 
-**Storage:** Bleve v2 on-disk index at `$XDG_DATA_HOME/airmedy/airmedy.bleve`.
+[`AppBootstrap`](../../Airmedy/App/AppBootstrap.swift) injects the store through
+`SearchRepository` and supplies playlist previews through `PlaylistService`.
+Two windows can search for `Queen` and `Blue` independently while querying the
+same catalog. [`SearchService`](../../Airmedy/Application/Search/SearchService.swift)
 
-**Document ID convention:** `{type}:{entity_id}` — e.g., `track:abc123`, `album:def456`.
+## From input to ranked results
 
-**Field mappings per document type:**
-
-| Type     | Fields indexed                                                                                 |
-| -------- | ---------------------------------------------------------------------------------------------- |
-| Track    | `id`, `type`, `title`, `artist_name` (primary), `artist_names` (array), `album_name`, `genres` |
-| Album    | `id`, `type`, `title`, `artist_name`, `artist_names`                                           |
-| Artist   | `id`, `type`, `title` (= name), `name`                                                         |
-| Playlist | `id`, `type`, `title` (= name), `description`                                                  |
-| Composer | `id`, `type`, `title` (= name)                                                                 |
-
-**Field types:**
-
-- `id`, `type` — keyword (exact match, stored, not analyzed)
-- All other fields — text (analyzed with custom "no_stop_words" analyzer using unicode tokenizer and lowercase filter, preserving English and Vietnamese stop words like "more", "than", "you", "the", "a", etc.; not stored)
-
-All text values are normalized via `domain.FoldUnicode()` before indexing.
-
-## Query Algorithm
-
-```go
-func Search(ctx, query string) ([]SearchResult, error)
+```mermaid
+sequenceDiagram
+    autonumber
+    actor User
+    participant View as SearchView
+    participant Model as SearchModel
+    participant Service as SearchService
+    participant Store as SQLiteStore
+    User->>View: Type more than
+    View->>Model: Submit changed text
+    Note over Model: Debounce for 300 ms
+    Model->>Service: Search for more than
+    Service->>Store: Match and rank parsed query in FTS5
+    Store-->>Service: Ranked entity IDs and types
+    Service->>Store: Load track IDs
+    Store-->>Service: Current track records
+    Service-->>Model: Results in rank order within each type
+    Model-->>View: Publish if the request is still current
+    View-->>User: Show More Than You Know before Than Ever More
 ```
 
-1. **Normalize:** `domain.FoldUnicode(query)` — removes diacritics for accent-insensitive matching.
-2. **Tokenize:** Split into terms, strip `*` wildcard characters.
-3. **Per-term query:** For each term, build a disjunction (OR) of:
-   - Exact term match (MatchQuery)
-   - Prefix match (PrefixQuery)
-4. **AND all terms:** All per-term disjunctions are combined with a ConjunctionQuery.
-5. **Phrase boost:** If query has multiple terms, add an exact phrase MatchPhraseQuery with boost `2.0` — exact phrase matches rank higher.
+The diagram follows a query with two track hits. `SearchQuery` folds case and
+diacritics, strips `*`, splits on whitespace, and tokenizes each remaining term.
+Every term must match, potentially across fields. A term matches a token prefix.
+A term with punctuation inside it, such as `ac/d`, matches adjacent tokens with
+the last token treated as a prefix. Only generated tokens reach the bound FTS5
+expression. For example, `den vau` matches artist text `Đen Vâu`, `mat* tro`
+matches `Mặt Trời`, and `more axwell` can match a track whose title contains
+`More` and whose artist is `Axwell`. A query containing only `*` and whitespace
+returns an empty result without consulting SQLite. [Query policy](../../Airmedy/Domain/Search/Search.swift) ·
+[Search tests](../../AirmedyTests/SearchTests.swift)
 
-**Result:** Returns `[]SearchResult{ID, Type, Score}` sorted by score descending. The Wails binding resolves full entity objects from the DB for each result ID.
+| Result type | Indexed text |
+| --- | --- |
+| Track | Title, track artists, album title, genres |
+| Album | Title and album artists, with track artists used on import when album artists are absent |
+| Artist | Name |
+| Playlist | Name and description |
+| Composer | Name |
 
-## SearchResult
+SQLite takes up to 200 hits across all types. With multiple terms, exact phrase
+matches sort first. BM25 orders hits within each phrase-match tier, with document
+row ID breaking ties. For `more than`, both track titles in the diagram match,
+and the contiguous phrase puts `More Than You Know` first. [`SQLiteSearch`](../../Airmedy/Infrastructure/SQLite/SQLiteSearch.swift)
 
-```go
-type SearchResult struct {
-    ID    string   // entity ID (without type prefix)
-    Type  string   // "track", "album", "artist", "playlist", "composer"
-    Score float64
-}
-```
+`SearchService` deduplicates by type and entity ID and restores each type's
+rank order after loading the current records. If a track disappears between the
+index lookup and the record load, the service skips that ID. The view displays
+nonempty groups in the order tracks, albums, artists, playlists, composers.
+Selecting a track sends the ranked track IDs to playback with that track as the
+start. A playlist card uses its artwork override when present, otherwise it
+uses artwork from up to the first four preview tracks. For example, if the
+`Blue Mix` preview fails to load and the playlist has no artwork override, the
+card stays in the results with a playlist icon. [`SearchService`](../../Airmedy/Application/Search/SearchService.swift) ·
+[`PlaylistService`](../../Airmedy/Application/Playlists/PlaylistService.swift) ·
+[`SearchView`](../../Airmedy/Presentation/Search/SearchView.swift)
 
-## SearchResultSet (Wails binding output)
+## Superseded requests and refreshes
 
-```typescript
-interface SearchResultSet {
-  tracks: TrackDTO[];
-  albums: AlbumDTO[];
-  artists: Artist[];
-  playlists: Playlist[];
-  playlist_tracks: Record<string, TrackDTO[]>; // first 4 tracks per playlist
-  composers: Composer[];
-}
-```
+- Each input edit cancels the previous task and increments the request version.
+  A response or error can update the model only while its version is current and
+  its task is active. If `slow` finishes after `latest`, the model keeps the
+  `latest` results. A whitespace-only edit clears the results and returns to the
+  search prompt immediately. [`SearchModel`](../../Airmedy/Presentation/Search/SearchModel.swift) ·
+  [Stale-response test](../../AirmedyTests/SearchTests.swift)
+- While Search is mounted, it refreshes the current nonblank query on an idle
+  `.complete` library snapshot, a playlist change, or a favorite change. A
+  refresh supersedes pending work and fetches immediately without setting
+  `loading` to `true`. For example, renaming `Road Trip` to `Night Drive` keeps
+  the old `road` results visible until the refreshed response replaces them
+  with the no-results state. If Favorites appears in the results, favoriting a
+  track can change its mosaic while the searchable text stays the same.
+  [`SearchView`](../../Airmedy/Presentation/Search/SearchView.swift) ·
+  [`SearchModel`](../../Airmedy/Presentation/Search/SearchModel.swift)
+- A failed current request clears the results and shows an error with Retry.
+  For example, if storage closes during a lookup, Retry fetches the same query
+  again. Cancellation and superseded failures leave the newer state alone.
+  [`SearchModel`](../../Airmedy/Presentation/Search/SearchModel.swift) ·
+  [`SearchView`](../../Airmedy/Presentation/Search/SearchView.swift)
 
-## Index Lifecycle
+## Index updates and rebuilds
 
-| Operation           | When                                                                                                                    |
-| ------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `IndexTrack()`      | After every file import                                                                                                 |
-| `IndexAlbum()`      | After album upsert                                                                                                      |
-| `IndexPlaylist()`   | On create/update                                                                                                        |
-| `DeleteFromIndex()` | On track/playlist delete                                                                                                |
-| `Reset()`           | Called at the start of a full reindex to delete the old index files on disk and recreate it with the correct mapping    |
-| `ReindexAll()`      | Re-indexes all data (called on settings resync, user-triggered optimize search, or auto-triggered on startup if index is empty) |
+Migration 7 creates `search_documents`, keyed by `(doc_type, entity_id)`, and
+the external-content FTS5 table `search_index`. Triggers mirror document
+inserts, updates, and deletes in FTS5. Track imports and explicit metadata edits
+write their search documents in the same transaction as the library records.
+Playlist creation and searchable text edits do the same, including accepted
+mobile playlist creates and updates. Entity deletion triggers remove the
+corresponding documents, including entities deleted during orphan cleanup.
+For example, importing `Song` by `Singer` on `Record` makes `singer` match
+the track, album, and artist. Reconciling its file away removes those hits if
+the related album and artist become orphaned. [Index migration](../../Airmedy/Infrastructure/SQLite/Migrations/SQLiteMigration+V007SearchIndex.swift) ·
+[Library writes](../../Airmedy/Infrastructure/SQLite/SQLiteStore.swift) ·
+[Playlist writes](../../Airmedy/Infrastructure/SQLite/SQLitePlaylists.swift) ·
+[Mobile playlist writes](../../Airmedy/Infrastructure/SQLite/SQLiteMobileSync.swift)
 
-## Frontend Integration
+On startup, `LibraryService` schedules a background rebuild when the library
+contains tracks and the document count is zero. **Optimize Search** in Library
+settings requests a foreground rebuild and shares the sync job's busy guard.
+The store replaces the documents from current library and playlist rows and runs
+FTS5 optimization in one transaction. For example, an upgraded library with
+`Bohemian Rhapsody` and no search documents regains its `queen` hits after
+the rebuild. Cancellation observed before commit rolls the transaction back,
+preserving the previous index. The library snapshot reports `.cancelled` on
+cancellation and `.failed` on error. [`LibraryService`](../../Airmedy/Application/Library/LibraryService.swift) ·
+[Optimize Search action](../../Airmedy/Presentation/Settings/LibraryFoldersSection.swift) ·
+[`SQLiteSearch`](../../Airmedy/Infrastructure/SQLite/SQLiteSearch.swift) ·
+[Transaction handling](../../Airmedy/Infrastructure/SQLite/SQLiteConnection.swift)
 
-**`stores/search.ts`:** Holds `query`, `results`, `loading`. `search(q)` is debounced 300ms.
+## Verification
 
-**`SearchView`** renders `SearchResultSet` in sections: tracks (table), albums (grid), artists (grid), playlists (grid), composers (list).
-
-**`ViewHeader`** in list views contains a search input that routes to `/search` with the query.
+- [`SearchTests`](../../AirmedyTests/SearchTests.swift) exercises temporary
+  SQLite databases for query parsing and ranking, document maintenance, and
+  rebuild rollback. It also covers entity resolution, the playlist preview cap,
+  and refresh, failure, and superseded responses in `SearchModel`.
+- [`testSearchFocusesInputEachTimeItOpens`](../../AirmedyUITests/AirmedyUITests.swift)
+  exercises sidebar entry, Command-F, and typing on re-entry with isolated
+  preferences. For a change to search performance, use a representative large
+  library and record query and rebuild behavior alongside library size and
+  hardware. [Verification guide](../../.agents/skills/airmedy-verify/references/VERIFICATION.md)

@@ -43,12 +43,18 @@ androidApp (Android Compose UI, ViewModels, navigation, Android adapters)
   decoder fallback unless a task explicitly changes that policy. Build its
   generated Android libraries first with `bash ../scripts/build-ffmpeg-android.sh arm64-v8a`.
 
-Offline lyric romanization uses the shared `RomanizationEngine` port and
-`RomanizeLyrics` use case. Keep Korean rules and input validation in shared
-logic; Android owns Unicode normalization, dictionary assets and the ViewModel.
-Pinned data and regeneration instructions live in `tools/romanization/ATTRIBUTION.md`.
-The Android build packages desktop dictionary files as assets; there is no
-runtime desktop dependency or change to the sync protocol.
+Lyric parsing ports the macOS parsers into shared logic: `PrepareLyrics`,
+`LrcLyricsParser`, `TtmlLyricsParser`, `LyricsTimeline` and
+`LyricsAuxiliaryTracks`. Keep them behaviorally aligned with
+`Airmedy/Infrastructure/Lyrics` and `Airmedy/Application/Lyrics`; Android owns
+only presentation. Romanization comes from lyric content, not an offline engine.
+
+Lyrics plugin management and lookup live in the shared `LyricsPluginService`.
+Android owns ZIP and file I/O, DataStore, Lua JNI and HTTP. Its build packages the
+macOS plugin bundle and compiles the shared `NativeLua` sandbox. Both automatic
+playback lookup and Find Lyrics use this service.
+Android prepares the returned content through the shared parser and persists
+the chosen variant with its explicit format and credit.
 
 Update notices use the shared `AppReleaseSource` and `UpdateNoticeStore` ports
 and `CheckForAppUpdate` use case. Android owns GitHub HTTP access, DataStore
@@ -126,8 +132,10 @@ intent using native Android Compose.
   Compose UI behaviour in Android UI tests when UI is introduced.
 - Long-running library downloads use an Android `dataSync` foreground service,
   with a user-visible progress notification and cancellation. The service owns
-  MQTT only while a transfer is active; do not introduce an always-on background
-  connection without an explicit product requirement.
+  MQTT only while a transfer is active; from a reconciliation request it may also
+  keep the app-owned session awake, bounded, while the desktop prepares a plan.
+  Do not introduce an always-on background connection without an explicit
+  product requirement.
 
 ## Workflow and verification
 

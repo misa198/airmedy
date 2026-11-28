@@ -267,6 +267,46 @@ class LibrarySyncProtocolTest {
         return LibrarySyncProtocol.json.encodeToString(LibrarySyncRequest.serializer(), request)
     }
 
+    @Test
+    fun abortSigningInputUsesDesktopFieldOrderAndEmptySignature() {
+        val abort = LibrarySyncAbort(1, "library.sync.aborted", "desktop", "mobile", "failed", 42, "signature")
+        assertEquals(
+            "{\"version\":1,\"type\":\"library.sync.aborted\",\"desktop_id\":\"desktop\",\"mobile_id\":\"mobile\",\"reason\":\"failed\",\"issued_at\":42,\"signature\":\"\"}",
+            LibrarySyncProtocol.abortSigningInput(abort),
+        )
+        assertEquals("airmedy/library-sync/v1/desktop/mobile/aborted", LibrarySyncProtocol.abortTopic("desktop", "mobile"))
+    }
+
+    @Test
+    fun abortVerifierAcceptsOnlyAFreshNoticeSignedByThePairedDesktop() = kotlinx.coroutines.test.runTest {
+        val desktopKey = ByteArray(32) { 7 }
+        val desktop = PairedDesktop("desktop", "Desktop", desktopKey)
+        val valid = LibrarySyncAbort(1, "library.sync.aborted", "desktop", "mobile", "cancelled", 1_000_000, Base64Url.encode(ByteArray(64) { 1 }))
+        val identity = object : PairingIdentityProvider {
+            override suspend fun identity() = MobileIdentity("mobile", "Phone", "Android", ByteArray(32))
+            override suspend fun randomBytes(size: Int) = ByteArray(size)
+            override suspend fun sign(input: ByteArray) = ByteArray(64)
+            override suspend fun verify(publicKey: ByteArray, input: ByteArray, signature: ByteArray) =
+                publicKey.contentEquals(desktopKey) && signature.all { it == 1.toByte() } &&
+                    input.decodeToString() == LibrarySyncProtocol.abortSigningInput(valid)
+        }
+        val verifier = LibrarySyncAbortVerifier(identity, LibrarySyncClock { 1_000_000 + 60_000 })
+        fun encode(abort: LibrarySyncAbort) = LibrarySyncProtocol.json.encodeToString(LibrarySyncAbort.serializer(), abort)
+
+        assertEquals(true, verifier.accepts(encode(valid), desktop))
+        listOf(
+            valid.copy(type = "library.sync.request"),
+            valid.copy(version = 2),
+            valid.copy(desktopId = "other"),
+            valid.copy(mobileId = "other"),
+            valid.copy(issuedAt = 1_000_000 - 10 * 60_000),
+            valid.copy(signature = Base64Url.encode(ByteArray(64) { 2 })),
+            valid.copy(signature = "short"),
+        ).forEach { assertEquals(false, verifier.accepts(encode(it), desktop), it.toString()) }
+        assertEquals(false, verifier.accepts("{}", desktop))
+        assertEquals(false, verifier.accepts(encode(valid), desktop.copy(publicKey = ByteArray(32))))
+    }
+
     private object FakeIdentity : PairingIdentityProvider {
         override suspend fun identity() = MobileIdentity("mobile", "Phone", "Android", ByteArray(32))
         override suspend fun randomBytes(size: Int) = ByteArray(size)

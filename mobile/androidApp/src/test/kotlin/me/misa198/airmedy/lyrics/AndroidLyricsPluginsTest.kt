@@ -1,0 +1,313 @@
+package me.misa198.airmedy.lyrics
+
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.IOException
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.nio.file.Files
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.zip.CRC32
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeNotNull
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+class AndroidLyricsPluginsTest {
+    @get:Rule val temporary = TemporaryFolder()
+
+    @Test
+    fun installsValidArchiveAndRejectsDuplicatesAndBundledIds() = runBlocking {
+        val root = temporary.root.toPath().resolve("plugins")
+        val store = AndroidLyricsPluginStore(root, { throw IOException("No assets") }, metadataOnly)
+        assertEquals("custom", store.install(zip()))
+        assertEquals(LyricsPluginStatus.Ready, store.inspect("custom").info.status)
+        assertThrows(IllegalArgumentException::class.java) { runBlocking { store.install(zip()) } }
+        assertThrows(IllegalArgumentException::class.java) { runBlocking { store.install(zip(manifest("lrclib"))) } }
+        assertThrows(IllegalArgumentException::class.java) { runBlocking { store.remove("lrclib") } }
+
+        Files.delete(root.resolve("custom/main.lua"))
+        assertEquals(LyricsPluginStatus.Missing, store.inspect("custom").info.status)
+        Files.createSymbolicLink(root.resolve("custom/main.lua"), root.resolve("custom/plugin.json"))
+        assertEquals(LyricsPluginStatus.Invalid, store.inspect("custom").info.status)
+        store.remove("custom")
+        assertFalse(Files.exists(root.resolve("custom")))
+    }
+
+    @Test
+    fun refusesBadPathsSymlinksTruncatedArchivesAndOversizedEntries() {
+        assertThrows(LyricsPluginException::class.java) { readPluginArchive(zip(scriptName = "../main.lua")) }
+        assertThrows(LyricsPluginException::class.java) { readPluginArchive(zip().dropLast(5).toByteArray()) }
+        assertThrows(IllegalArgumentException::class.java) { readPluginArchive(zip(script = ByteArray(MaxLyricBytes + 1))) }
+
+        val archive = zip()
+        val directory = ByteBuffer.wrap(archive).order(ByteOrder.LITTLE_ENDIAN)
+        val centralEntry = directory.getInt(archive.size - 6)
+        directory.putShort(centralEntry + 4, 0x0314)
+        directory.putInt(centralEntry + 38, 0xa000 shl 16)
+        assertThrows(IllegalArgumentException::class.java) { readPluginArchive(archive) }
+        directory.putInt(centralEntry + 38, 0x8000 shl 16)
+        directory.putInt(centralEntry + 16, directory.getInt(centralEntry + 16) xor 1)
+        assertThrows(IllegalArgumentException::class.java) { readPluginArchive(archive) }
+    }
+
+    @Test
+    fun copiesExtraFilesAndUnwrapsOneTopLevelFolder() = runBlocking {
+        val script = "return {}".encodeToByteArray()
+        val root = temporary.root.toPath().resolve("plugins")
+        val store = AndroidLyricsPluginStore(root, { throw IOException("No assets") }, metadataOnly)
+        store.install(zipOf("plugin.json" to manifest(), "main.lua" to script, "lib/" to byteArrayOf(),
+            "lib/util.lua" to "util".encodeToByteArray()))
+        assertEquals("util", Files.readString(root.resolve("custom/lib/util.lua")))
+        store.remove("custom")
+
+        val wrapped = readPluginArchive(zipOf("pkg/" to byteArrayOf(), "pkg/plugin.json" to manifest(), "pkg/main.lua" to script,
+            "pkg/assets/icon.txt" to "icon".encodeToByteArray(), "pkg/.DS_Store" to byteArrayOf(1),
+            "__MACOSX/pkg/._main.lua" to byteArrayOf(2), "notes.txt" to byteArrayOf(3)))
+        assertEquals(setOf("plugin.json", "main.lua", "assets/icon.txt"), wrapped.keys)
+        store.install(zipOf("pkg/plugin.json" to manifest(), "pkg/main.lua" to script, "pkg/assets/icon.txt" to "icon".encodeToByteArray()))
+        assertEquals("icon", Files.readString(root.resolve("custom/assets/icon.txt")))
+        assertEquals(LyricsPluginStatus.Ready, store.inspect("custom").info.status)
+
+        for (names in listOf(
+            listOf("a/plugin.json", "a/main.lua", "b/plugin.json", "b/main.lua"),
+            listOf("outer/inner/plugin.json", "outer/inner/main.lua"),
+            listOf("plugin.json", "pkg/main.lua"),
+            listOf("plugin.json", "main.lua", "README.md", "readme.md"),
+            listOf("plugin.json", "main.lua", "lib", "lib/util.lua"),
+            listOf("plugin.json", "main.lua", "lib/../../escape.txt"),
+        )) {
+            val archive = zipOf(*names.map { it to if (it.endsWith("plugin.json")) manifest() else script }.toTypedArray())
+            assertThrows(names.toString(), Exception::class.java) { readPluginArchive(archive) }
+        }
+    }
+
+    @Test
+    fun storedZipRootWinsOverWrappedPluginAndSkipsMacMetadata() = runBlocking {
+        val script = "return {fetch=function() return {} end,search=function() return {} end}".encodeToByteArray()
+        val archive = zipOf(
+            "plugin.json" to manifest(),
+            "main.lua" to script,
+            "empty.txt" to byteArrayOf(),
+            "other/plugin.json" to manifest("wrapped"),
+            "other/main.lua" to script,
+            ".DS_Store" to byteArrayOf(1),
+            "__MACOSX/._main.lua" to byteArrayOf(2),
+            "__MACOSX/._MAIN.lua" to byteArrayOf(3),
+            stored = true,
+        )
+        val files = readPluginArchive(archive)
+        assertEquals(setOf("plugin.json", "main.lua", "empty.txt", "other/plugin.json", "other/main.lua"), files.keys)
+        val root = temporary.root.toPath().resolve("plugins")
+        val store = AndroidLyricsPluginStore(root, { throw IOException("No assets") }, metadataOnly)
+        assertEquals("custom", store.install(archive))
+        assertTrue(Files.isRegularFile(root.resolve("custom/other/plugin.json")))
+        assertFalse(Files.exists(root.resolve("wrapped")))
+    }
+
+    @Test
+    fun readsWrappedPluginFromCentralDirectoryOffsets() {
+        val original = zipOf(
+            "pkg/plugin.json" to manifest(),
+            "pkg/main.lua" to "return {}".encodeToByteArray(),
+        )
+        val preamble = "archive preamble\n".encodeToByteArray()
+        val archive = preamble + original
+        val directory = ByteBuffer.wrap(archive).order(ByteOrder.LITTLE_ENDIAN)
+        val end = archive.size - 22
+        var entry = directory.getInt(end + 16) + preamble.size
+        directory.putInt(end + 16, entry)
+        repeat(2) {
+            directory.putInt(entry + 42, directory.getInt(entry + 42) + preamble.size)
+            entry += 46 + directory.getShort(entry + 28).toInt()
+        }
+        assertEquals(setOf("plugin.json", "main.lua"), readPluginArchive(archive).keys)
+    }
+
+    @Test
+    fun rejectsDeflatedEntriesThatExpandBeyondTheDeclaredSize() {
+        val archive = zip()
+        val directory = ByteBuffer.wrap(archive).order(ByteOrder.LITTLE_ENDIAN)
+        val firstEntry = directory.getInt(archive.size - 6)
+        directory.putInt(firstEntry + 24, 1)
+        assertThrows(IllegalArgumentException::class.java) { readPluginArchive(archive) }
+    }
+
+    @Test
+    fun validatesManifestVersionAndHttpPolicy() {
+        assertThrows(IllegalArgumentException::class.java) {
+            LyricsPluginManifest.read(manifest().decodeToString().replace("\"api_version\":1", "\"api_version\":2").encodeToByteArray())
+        }
+        assertEquals("example.com", checkPluginUri("https://example.com/lyrics", setOf("example.com")).host)
+        for (url in listOf("https://example.com.evil.test", "https://example.com:443", "https://user@example.com",
+            "https://example.com:", "file:///tmp", "https://EXAMPLE.com")) {
+            assertThrows(url, IllegalArgumentException::class.java) { checkPluginUri(url, setOf("example.com")) }
+        }
+        val host = LuaPluginHost(setOf("example.com"), PluginHttp { _, _, _, _ ->
+            error("Invalid request must not reach transport")
+        }, PluginCallControl(10_000))
+        assertEquals(0.toByte(), host.get("https://evil.test".encodeToByteArray(), emptyArray()).first())
+        assertEquals(0.toByte(), host.get("https://example.com".encodeToByteArray(),
+            arrayOf("X-Client-ID".encodeToByteArray(), "a\r\nb".encodeToByteArray())).first())
+    }
+
+    @Test
+    fun executesUnmodifiedDesktopPluginsThroughJni() {
+        assumeNotNull(System.getProperty("airmedy.lyrics.hostLibrary"))
+        runBlocking {
+            val bundle = File(checkNotNull(System.getProperty("airmedy.lyrics.bundle")))
+            val isrc = "GBAYE9200070"
+            val lrc = "[00:01.00]Tiếng Việt &amp; 😀"
+            val ids = mutableListOf<String>()
+            val http = PluginHttp { uri, headers, _, _ ->
+                fun ok(body: String) = PluginHttpResponse(200, body.encodeToByteArray())
+                when (uri.host) {
+                    "lrclib.net" -> {
+                        if (uri.rawQuery.contains("track_name=plain&", ignoreCase = true)) {
+                            val plain = """{"trackName":"Plain","artistName":"Adele","duration":295,"syncedLyrics":null,"plainLyrics":"Only plain"}"""
+                            ok(if (uri.path == "/api/search") "[$plain]" else plain)
+                        } else {
+                            val song = """{"trackName":"Hello","artistName":"Adele","duration":295,"syncedLyrics":"$lrc","plainLyrics":"Hi"}"""
+                            ok(if (uri.path == "/api/search") "[$song]" else song)
+                        }
+                    }
+                    "lrc.red" -> {
+                        val client = headers.getValue("X-Client-ID")
+                        assertTrue(client.contains("installation="))
+                        ids += client.substringAfter("installation=")
+                        when (uri.path) {
+                            "/search.json" -> ok("""{"hits":[{"isrc":"$isrc","title":"Creep","artist":"Radiohead","duration":238.64}]}""")
+                            "/s/$isrc.json" -> ok("""{"isrc":"$isrc","title":"Creep","artist":"Radiohead","duration":238.64,"files":{"lrc":"https://lrc.red/s/$isrc.lrc","ttml":"https://lrc.red/s/$isrc.ttml"}}""")
+                            "/s/$isrc.lrc" -> ok(lrc)
+                            "/s/$isrc.ttml" -> ok("""<tt xmlns="http://www.w3.org/ns/ttml" xmlns:lrc="http://lrc.red/lyric-ttml-internal" lrc:timing="Word"><body><div><p begin="1s" end="2s">Tiếng Việt</p></div></body></tt>""")
+                            else -> error("Unexpected URL $uri")
+                        }
+                    }
+                    else -> error("Unexpected host $uri")
+                }
+            }
+            val runtime = LuaPluginRuntime(http)
+            fun store() = AndroidLyricsPluginStore(temporary.root.toPath(), { bundle.resolve(it).inputStream() }, runtime)
+            val hello = LyricsPluginQuery("Hello", "Adele", durationSeconds = 295)
+            val creep = LyricsPluginQuery("Creep", "Radiohead", isrc = isrc, durationSeconds = 239)
+            for (fetch in listOf(true, false)) {
+                val inspected = store().inspect("lrclib")
+                val plugin = checkNotNull(inspected.provider) { inspected.info.error.orEmpty() }
+                val result = plugin.lookup(hello, fetch).first()
+                assertEquals("lrclib-synced", result.source)
+                assertEquals(lrc.replace("&amp;", "&"), result.content)
+                val plain = plugin.lookup(hello.copy(title = "Plain"), fetch).single()
+                assertEquals(Lyric("Only plain", "lrclib-plain", LyricsFormat.PLAIN_TEXT), plain.toLyric())
+                val red = store().inspect("lrc-red")
+                val ttml = checkNotNull(red.provider) { red.info.error.orEmpty() }
+                    .lookup(creep, fetch).single { it.format == LyricsFormat.TTML }
+                assertEquals(isrc, ttml.id)
+                assertEquals(238, ttml.durationSeconds)
+                assertTrue(ttml.content.contains("Tiếng Việt"))
+                assertTrue(ttml.content.contains("http://music.apple.com/lyric-ttml-internal"))
+                assertEquals("[lrc.red](https://lrc.red)", ttml.credit)
+            }
+            assertEquals(1, ids.distinct().size)
+        }
+    }
+
+    @Test
+    fun validatesOfflineAndCancelsAnInfiniteScript() {
+        assumeNotNull(System.getProperty("airmedy.lyrics.hostLibrary"))
+        runBlocking {
+            val started = CompletableDeferred<Unit>()
+            val calls = AtomicInteger()
+            val runtime = LuaPluginRuntime(PluginHttp { uri, _, _, _ ->
+                check(uri.path == "/start")
+                if (calls.incrementAndGet() == 3) started.complete(Unit)
+                PluginHttpResponse(200, byteArrayOf())
+            })
+            val store = AndroidLyricsPluginStore(temporary.root.toPath(), { error("Unexpected asset") }, runtime)
+            val topLevelNetwork = """host.get("https://example.com"); return {fetch=function() end,search=function() end}"""
+            assertThrows(IllegalArgumentException::class.java) {
+                runBlocking { store.install(zip(script = topLevelNetwork.encodeToByteArray())) }
+            }
+            val finalizer = """local t = setmetatable({}, { __gc=function() while true do end end })
+                return {fetch=function() end,search=function() end}"""
+            assertThrows(IllegalArgumentException::class.java) {
+                runBlocking { store.install(zip(script = finalizer.encodeToByteArray())) }
+            }
+            assertEquals(LyricsPluginStatus.Missing, store.inspect("custom").info.status)
+            val script = """
+                return {
+                  fetch=function()
+                    host.get("https://example.com/start")
+                    while true do
+                      xpcall(function() while true do end end, function() while true do end end)
+                    end
+                  end,
+                  search=function()
+                    local ok, message = xpcall(function() error("expected") end, function(message) return message end)
+                    assert(not ok and message:find("expected"))
+                    return {}
+                  end
+                }
+            """.trimIndent()
+            store.install(zip(script = script.encodeToByteArray()))
+            val provider = checkNotNull(store.inspect("custom").provider)
+            val lookups = List(3) { async { provider.lookup(LyricsPluginQuery("Song"), true) } }
+            withTimeout(2_000) { started.await() }
+            assertEquals(LyricsPluginStatus.Ready, store.inspect("custom").info.status)
+            lookups.forEach { it.cancelAndJoin() }
+            assertEquals(emptyList<RawPluginLyric>(), withTimeout(2_000) {
+                provider.lookup(LyricsPluginQuery("Song"), false)
+            })
+        }
+    }
+
+    private fun zip(
+        manifest: ByteArray = manifest(),
+        script: ByteArray = "return {fetch=function() return {} end,search=function() return {} end}".encodeToByteArray(),
+        scriptName: String = "main.lua",
+    ): ByteArray = ByteArrayOutputStream().apply {
+        ZipOutputStream(this).use { zip ->
+            mapOf("plugin.json" to manifest, scriptName to script).forEach { (name, data) ->
+                zip.putNextEntry(ZipEntry(name))
+                zip.write(data)
+                zip.closeEntry()
+            }
+        }
+    }.toByteArray()
+
+    private fun zipOf(vararg entries: Pair<String, ByteArray>, stored: Boolean = false): ByteArray = ByteArrayOutputStream().apply {
+        ZipOutputStream(this).use { zip ->
+            entries.forEach { (name, data) ->
+                val entry = ZipEntry(name)
+                if (stored) {
+                    entry.method = ZipEntry.STORED
+                    entry.size = data.size.toLong()
+                    entry.crc = CRC32().apply { update(data) }.value
+                }
+                zip.putNextEntry(entry)
+                zip.write(data)
+                zip.closeEntry()
+            }
+        }
+    }.toByteArray()
+
+    private fun manifest(id: String = "custom") =
+        """{"api_version":1,"type":"lyrics_provider","id":"$id","name":"Test","entry":"main.lua","allowed_hosts":["example.com"],"formats":["LRC"]}"""
+            .encodeToByteArray()
+
+    private val metadataOnly = object : LyricsPluginRuntime {
+        override suspend fun validate(manifest: LyricsPluginManifest, script: ByteArray) = Unit
+        override suspend fun lookup(manifest: LyricsPluginManifest, script: ByteArray, installationId: String,
+                                    query: LyricsPluginQuery, fetch: Boolean) = emptyList<RawPluginLyric>()
+    }
+}

@@ -39,6 +39,7 @@ import kotlinx.serialization.json.contentOrNull
 import me.misa198.airmedy.R
 import me.misa198.airmedy.sync.LibraryTrack
 import me.misa198.airmedy.sync.metadataObject
+import me.misa198.airmedy.sync.releaseYear
 import me.misa198.airmedy.ui.theme.AirmedyColors
 import me.misa198.airmedy.ui.theme.LocalAirmedyColors
 
@@ -121,12 +122,14 @@ internal fun trackInfoValues(track: LibraryTrack): List<TrackInfoValue> {
     return listOf(
         TrackInfoValue(R.string.track_info_artist, text("raw_artist_names").ifBlank { track.artists }),
         TrackInfoValue(R.string.track_info_genre, text("raw_genre_names")),
-        TrackInfoValue(R.string.track_info_year, numericText("year")),
+        TrackInfoValue(R.string.track_info_year, releaseYear(text("release_date")).takeIf { it > 0 }?.toString().orEmpty()),
         TrackInfoValue(R.string.track_info_composer, text("raw_composer_names")),
         TrackInfoValue(R.string.track_info_disc, trackNumberText(discNumber, totalDiscs)),
         TrackInfoValue(R.string.track_info_track, trackNumberText(trackNumber, totalTracks)),
         TrackInfoValue(R.string.track_info_play_count, (number("play_count") ?: track.playCount.toLong()).takeIf { it > 0 }?.toString().orEmpty()),
         TrackInfoValue(R.string.track_info_label, text("label")),
+        TrackInfoValue(R.string.sort_release_date, text("release_date")),
+        TrackInfoValue(R.string.sort_original_date, text("original_date")),
         TrackInfoValue(R.string.track_info_copyright, text("copyright")),
         TrackInfoValue(R.string.track_info_isrc, text("isrc")),
         TrackInfoValue(R.string.track_info_duration, formatTrackDuration(number("duration"))),

@@ -49,7 +49,7 @@ fun PlaylistMutation.validationError(): String? = when {
 
 private val Sha256 = Regex("^[0-9a-f]{64}$")
 
-private const val PlaylistSyncVersion = 1
+internal const val PlaylistSyncVersion = 1
 private const val ReconciliationRequestType = "playlist.sync.reconcile.request"
 private const val ReconciliationResultType = "playlist.sync.reconcile.result"
 

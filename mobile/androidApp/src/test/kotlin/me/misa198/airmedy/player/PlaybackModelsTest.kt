@@ -109,18 +109,20 @@ class PlaybackModelsTest {
     }
 
     @Test
-    fun `artwork crossfade transition preserves effective visual duration`() {
+    fun `artwork blend runs for four seconds from the automatic transition`() {
         val transition = ArtworkCrossfadeTransition(
             id = 7,
             fromArtworkPath = "artwork/from.jpg",
             toArtworkPath = "artwork/to.jpg",
-            durationMs = 3_800L,
+            startedAtElapsedMs = 10_000L,
         )
 
-        assertEquals(7L, transition.id)
-        assertEquals("artwork/from.jpg", transition.fromArtworkPath)
-        assertEquals("artwork/to.jpg", transition.toArtworkPath)
-        assertEquals(3_800L, transition.durationMs)
+        assertEquals(0f, transition.progressAt(9_999L), 0f)
+        assertEquals(0f, transition.progressAt(10_000L), 0f)
+        assertEquals(0.5f, transition.progressAt(12_000L), 0f)
+        assertTrue(transition.progressAt(13_999L) < 1f)
+        assertEquals(1f, transition.progressAt(14_000L), 0f)
+        assertEquals(1f, transition.progressAt(18_000L), 0f)
     }
 
     @Test

@@ -1,0 +1,10 @@
+{
+  "api_version": 1,
+  "type": "artist_artwork_provider",
+  "id": "wikimedia",
+  "name": "Wikimedia",
+  "entry": "main.lua",
+  "allowed_hosts": ["www.wikidata.org", "commons.wikimedia.org"],
+  "image_hosts": ["upload.wikimedia.org", "thumb.wikimedia.org"],
+  "requires_musicbrainz": true
+}

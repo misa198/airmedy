@@ -26,6 +26,18 @@ class LibraryAlbumsViewModelTest {
     }
 
     @Test
+    fun sortsAlbumsByReleaseYearWithUnknownYearsFirst() {
+        val releases = listOf(
+            albums[0].copy(releaseDate = "2001-10-22", originalDate = "1996"),
+            albums[1].copy(releaseDate = "1999", originalDate = "1998"),
+            albums[2],
+        )
+
+        assertEquals(listOf("3", "2", "1"), sortAlbums(releases, AlbumSortOption.Year, SortOrder.Ascending).map { it.id })
+        assertEquals(listOf("1", "2", "3"), sortAlbums(releases, AlbumSortOption.Year, SortOrder.Descending).map { it.id })
+    }
+
+    @Test
     fun reversesTheSortedAlbumOrder() {
         assertEquals(listOf("Zebra", "Bravo", "Alpha"), sortAlbums(albums, AlbumSortOption.Name, SortOrder.Descending).map { it.title })
     }

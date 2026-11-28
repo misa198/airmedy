@@ -3,20 +3,27 @@ package me.misa198.airmedy.ui.components
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
 import me.misa198.airmedy.settings.ThemeMode
+import me.misa198.airmedy.lyrics.Lyric
+import me.misa198.airmedy.lyrics.LyricsFormat
 import me.misa198.airmedy.lyrics.LyricsSearchResult
 import me.misa198.airmedy.sync.LibraryPlaylist
 import me.misa198.airmedy.sync.LibraryTrack
 import me.misa198.airmedy.ui.theme.AirmedyTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -91,7 +98,13 @@ class TrackContextBottomSheetTest {
     @Test
     fun findLyricsPreviewPopRestoresSearchThenSavesTheSelectedResult() {
         var selected: LyricsSearchResult? = null
-        val result = LyricsSearchResult("lrclib", "Found track", "Found artist", 245, "Preview lyrics", "lrclib-plain")
+        val result = LyricsSearchResult(
+            "lrc.red", "Found track", "Found artist", 245,
+            Lyric(
+                """<tt xmlns:ttm="http://www.w3.org/ns/ttml#metadata"><body><div><p begin="1s" end="2s">Preview lyrics<span ttm:role="x-roman">Romanized lyrics</span><span ttm:role="x-translation">Translated lyrics</span></p></div></body></tt>""",
+                "lrc-red-ttml", LyricsFormat.TTML, "[lrc.red](https://lrc.red)",
+            ),
+        )
         composeTestRule.setContent {
             AirmedyTheme(themeMode = ThemeMode.Dark) {
                 TrackContextBottomSheet(
@@ -114,13 +127,42 @@ class TrackContextBottomSheetTest {
         composeTestRule.onNodeWithText("Search").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithText("Found track").performClick()
+        composeTestRule.waitUntil(3_000) {
+            composeTestRule.onAllNodesWithText("  <body>").fetchSemanticsNodes().isNotEmpty()
+        }
+        val header = composeTestRule.onNodeWithTag("bottom-sheet-header").fetchSemanticsNode().boundsInRoot
+        val pill = composeTestRule.onNodeWithTag("lyrics_preview_mode").fetchSemanticsNode().boundsInRoot
+        val editor = composeTestRule.onNodeWithTag("lyrics_source_editor")
+        assertTrue(pill.top >= header.bottom)
+        assertEquals(editor.fetchSemanticsNode().boundsInRoot.right, pill.right, 1f)
+        composeTestRule.onNodeWithText("Editor").assertIsSelected()
+        val lineNumber = composeTestRule.onNodeWithText("2").assertIsDisplayed()
+        val bodyTag = composeTestRule.onNodeWithText("  <body>").assertIsDisplayed()
+        val paragraph = composeTestRule.onNodeWithText("<p begin=", substring = true)
+        assertEquals(bodyTag.fetchSemanticsNode().size.height, paragraph.fetchSemanticsNode().size.height)
+        val numberStart = lineNumber.fetchSemanticsNode().positionInRoot.x
+        val paragraphStart = paragraph.fetchSemanticsNode().positionInRoot.x
+        composeTestRule.onNodeWithTag("lyrics_source_editor").performTouchInput { swipeLeft() }
+        assertEquals(numberStart, lineNumber.fetchSemanticsNode().positionInRoot.x, 1f)
+        assertTrue(paragraph.fetchSemanticsNode().positionInRoot.x < paragraphStart)
+        composeTestRule.onNodeWithText("Credit: lrc.red").assertIsDisplayed()
+
+        composeTestRule.onNodeWithText("Preview").performClick().assertIsSelected()
         composeTestRule.onNodeWithText("Preview lyrics").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Romanized lyrics").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Translated lyrics").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Credit: lrc.red").assertIsDisplayed()
+        composeTestRule.onAllNodesWithText("  <body>").assertCountEquals(0)
+
         composeTestRule.onNodeWithContentDescription("Back").performClick()
         composeTestRule.waitUntil(1_000) {
             composeTestRule.onAllNodesWithContentDescription("Track title").fetchSemanticsNodes().isNotEmpty()
         }
         composeTestRule.onNodeWithContentDescription("Track title").assertTextEquals("Retained title")
         composeTestRule.onNodeWithText("Found track").performClick()
+        composeTestRule.waitUntil(3_000) {
+            composeTestRule.onAllNodesWithText("  <body>").fetchSemanticsNodes().isNotEmpty()
+        }
         composeTestRule.onNodeWithText("Select").performClick()
 
         assertEquals(result, selected)

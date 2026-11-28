@@ -56,7 +56,10 @@ import me.misa198.airmedy.player.DailyTrackListeningStat
 import me.misa198.airmedy.player.DailyPlaybackAttemptStat
 import me.misa198.airmedy.sync.ListeningSyncSnapshot
 import me.misa198.airmedy.sync.ListeningSyncStore
-import me.misa198.airmedy.lyrics.LyricsTrack
+import me.misa198.airmedy.lyrics.LyricsPluginQuery
+import me.misa198.airmedy.lyrics.trackLyricsQuery
+import me.misa198.airmedy.lyrics.Lyric
+import me.misa198.airmedy.lyrics.LyricsFormat
 import me.misa198.airmedy.mood.MoodRadioTrack
 
 @Entity(tableName = "sync_plans", primaryKeys = ["planId"])
@@ -147,7 +150,17 @@ internal data class SyncDocumentEntity(
 )
 
 @Entity(tableName = "provider_lyrics", primaryKeys = ["trackId"])
-internal data class ProviderLyricEntity(val trackId: String, val content: String, val source: String)
+internal data class ProviderLyricEntity(
+    val trackId: String,
+    val content: String,
+    val source: String,
+    val format: String? = null,
+    val credit: String? = null,
+) {
+    fun toLyric() = Lyric(content, source, LyricsFormat.entries.firstOrNull { it.name == format }, credit.orEmpty())
+}
+
+internal data class LyricsTrackRow(val title: String, val artists: String, val album: String, val rawJson: String)
 
 @Entity(tableName = "listening_sessions")
 internal data class ListeningSessionEntity(
@@ -216,6 +229,18 @@ internal interface SyncDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertPlaylistArtwork(value: PlaylistArtworkStagingEntity)
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertDocuments(values: List<SyncDocumentEntity>)
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertProviderLyric(value: ProviderLyricEntity)
+    @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun insertProviderLyricIfAbsent(value: ProviderLyricEntity)
+    @Query("""
+        SELECT t.title, t.artists, t.album, t.rawJson FROM sync_tracks t
+        INNER JOIN sync_plans p ON p.planId = t.planId
+        WHERE p.active = 1 AND t.trackId = :trackId LIMIT 1
+    """)
+    suspend fun lyricsTrack(trackId: String): LyricsTrackRow?
+    @Query("""
+        SELECT EXISTS(SELECT 1 FROM sync_tracks t INNER JOIN sync_plans p ON p.planId = t.planId
+        WHERE p.active = 1 AND t.trackId = :trackId)
+    """)
+    suspend fun hasActiveTrack(trackId: String): Boolean
     @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun insertListeningSession(value: ListeningSessionEntity): Long
     @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun insertPlaybackAttempt(value: PlaybackAttemptEntity): Long
 
@@ -369,7 +394,7 @@ internal interface SyncDao {
         LIMIT 1
     """)
     fun observeLyrics(trackId: String): Flow<String?>
-    @Query("SELECT content FROM provider_lyrics WHERE trackId = :trackId LIMIT 1") fun observeProviderLyrics(trackId: String): Flow<String?>
+    @Query("SELECT * FROM provider_lyrics WHERE trackId = :trackId LIMIT 1") fun observeProviderLyrics(trackId: String): Flow<ProviderLyricEntity?>
 
     @Query("SELECT d.documentKey, d.rawJson FROM sync_documents d INNER JOIN sync_plans p ON p.planId = d.planId WHERE p.active = 1 AND d.kind = 'analysis'")
     suspend fun activeAnalysisDocuments(): List<AnalysisDocumentRow>
@@ -385,7 +410,7 @@ internal interface SyncDao {
 
 @Database(
     entities = [SyncPlanEntity::class, SyncAssetEntity::class, SyncTrackEntity::class, SyncPlaylistEntity::class, LibrarySearchDocumentEntity::class, PlaylistMutationEntity::class, LocalPlaylistEntity::class, PlaylistArtworkStagingEntity::class, SyncDocumentEntity::class, ProviderLyricEntity::class, ListeningSessionEntity::class, PlaybackAttemptEntity::class, DailyTrackListeningStatEntity::class, DailyPlaybackAttemptStatEntity::class],
-    version = 12,
+    version = 13,
     exportSchema = false,
 )
 internal abstract class SyncDatabase : RoomDatabase() {
@@ -393,7 +418,7 @@ internal abstract class SyncDatabase : RoomDatabase() {
 
     companion object {
         fun create(context: Context): SyncDatabase = Room.databaseBuilder(context, SyncDatabase::class.java, "library-sync.db")
-            .addMigrations(Migration2To3, Migration3To4, Migration4To5, Migration5To6, Migration6To7, Migration7To8, Migration8To9, Migration9To10, Migration10To11, Migration11To12)
+            .addMigrations(Migration2To3, Migration3To4, Migration4To5, Migration5To6, Migration6To7, Migration7To8, Migration8To9, Migration9To10, Migration10To11, Migration11To12, Migration12To13)
             .fallbackToDestructiveMigration()
             .build()
 
@@ -449,6 +474,12 @@ internal abstract class SyncDatabase : RoomDatabase() {
         private val Migration11To12 = object : Migration(11, 12) {
             override fun migrate(database: SupportSQLiteDatabase) { database.execSQL("CREATE TABLE IF NOT EXISTS provider_lyrics (trackId TEXT NOT NULL PRIMARY KEY, content TEXT NOT NULL, source TEXT NOT NULL)") }
         }
+        internal val Migration12To13 = object : Migration(12, 13) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE provider_lyrics ADD COLUMN format TEXT")
+                db.execSQL("ALTER TABLE provider_lyrics ADD COLUMN credit TEXT")
+            }
+        }
     }
 }
 
@@ -475,7 +506,28 @@ data class LibraryTrack(
     val audioPath: String? = null,
     val sortTitle: String = "",
     val sortArtists: String = "",
-)
+    val duration: Int = 0,
+    val albumSortTitle: String = "",
+    val releaseDate: String = "",
+    val originalDate: String = "",
+    val rawAlbumArtistNames: String = "",
+    val rawComposerNames: String = "",
+    val albumReleaseDate: String = "",
+    val albumOriginalDate: String = "",
+) {
+    val releaseDateForSorting: String? = releaseDate.takeUnless(String::isBlank)
+        ?: originalDate.takeUnless(String::isBlank)
+        ?: albumReleaseDate.takeUnless(String::isBlank)
+
+    val originalDateForSorting: String? = originalDate.takeUnless(String::isBlank)
+        ?: releaseDate.takeUnless(String::isBlank)
+        ?: albumOriginalDate.takeUnless(String::isBlank)
+        ?: albumReleaseDate.takeUnless(String::isBlank)
+
+    val yearForSorting: Int = releaseYear(releaseDate).takeIf { it > 0 }
+        ?: releaseYear(originalDate).takeIf { it > 0 }
+        ?: releaseYear(albumReleaseDate)
+}
 
 internal data class LibraryPlaylistRow(val id: String, val name: String, val trackIdsJson: String, val rawJson: String)
 data class LibraryPlaylist(val id: String, val name: String, val trackIds: List<String>, val metadataJson: String, val syncFailed: Boolean = false)
@@ -500,10 +552,20 @@ data class LibraryAlbum(
     val copyright: String = "",
     val createdAt: String = "",
     val artworkPath: String? = null,
-    val year: Int = 0,
+    /** Desktop `YYYY`, `YYYY-MM` or `YYYY-MM-DD`; empty when unknown. */
+    val releaseDate: String = "",
+    /** Falls back to the release date, as on desktop. */
+    val originalDate: String = "",
     val sortTitle: String = "",
     val sortArtist: String = "",
-)
+) {
+    /** The displayed Year derives from the release date. */
+    val year: Int get() = releaseYear(releaseDate)
+}
+
+/** The leading four-digit year of a desktop partial date, or 0. */
+internal fun releaseYear(date: String): Int =
+    date.takeIf { it.length >= 4 && it.take(4).all(Char::isDigit) }?.take(4)?.toInt() ?: 0
 
 data class LibraryGenre(
     val id: String,
@@ -584,6 +646,7 @@ internal class AndroidLibrarySyncStore(
         }.toMap()
         rows.map { row ->
             val metadata = row.metadataObject()
+            val album = metadata?.get("album") as? JsonObject
             LibraryTrack(
                 id = row.id,
                 title = trackDisplayTitle(row.title),
@@ -599,6 +662,14 @@ internal class AndroidLibrarySyncStore(
                 discNumber = row.discNumber,
                 trackNumber = row.trackNumber,
                 syncOrder = row.syncOrder,
+                duration = metadata?.int("duration") ?: 0,
+                albumSortTitle = album?.string("sort_title").orEmpty(),
+                albumReleaseDate = album?.string("release_date").orEmpty(),
+                albumOriginalDate = album?.string("original_date").orEmpty(),
+                releaseDate = metadata?.string("release_date").orEmpty(),
+                originalDate = metadata?.string("original_date").orEmpty(),
+                rawAlbumArtistNames = metadata?.string("raw_album_artist_names").orEmpty(),
+                rawComposerNames = metadata?.string("raw_composer_names").orEmpty(),
                 metadataJson = overrides[row.id]?.let { favorite ->
                     val root = runCatching { LibrarySyncProtocol.json.parseToJsonElement(row.rawJson).jsonObject }.getOrDefault(JsonObject(emptyMap()))
                     JsonObject(root + ("is_favorite" to JsonPrimitive(favorite))).toString()
@@ -773,19 +844,25 @@ internal class AndroidLibrarySyncStore(
         }
     }
 
-    fun desktopLyrics(trackId: String): Flow<String?> = dao.observeLyrics(trackId).map { rawJson ->
-        rawJson?.let { value ->
-            runCatching {
-                LibrarySyncProtocol.json.parseToJsonElement(value).jsonObject["content"]?.jsonPrimitive?.contentOrNull
-            }.getOrNull()
+    fun desktopLyrics(trackId: String): Flow<Lyric?> = dao.observeLyrics(trackId).map { rawJson ->
+        rawJson?.let(::desktopLyric)
+    }
+    fun providerLyrics(trackId: String): Flow<Lyric?> = dao.observeProviderLyrics(trackId).map { it?.toLyric() }
+
+    suspend fun saveProviderLyrics(trackId: String, lyric: Lyric, replace: Boolean = true) {
+        val row = ProviderLyricEntity(trackId, lyric.content, lyric.source, lyric.format?.name, lyric.credit)
+        database.withTransaction {
+            if (!dao.hasActiveTrack(trackId)) {
+                check(!replace) { "Track is no longer in the library" }
+                return@withTransaction
+            }
+            if (replace) dao.insertProviderLyric(row) else dao.insertProviderLyricIfAbsent(row)
         }
     }
-    fun providerLyrics(trackId: String): Flow<String?> = dao.observeProviderLyrics(trackId)
-    suspend fun saveProviderLyrics(trackId: String, content: String, source: String) = dao.insertProviderLyric(ProviderLyricEntity(trackId, content, source))
-    suspend fun lyricsTrack(trackId: String): LyricsTrack? = tracks.first().firstOrNull { it.id == trackId }?.let { track ->
-        val metadata = track.metadataObject()
-        val artist = ((metadata?.get("artists") as? JsonArray)?.firstOrNull() as? JsonObject)?.string("name").orEmpty().ifBlank { track.artists.substringBefore(',').trim() }
-        LyricsTrack(track.title, artist, track.album, metadata?.get("duration")?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: 0)
+
+    suspend fun lyricsTrack(trackId: String): LyricsPluginQuery? = dao.lyricsTrack(trackId)?.let { row ->
+        val metadata = runCatching { LibrarySyncProtocol.json.parseToJsonElement(row.rawJson) as? JsonObject }.getOrNull()
+        trackLyricsQuery(row.title, row.artists, row.album, metadata)
     }
 
     override suspend fun prepare(request: LibrarySyncRequest, manifest: LibrarySyncManifest) {
@@ -1202,7 +1279,8 @@ internal fun libraryAlbumsFrom(
             sortArtist = root.arraySortNames("album_artists").ifBlank { root.arraySortNames("artists") },
             createdAt = album.string("created_at").orEmpty().ifBlank { track.createdAt },
             artworkPath = album.string("artwork_key")?.takeIf(String::isNotBlank)?.let(artworkPaths::get),
-            year = album.int("year"),
+            releaseDate = album.string("release_date").orEmpty(),
+            originalDate = album.string("original_date").orEmpty().ifBlank { album.string("release_date").orEmpty() },
         )
         albums[id] = albums[id]?.let { existing ->
             existing.copy(
@@ -1215,7 +1293,8 @@ internal fun libraryAlbumsFrom(
                     .filter(String::isNotBlank)
                     .minOrNull()
                     .orEmpty(),
-                year = existing.year.takeIf { it > 0 } ?: candidate.year,
+                releaseDate = existing.releaseDate.ifBlank { candidate.releaseDate },
+                originalDate = existing.originalDate.ifBlank { candidate.originalDate },
             )
         } ?: candidate
     }
@@ -1398,3 +1477,19 @@ internal fun searchFtsMatch(query: String): String? = SearchIndexTokens.findAll(
     .map { "${it.value}*" }
     .joinToString(" AND ")
     .takeIf(String::isNotEmpty)
+
+/**
+ * A synced desktop lyric document (`content`, `source`, `format`, `meta.credit`). An empty or unknown
+ * `format` stays untagged.
+ */
+internal fun desktopLyric(rawJson: String): Lyric? = runCatching {
+    val document = LibrarySyncProtocol.json.parseToJsonElement(rawJson).jsonObject
+    val content = document["content"]?.jsonPrimitive?.contentOrNull ?: return@runCatching null
+    val format = document["format"]?.jsonPrimitive?.contentOrNull?.let { name -> LyricsFormat.entries.firstOrNull { it.name == name } }
+    Lyric(
+        content = content,
+        source = document["source"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+        format = format,
+        credit = (document["meta"] as? JsonObject)?.get("credit")?.jsonPrimitive?.contentOrNull.orEmpty(),
+    )
+}.getOrNull()

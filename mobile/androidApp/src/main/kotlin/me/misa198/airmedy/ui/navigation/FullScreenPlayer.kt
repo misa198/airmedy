@@ -2,7 +2,6 @@ package me.misa198.airmedy.ui.navigation
 
 import android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
 import androidx.activity.compose.LocalActivity
-import me.misa198.airmedy.lyrics.RomanizationUiState
 
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -64,6 +63,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlin.math.roundToInt
 import me.misa198.airmedy.R
 import me.misa198.airmedy.player.ArtworkCrossfadeTransition
+import me.misa198.airmedy.player.LivingArtworkStyle
 import me.misa198.airmedy.player.PlaybackItem
 import me.misa198.airmedy.player.PlaybackQueueSnapshot
 import me.misa198.airmedy.player.PlaybackState
@@ -81,16 +81,13 @@ internal fun FullScreenPlayer(
     playbackState: PlaybackState,
     queue: PlaybackQueueSnapshot = PlaybackQueueSnapshot(),
     queueTracks: List<LibraryTrack> = emptyList(),
-    lyrics: String? = null,
+    lyrics: me.misa198.airmedy.lyrics.Lyric? = null,
     lyricsLoading: Boolean = false,
-    romanization: RomanizationUiState = RomanizationUiState(),
-    romanizationAllowed: Boolean = false,
     lyricsGlowEnabled: Boolean = false,
-    onRomanizationInput: (List<String>, Boolean) -> Unit = { _, _ -> },
-    onRomanizationToggle: () -> Unit = {},
     artworkCrossfade: ArtworkCrossfadeTransition? = null,
     blendArtworkDuringCrossfade: Boolean = true,
     livingArtworkBackground: Boolean = true,
+    livingArtworkStyle: LivingArtworkStyle = LivingArtworkStyle.Mesh,
     showQualityBadge: Boolean = true,
     keepScreenOnForLyrics: Boolean = false,
     volume: Float,
@@ -164,7 +161,7 @@ internal fun FullScreenPlayer(
     val artwork = rememberFullscreenArtwork(item.artworkPath)
     val activeArtworkCrossfade = artworkCrossfade.takeIf { blendArtworkDuringCrossfade }
     val incomingArtwork = rememberFullscreenArtwork(activeArtworkCrossfade?.toArtworkPath, keepPrevious = false)
-    val crossfadeProgress = rememberArtworkCrossfadeProgress(artworkCrossfade)
+    val crossfadeProgress = rememberArtworkCrossfadeProgress(activeArtworkCrossfade)
     // The service announces the visual transition before it promotes the
     // playback item. Freeze the currently visible cover then, so decoding the
     // incoming cover never replaces it with a blank layer or a full-opacity
@@ -239,6 +236,12 @@ internal fun FullScreenPlayer(
         }
         val layoutMode = resolvePlayerLayout(safeWidth.value, safeHeight.value)
         val displayedPanel = selectedPanel ?: FullScreenPlayerPanel.Lyrics.takeIf { layoutMode == PlayerLayoutMode.Wide }
+        // Phone Lyrics tucks the controls away after a quiet period; any other state shows them.
+        val lyricsControlsAutoHide = remember { LyricsControlsAutoHideState() }
+        val lyricsControlsAutoHideEnabled = visible && layoutMode == PlayerLayoutMode.Phone &&
+            selectedPanel == FullScreenPlayerPanel.Lyrics && !isQueueReordering
+        LyricsControlsAutoHideEffect(lyricsControlsAutoHide, lyricsControlsAutoHideEnabled)
+        val controlsCollapsed = lyricsControlsAutoHideEnabled && lyricsControlsAutoHide.collapsed
         val canCommitReorder = rememberUpdatedState(
             visible && displayedPanel == FullScreenPlayerPanel.Queue,
         )
@@ -292,7 +295,7 @@ internal fun FullScreenPlayer(
                 isArtworkCrossfading = isArtworkCrossfading,
                 crossfade = activeArtworkCrossfade,
                 livingArtworkBackground = livingArtworkBackground,
-                isPlaying = playbackState is PlaybackState.Playing,
+                livingArtworkStyle = livingArtworkStyle,
                 showArtwork = layoutMode == PlayerLayoutMode.Square && selectedPanel == null,
                 modifier = Modifier
                     .fillMaxSize()
@@ -323,6 +326,8 @@ internal fun FullScreenPlayer(
                     onCloseFullscreenThen = onCloseFullscreenThen,
                 )
             }
+            // Like the macOS app, the chosen translation and romanization languages carry across tracks.
+            var lyricsAuxiliaryChoices by remember { mutableStateOf(me.misa198.airmedy.lyrics.LyricsAuxiliaryChoices()) }
             val panelContent: @Composable (FullScreenPlayerPanel?, androidx.compose.ui.unit.Dp) -> Unit = { panel, queuePanelWidth ->
                 if (panel == FullScreenPlayerPanel.Queue) {
                     FullScreenQueuePanel(
@@ -355,21 +360,23 @@ internal fun FullScreenPlayer(
                     androidx.compose.runtime.key(item.trackId, lyrics) {
                         FullScreenPlayerLyricsPanel(
                             trackId = item.trackId,
-                            lyrics = lyrics,
+                            lyric = lyrics,
+                            auxiliaryChoices = lyricsAuxiliaryChoices,
+                            onAuxiliaryChoicesChange = { lyricsAuxiliaryChoices = it },
                             loading = lyricsLoading,
                             useLargeText = layoutMode == PlayerLayoutMode.Wide && safeHeight >= 480.dp,
+                            compactFollow = layoutMode == PlayerLayoutMode.Square,
                             textScale = if (isLargeWidePlayer(safeWidth.value, safeHeight.value)) 1.6f else 1f,
                             visible = visible && panel == FullScreenPlayerPanel.Lyrics,
-                            romanization = romanization,
-                            romanizationAllowed = romanizationAllowed,
                             glowEnabled = lyricsGlowEnabled,
-                            onRomanizationInput = onRomanizationInput,
-                            onRomanizationToggle = onRomanizationToggle,
                             currentPositionMs = currentPositionMs,
                             isPlaying = isPlaying,
                             pendingSeekPositionMs = lyricsSeekPositionMs,
                             seekRequestId = lyricsSeekRequestId,
                             onSeek = onSeek,
+                            showControlsButton = controlsCollapsed && panel == FullScreenPlayerPanel.Lyrics,
+                            onShowControls = lyricsControlsAutoHide::reveal,
+                            hazeState = glassHazeState,
                             modifier = Modifier.fillMaxSize(),
                         )
                     }
@@ -465,6 +472,7 @@ internal fun FullScreenPlayer(
                     PhonePlayerLayout(
                         isPanelOpen = isPanelOpen,
                         isQueueReordering = isQueueReordering,
+                        controlsCollapsed = controlsCollapsed,
                         artworkScale = artworkScale,
                         artworkTransformOrigin = artworkTransformOrigin,
                         horizontalSwipeState = horizontalSwipeState,
@@ -521,12 +529,13 @@ internal fun FullScreenPlayer(
                                     onSeek(positionMs)
                                 },
                                 onSeekConfirmed = { lyricsSeekPositionMs = null },
+                                collapsed = controlsCollapsed,
                                 onVolumeChange = onVolumeChange,
                                 onPrevious = onPrevious,
                                 onPlayPause = onPlayPause,
                                 onNext = onNext,
                                 onOpenMediaOutputSwitcher = onOpenMediaOutputSwitcher,
-                                modifier = controlsModifier,
+                                modifier = controlsModifier.lyricsControlsInteraction(lyricsControlsAutoHide),
                             )
                         },
                     )

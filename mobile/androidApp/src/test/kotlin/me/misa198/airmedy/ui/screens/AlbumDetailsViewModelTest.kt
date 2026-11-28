@@ -7,6 +7,7 @@ import me.misa198.airmedy.player.PlaybackQueueSnapshot
 import me.misa198.airmedy.ui.components.collectionContextShowsAddToQueue
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import java.util.Locale
 
 class AlbumDetailsViewModelTest {
     @Test
@@ -64,15 +65,16 @@ class AlbumDetailsViewModelTest {
             LibraryTrack("two", "Two", "Artist", metadataJson = """{"duration":3660}"""),
             LibraryTrack("invalid", "Invalid", "Artist", metadataJson = """{"duration":-1}"""),
         )
-        val day = { value: Long -> "$value d" }
-        val hour = { value: Long -> "$value hr" }
-        val minute = { value: Long -> "$value min" }
-        val second = { value: Long -> "$value s" }
+        val total = albumTotalDurationSeconds(tracks)
 
-        assertEquals(3721L, albumTotalDurationSeconds(tracks))
-        assertEquals("1 hr 1 min", formatAlbumTotalDuration(3660L, day, hour, minute, second))
-        assertEquals("2 min", formatAlbumTotalDuration(120L, day, hour, minute, second))
-        assertEquals("59 s", formatAlbumTotalDuration(59L, day, hour, minute, second))
+        assertEquals(3721L, total)
+        assertEquals("1:02:01", formatAlbumTotalDuration(total, Locale.US))
+        assertEquals("0:00", formatAlbumTotalDuration(0L, Locale.US))
+        assertEquals("0:59", formatAlbumTotalDuration(59L, Locale.US))
+        assertEquals("2:01", formatAlbumTotalDuration(121L, Locale.US))
+        assertEquals("59:59", formatAlbumTotalDuration(3599L, Locale.US))
+        assertEquals("1:00:00", formatAlbumTotalDuration(3600L, Locale.US))
+        assertEquals("24:00:01", formatAlbumTotalDuration(86401L, Locale.US))
     }
 
     @Test

@@ -1,0 +1,9 @@
+{
+  "api_version": 1,
+  "type": "lyrics_provider",
+  "id": "lrc-red",
+  "name": "lrc.red",
+  "entry": "main.lua",
+  "allowed_hosts": ["lrc.red"],
+  "formats": ["LRC", "TTML", "PLAIN_TEXT"]
+}

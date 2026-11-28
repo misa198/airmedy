@@ -8,6 +8,9 @@ sealed interface AppIntent {
 
     data class OpenPage(val page: AppStackPage) : AppIntent
 
+    /** Shows [page] directly above its destination root, e.g. when an external link opens the app. */
+    data class ShowPageFromRoot(val page: AppStackPage) : AppIntent
+
     data class OpenAlbumDetails(val albumId: String) : AppIntent
 
     data class OpenPlaylistDetails(val playlistId: String) : AppIntent

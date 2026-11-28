@@ -1,6 +1,7 @@
 package me.misa198.airmedy.ui.screens
 
 import android.Manifest
+import android.content.ClipboardManager
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -139,6 +140,16 @@ internal fun SyncScannerContent(
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.textMain),
                     modifier = Modifier.padding(top = 20.dp),
                 ) { Text(stringResource(R.string.sync_select_qr_image)) }
+                OutlinedButton(
+                    onClick = {
+                        // A pairing link copied from Airmedy Desktop replaces the scan when the camera cannot reach the QR.
+                        val clipboard = context.getSystemService(ClipboardManager::class.java)
+                        val text = clipboard?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()?.trim()
+                        if (text.isNullOrEmpty()) invalidQr = true else acceptCode(text)
+                    },
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.textMain),
+                    modifier = Modifier.padding(top = 8.dp),
+                ) { Text(stringResource(R.string.sync_paste_link)) }
             }
         }
 

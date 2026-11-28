@@ -50,6 +50,57 @@ class LibrarySyncServiceTest {
     }
 
     @Test
+    fun planRequestSupersedesTheWaitAndOwnsTheServiceStop() {
+        val ownership = SyncServiceOwnership()
+        val wait = ownership.begin(SyncServiceWork.AwaitPlan, startId = 1)!!
+        val sync = ownership.begin(SyncServiceWork.Sync, startId = 2)!!
+
+        assertEquals(null, ownership.finish(wait))
+        assertEquals(2, ownership.finish(sync))
+    }
+
+    @Test
+    fun waitArrivingDuringATransferJoinsItInsteadOfCancellingIt() {
+        val ownership = SyncServiceOwnership()
+        val sync = ownership.begin(SyncServiceWork.Sync, startId = 1)!!
+
+        assertEquals(null, ownership.begin(SyncServiceWork.AwaitPlan, startId = 2))
+        // The transfer stops with the newest start ID, or Android would keep the service running.
+        assertEquals(2, ownership.finish(sync))
+    }
+
+    @Test
+    fun waitThatEndsOnItsOwnStopsTheService() {
+        val ownership = SyncServiceOwnership()
+        val wait = ownership.begin(SyncServiceWork.AwaitPlan, startId = 3)!!
+
+        assertEquals(3, ownership.finish(wait))
+        assertEquals(null, ownership.finish(wait))
+    }
+
+    @Test
+    fun startAfterAFinishedWaitBeginsNewWorkAndFinishedStartIdIsNotReused() {
+        val ownership = SyncServiceOwnership()
+        val first = ownership.begin(SyncServiceWork.AwaitPlan, startId = 1)!!
+        val stopId = ownership.finish(first)
+        val sync = ownership.begin(SyncServiceWork.Sync, startId = 2)!!
+
+        // stopSelfResult(1) is refused by Android once start 2 exists; start 2 then owns the stop.
+        assertEquals(1, stopId)
+        assertEquals(2, ownership.finish(sync))
+    }
+
+    @Test
+    fun foregroundTimeoutInvalidatesRunningWork() {
+        val ownership = SyncServiceOwnership()
+        val sync = ownership.begin(SyncServiceWork.Sync, startId = 1)!!
+
+        assertEquals(SyncServiceWork.Sync, ownership.abandon())
+        assertEquals(null, ownership.finish(sync))
+        assertEquals(null, ownership.abandon())
+    }
+
+    @Test
     fun downloadParallelismUsesHalfTheCpuCountBoundedToTwoThroughFour() {
         assertEquals(2, syncDownloadParallelism(1))
         assertEquals(2, syncDownloadParallelism(4))
@@ -93,8 +144,10 @@ class LibrarySyncServiceTest {
     private class FakeSyncSession : SyncSession {
         override val isConnected: StateFlow<Boolean> = MutableStateFlow(false)
         override val connectedEndpoint: StateFlow<PairingEndpoint?> = MutableStateFlow(null)
+        override val incompatibility: StateFlow<SyncIncompatibility?> = MutableStateFlow(null)
         override val syncRequests: Flow<String> = MutableSharedFlow()
         override val playlistReconciliationRequests: Flow<String> = MutableSharedFlow()
+        override val syncAborts: Flow<String> = MutableSharedFlow()
         var disconnectCalls = 0
 
         override fun connect(desktop: PairedDesktop, endpoint: PairingEndpoint, mobileId: String, reconnect: Boolean) = Unit

@@ -116,6 +116,81 @@ class LibraryTracksViewModelTest {
     }
 
     @Test
+    fun sortsBySyncedMetadataInBothDirections() {
+        val tracks = listOf(
+            sampleTracks[0].copy(
+                duration = 120, albumSortTitle = "Zulu", releaseDate = "2020",
+                originalDate = "2019", discNumber = 1, trackNumber = 12,
+                rawAlbumArtistNames = "Beta", rawComposerNames = "Alpha",
+            ),
+            sampleTracks[1].copy(
+                duration = 30, releaseDate = "2020-01", originalDate = "2018-02",
+                discNumber = 2, trackNumber = 2, rawAlbumArtistNames = "Alpha", rawComposerNames = "Zulu",
+            ),
+            sampleTracks[2].copy(
+                album = "Beta", releaseDate = "2019-04-25", trackNumber = 10, rawComposerNames = "Beta",
+            ),
+        )
+        val expected = mapOf(
+            TrackSortOption.Duration to listOf("3", "2", "1"),
+            TrackSortOption.Album to listOf("2", "3", "1"),
+            TrackSortOption.Year to listOf("3", "2", "1"),
+            TrackSortOption.ReleaseDate to listOf("3", "1", "2"),
+            TrackSortOption.OriginalDate to listOf("2", "1", "3"),
+            TrackSortOption.DiscNumber to listOf("3", "1", "2"),
+            TrackSortOption.TrackNumber to listOf("2", "3", "1"),
+            TrackSortOption.AlbumArtist to listOf("2", "1", "3"),
+            TrackSortOption.Composer to listOf("1", "3", "2"),
+        )
+        expected.forEach { (option, ids) ->
+            assertEquals(option.name, ids, sortTracks(tracks, option, SortOrder.Ascending).map { it.id })
+            assertEquals(option.name, ids.reversed(), sortTracks(tracks, option, SortOrder.Descending).map { it.id })
+        }
+    }
+
+    @Test
+    fun yearFallsBackToOriginalDateThenAlbumReleaseDate() {
+        val tracks = listOf(
+            sampleTracks[0].copy(releaseDate = "2021-06", originalDate = "1980", albumReleaseDate = "1970"),
+            sampleTracks[1].copy(originalDate = "2010", albumReleaseDate = "1960"),
+            sampleTracks[2].copy(albumReleaseDate = "2000-05-15"),
+        )
+
+        assertEquals(listOf("3", "2", "1"), sortTracks(tracks, TrackSortOption.Year, SortOrder.Ascending).map { it.id })
+    }
+
+    @Test
+    fun dateSortsPreferTrackDatesAndFallBackToAlbumDates() {
+        val tracks = listOf(
+            sampleTracks[0].copy(releaseDate = "2021-06", originalDate = "1980", albumReleaseDate = "1970"),
+            sampleTracks[1].copy(originalDate = "2010", albumReleaseDate = "1960"),
+            sampleTracks[2].copy(albumReleaseDate = "2000-05-15", albumOriginalDate = "1990-09"),
+            sampleTracks[0].copy(id = "4", releaseDate = "2005-12", albumOriginalDate = "1970"),
+            sampleTracks[0].copy(id = "5", albumReleaseDate = "2015"),
+        )
+
+        assertEquals(listOf("3", "4", "2", "5", "1"), sortTracks(tracks, TrackSortOption.ReleaseDate, SortOrder.Ascending).map { it.id })
+        assertEquals(listOf("1", "3", "4", "2", "5"), sortTracks(tracks, TrackSortOption.OriginalDate, SortOrder.Ascending).map { it.id })
+    }
+
+    @Test
+    fun keepsUnknownDatesNewestFirstThenByTitleInBothDirections() {
+        val sameDate = "2026-05-01T00:00:00.123Z"
+        val tracks = listOf(
+            sampleTracks[0].copy(createdAt = "2026-05-01T00:00:00Z"),
+            sampleTracks[1].copy(createdAt = sameDate),
+            sampleTracks[2].copy(createdAt = sameDate, sortTitle = ""),
+            sampleTracks[0].copy(id = "old-release", releaseDate = "1999"),
+            sampleTracks[1].copy(id = "new-release", originalDate = "2020"),
+        )
+
+        for (option in listOf(TrackSortOption.Year, TrackSortOption.ReleaseDate, TrackSortOption.OriginalDate)) {
+            assertEquals(option.name, listOf("2", "3", "1", "old-release", "new-release"), sortTracks(tracks, option, SortOrder.Ascending).map { it.id })
+            assertEquals(option.name, listOf("new-release", "old-release", "2", "3", "1"), sortTracks(tracks, option, SortOrder.Descending).map { it.id })
+        }
+    }
+
+    @Test
     fun clickedTrackBuildsQueueFromVisibleSortedOrder() {
         val request = playbackRequestFor(sampleTracks, "2")
 

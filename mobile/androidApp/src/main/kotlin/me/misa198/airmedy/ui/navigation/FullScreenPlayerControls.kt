@@ -87,8 +87,9 @@ private const val SeekConfirmationToleranceMs = 250L
 
 internal enum class FullScreenPlayerPanel { Lyrics, Queue }
 
-/** Controls are hidden only for an active Queue reorder, never for a normal Queue view. */
-internal fun areFullScreenPlayerControlsVisible(isQueueReordering: Boolean): Boolean = !isQueueReordering
+/** Controls hide for an active Queue reorder or idle Phone Lyrics, never for a normal Queue view. */
+internal fun areFullScreenPlayerControlsVisible(isQueueReordering: Boolean, collapsed: Boolean = false): Boolean =
+    !isQueueReordering && !collapsed
 
 internal fun hasConfirmedSeekPosition(
     seekFraction: Float,
@@ -122,6 +123,7 @@ internal fun FullScreenPlayerControls(
     onPanelSelected: (FullScreenPlayerPanel?) -> Unit,
     onSeekRequested: (Long) -> Unit,
     onSeekConfirmed: () -> Unit,
+    collapsed: Boolean = false,
     onVolumeChange: (Float) -> Unit,
     onPrevious: () -> Unit,
     onPlayPause: () -> Unit,
@@ -136,13 +138,14 @@ internal fun FullScreenPlayerControls(
 
     val volumeOffset by animateDpAsState(if (volumeInteracting) 4.dp else 0.dp, tween(220, easing = FastOutSlowInEasing), label = "full-screen-volume-icon-offset")
     val volumeColor by animateColorAsState(sliderFilledTrackColor(colors, volumeInteracting), tween(220, easing = FastOutSlowInEasing), label = "full-screen-volume-icon-colour")
-    val controlsModifier = if (isQueueReordering && restingHeightPx > 0) {
+    val visible = areFullScreenPlayerControlsVisible(isQueueReordering, collapsed)
+    val controlsModifier = if (!visible && restingHeightPx > 0) {
         Modifier.fillMaxWidth().requiredHeight(with(LocalDensity.current) { restingHeightPx.toDp() })
     } else modifier.fillMaxWidth()
 
     AnimatedVisibility(
-        visible = areFullScreenPlayerControlsVisible(isQueueReordering),
-        modifier = controlsModifier.onSizeChanged { if (!isQueueReordering) restingHeightPx = it.height }
+        visible = visible,
+        modifier = controlsModifier.onSizeChanged { if (visible) restingHeightPx = it.height }
             .semantics { testTag = FullScreenPlayerControlsTestTag },
         enter = fadeIn(tween(QueueReorderControlsFadeDurationMs, easing = LinearOutSlowInEasing)) +
             slideInVertically(tween(QueueReorderTransitionDurationMs, easing = FastOutSlowInEasing)) { it },

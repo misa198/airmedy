@@ -2,6 +2,7 @@ package me.misa198.airmedy.pairing
 
 import android.content.Context
 import android.os.Build
+import android.provider.Settings
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import androidx.datastore.preferences.core.edit
@@ -20,7 +21,9 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import me.misa198.airmedy.pairing.MobileIdentity
 import me.misa198.airmedy.pairing.MobilePlatform
+import me.misa198.airmedy.pairing.DesktopRouteStore
 import me.misa198.airmedy.pairing.PairedDesktop
+import me.misa198.airmedy.pairing.PairingEndpoint
 import me.misa198.airmedy.pairing.PairingBindingStore
 import me.misa198.airmedy.pairing.PairingIdentityProvider
 import net.i2p.crypto.eddsa.EdDSAEngine
@@ -41,8 +44,11 @@ private val DesktopPublicKey = stringPreferencesKey("desktop_public_key")
 private val DesktopHostKey = stringPreferencesKey("desktop_host")
 private val DesktopPortKey = stringPreferencesKey("desktop_port")
 private val LastSyncedAtKey = longPreferencesKey("last_synced_at")
+private val VerifiedRouteDesktopKey = stringPreferencesKey("verified_route_desktop_id")
+private val VerifiedRouteHostKey = stringPreferencesKey("verified_route_host")
+private val VerifiedRoutePortKey = stringPreferencesKey("verified_route_port")
 
-class PairingPreferences(private val context: Context) : PairingIdentityProvider, PairingBindingStore {
+class PairingPreferences(private val context: Context) : PairingIdentityProvider, PairingBindingStore, DesktopRouteStore {
     private val mutex = Mutex()
     private var key: EdDSAPrivateKey? = null
 
@@ -73,9 +79,29 @@ class PairingPreferences(private val context: Context) : PairingIdentityProvider
         }
     }
 
+    /** Kept apart from the QR route, which stays the fallback; scoped to the desktop that accepted it. */
+    override suspend fun lastVerifiedRoute(desktopId: String): PairingEndpoint? {
+        val preferences = context.pairingDataStore.data.first()
+        if (preferences[VerifiedRouteDesktopKey] != desktopId) return null
+        val host = preferences[VerifiedRouteHostKey] ?: return null
+        val port = preferences[VerifiedRoutePortKey]?.toIntOrNull()?.takeIf { it in 1..65535 } ?: return null
+        return PairingEndpoint(host, port)
+    }
+
+    override suspend fun saveVerifiedRoute(desktopId: String, endpoint: PairingEndpoint) {
+        context.pairingDataStore.edit { preferences ->
+            preferences[VerifiedRouteDesktopKey] = desktopId
+            preferences[VerifiedRouteHostKey] = endpoint.host
+            preferences[VerifiedRoutePortKey] = endpoint.port.toString()
+        }
+    }
+
     override suspend fun clear() {
         context.pairingDataStore.edit { preferences ->
-            listOf(DesktopIdKey, DesktopNameKey, DesktopPublicKey, DesktopHostKey, DesktopPortKey).forEach(preferences::remove)
+            listOf(
+                DesktopIdKey, DesktopNameKey, DesktopPublicKey, DesktopHostKey, DesktopPortKey,
+                VerifiedRouteDesktopKey, VerifiedRouteHostKey, VerifiedRoutePortKey,
+            ).forEach(preferences::remove)
             preferences.remove(LastSyncedAtKey)
         }
     }
@@ -148,7 +174,33 @@ class PairingPreferences(private val context: Context) : PairingIdentityProvider
         }.generateKey()
     }
 
-    private fun deviceName(): String = Build.MODEL.trim().ifBlank { "Android device" }.take(64)
+    private fun deviceName(): String = pairingDeviceName(
+        runCatching { Settings.Global.getString(context.contentResolver, Settings.Global.DEVICE_NAME) }.getOrNull(),
+        Build.MODEL,
+    )
     private fun encode(bytes: ByteArray): String = android.util.Base64.encodeToString(bytes, android.util.Base64.URL_SAFE or android.util.Base64.NO_PADDING or android.util.Base64.NO_WRAP)
     private fun decode(value: String?): ByteArray? = value?.let { runCatching { android.util.Base64.decode(it, android.util.Base64.URL_SAFE or android.util.Base64.NO_PADDING or android.util.Base64.NO_WRAP) }.getOrNull() }
+}
+
+/**
+ * The user-visible device name (Settings › About phone), falling back to the model.
+ * Pairing requires 1–64 UTF-8 bytes without NUL, CR or LF, so the name is cleaned
+ * and truncated on a character boundary.
+ */
+internal fun pairingDeviceName(deviceName: String?, model: String?): String {
+    fun clean(value: String?) = value.orEmpty().filterNot { it == '\u0000' || it == '\r' || it == '\n' }.trim()
+    val name = clean(deviceName).ifEmpty { clean(model) }.ifEmpty { "Android device" }
+    val result = StringBuilder()
+    var bytes = 0
+    var index = 0
+    while (index < name.length) {
+        val end = if (Character.isHighSurrogate(name[index]) && index + 1 < name.length) index + 2 else index + 1
+        val piece = name.substring(index, end)
+        val size = piece.encodeToByteArray().size
+        if (bytes + size > 64) break
+        result.append(piece)
+        bytes += size
+        index = end
+    }
+    return result.toString().trim().ifEmpty { "Android device" }
 }

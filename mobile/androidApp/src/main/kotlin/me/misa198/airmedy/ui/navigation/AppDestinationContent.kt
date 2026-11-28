@@ -239,14 +239,10 @@ internal fun AppDestinationContent(
     val onPairingQrScanned = settings.onPairingQrScanned
     val onUnpair = settings.onUnpair
     val onSyncScreenVisible = settings.onSyncScreenVisible
-    val onSyncScreenHidden = settings.onSyncScreenHidden
     val lastFmStatus = settings.lastFmStatus
     val onLastFmConnect = settings.onLastFmConnect
     val onLastFmDisconnect = settings.onLastFmDisconnect
     val lyricsSettings = settings.lyricsSettings
-    val onLrclibChanged = settings.onLrclibChanged
-    val onKugouChanged = settings.onKugouChanged
-    val onRomanizationEnabledChanged = settings.onRomanizationEnabledChanged
     val onLyricsGlowChanged = settings.onLyricsGlowChanged
     val onLyricsSourceChanged = settings.onLyricsSourceChanged
     val crossfadeSeconds = settings.crossfadeSeconds
@@ -405,16 +401,19 @@ internal fun AppDestinationContent(
                                 onUnpair = onUnpair,
                                 onOpenExternalUrl = { url -> onIntent(AppIntent.OpenExternalUrl(url)) },
                                 onScreenVisible = onSyncScreenVisible,
-                                onScreenHidden = onSyncScreenHidden,
                                 modifier = settingsPageModifier,
                             )
                             AppStackPage.SettingsPlayback -> PlaybackSettingsContent(
                                 livingArtworkBackground = settings.livingArtworkBackground,
                                 onLivingArtworkBackgroundChanged = settings.onLivingArtworkBackgroundChanged,
+                                livingArtworkStyle = settings.livingArtworkStyle,
+                                onLivingArtworkStyleChanged = settings.onLivingArtworkStyleChanged,
                                 showFullscreenQualityBadge = showFullscreenQualityBadge,
                                 onShowFullscreenQualityBadgeChanged = onShowFullscreenQualityBadgeChanged,
                                 keepScreenOnForLyrics = keepScreenOnForLyrics,
                                 onKeepScreenOnForLyricsChanged = onKeepScreenOnForLyricsChanged,
+                                lyricsGlowEnabled = lyricsSettings.glowEnabled,
+                                onLyricsGlowChanged = onLyricsGlowChanged,
                                 onSongTransitionSelected = {
                                     onIntent(AppIntent.OpenPage(AppStackPage.SettingsSongTransition))
                                 },
@@ -467,7 +466,14 @@ internal fun AppDestinationContent(
                                 onDisconnect = onLastFmDisconnect,
                                 modifier = settingsPageModifier,
                             )
-                            AppStackPage.SettingsLyrics -> LyricsContent(lyricsSettings, onLyricsSourceChanged, onLrclibChanged, onKugouChanged, onRomanizationEnabledChanged, onLyricsGlowChanged, settingsPageModifier)
+                            AppStackPage.SettingsLyrics -> LyricsContent(
+                                preferredSource = lyricsSettings.preferredSource,
+                                onSourceChanged = onLyricsSourceChanged,
+                                modifier = settingsPageModifier,
+                                plugins = settings.lyricsPluginSettings,
+                                onPluginAction = settings.onLyricsPluginAction,
+                                onInstallPlugin = settings.onInstallLyricsPlugin,
+                            )
                             AppStackPage.SettingsAbout -> AboutContent(
                                 modifier = settingsPageModifier,
                                 onOpenExternalUrl = { url ->

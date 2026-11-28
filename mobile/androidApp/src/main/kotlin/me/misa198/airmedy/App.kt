@@ -423,12 +423,7 @@ internal fun App(
                 } else if (currentPage == AppStackPage.LibraryTracks) {
                     LibrarySortHeaderButton(
                         hazeState = hazeState,
-                        options = listOf(
-                            LibrarySortOption(TrackSortOption.Name, R.string.sort_name),
-                            LibrarySortOption(TrackSortOption.Artist, R.string.sort_artist),
-                            LibrarySortOption(TrackSortOption.PlayCount, R.string.sort_play_count),
-                            LibrarySortOption(TrackSortOption.DateAdded, R.string.sort_date_added),
-                        ),
+                        options = TrackSortOption.entries.map { LibrarySortOption(it, it.labelRes) },
                         selectedOption = tracksUiState.sortOption,
                         sortOrder = tracksUiState.sortOrder,
                         onSortOptionSelected = library.tracks.onSortOptionSelected,
@@ -449,11 +444,7 @@ internal fun App(
                 } else if (currentPage == AppStackPage.LibraryAlbums) {
                     LibrarySortHeaderButton(
                         hazeState = hazeState,
-                        options = listOf(
-                            LibrarySortOption(AlbumSortOption.Name, R.string.sort_name),
-                            LibrarySortOption(AlbumSortOption.Artist, R.string.sort_artist),
-                            LibrarySortOption(AlbumSortOption.DateAdded, R.string.sort_date_added),
-                        ),
+                        options = AlbumSortOption.entries.map { LibrarySortOption(it, it.labelRes) },
                         selectedOption = albumsUiState.sortOption,
                         sortOrder = albumsUiState.sortOrder,
                         onSortOptionSelected = library.albums.onSortOptionSelected,
@@ -641,14 +632,11 @@ internal fun App(
                 queueTracks = playback.queueTracks,
                 lyrics = playback.lyrics,
                 lyricsLoading = playback.lyricsLoading,
-                romanization = playback.romanization,
-                romanizationAllowed = playback.romanizationAllowed,
                 lyricsGlowEnabled = playback.lyricsGlowEnabled,
-                onRomanizationInput = playback.onRomanizationInput,
-                onRomanizationToggle = playback.onRomanizationToggle,
                 artworkCrossfade = playback.artworkCrossfade,
                 blendArtworkDuringCrossfade = playback.blendArtworkDuringCrossfade,
                 livingArtworkBackground = playback.livingArtworkBackground,
+                livingArtworkStyle = playback.livingArtworkStyle,
                 showQualityBadge = playback.showFullscreenQualityBadge,
                 keepScreenOnForLyrics = playback.keepScreenOnForLyrics,
                 volume = playback.systemVolume,

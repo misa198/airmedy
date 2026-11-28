@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build a static FFTW3F (single precision) library for macOS (arm64 + x86_64).
-# Output: internal/infra/audio/fftw3_libs/darwin/{arm64,amd64}/libfftw3f.a
-#         internal/infra/audio/fftw3_libs/include/  (fftw3.h)
+# Output: Packages/NativeAnalysis/.build/fftw3/darwin/{arm64,amd64}/libfftw3f.a
+#         Packages/NativeAnalysis/.build/fftw3/include/  (fftw3.h)
 #
 # Used by aubio's tempo/onset pipeline to replace its bundled Ooura FFT path.
 #
@@ -17,11 +17,12 @@ set -euo pipefail
 
 FFTW_VERSION="3.3.11"
 FFTW_URL="https://www.fftw.org/fftw-${FFTW_VERSION}.tar.gz"
+FFTW_SHA256="5630c24cdeb33b131612f7eb4b1a9934234754f9f388ff8617458d0be6f239a1"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
-OUT_BASE="${REPO_ROOT}/internal/infra/audio/fftw3_libs/darwin"
-INCLUDE_OUT="${REPO_ROOT}/internal/infra/audio/fftw3_libs/include"
-PKGCONFIG_BASE="${REPO_ROOT}/internal/infra/audio/fftw3_libs/pkgconfig/darwin"
+OUT_BASE="${REPO_ROOT}/Packages/NativeAnalysis/.build/fftw3/darwin"
+INCLUDE_OUT="${REPO_ROOT}/Packages/NativeAnalysis/.build/fftw3/include"
+PKGCONFIG_BASE="${REPO_ROOT}/Packages/NativeAnalysis/.build/fftw3/pkgconfig/darwin"
 BUILD_DIR="${TMPDIR:-/tmp}/fftw3-build-airmedy-darwin-${FFTW_VERSION}"
 MIN_MACOS="14.0"
 
@@ -112,6 +113,7 @@ if [[ ! -f "${BUILD_DIR}/fftw3.tar.gz" ]]; then
     echo "==> Downloading FFTW3 ${FFTW_VERSION}..."
     curl -fL "${FFTW_URL}" -o "${BUILD_DIR}/fftw3.tar.gz"
 fi
+echo "${FFTW_SHA256}  ${BUILD_DIR}/fftw3.tar.gz" | shasum -a 256 -c -
 echo "==> Extracting..."
 rm -rf "${BUILD_DIR}/src"
 mkdir -p "${BUILD_DIR}/src"
