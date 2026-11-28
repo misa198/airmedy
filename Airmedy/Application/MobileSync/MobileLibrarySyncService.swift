@@ -229,8 +229,9 @@ actor MobileLibrarySyncService {
                                                      issuedAt: issuedAt, signature: Base64URL.encode(signature))
         try await broker.publish(topic: MobileSyncProtocol.requestTopic(desktopID: identity.deviceID, mobileID: deviceID),
                                  payload: payload.data)
-        emit(plan)
-        return plan
+        let currentPlan = plans[deviceID] ?? plan
+        if currentPlan == plan { emit(plan) }
+        return currentPlan
     }
 
     /// Best effort: a mobile that misses it keeps waiting until its own plan timeout or session loss.

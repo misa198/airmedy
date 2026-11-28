@@ -389,8 +389,10 @@ final class MobileSyncTests: XCTestCase {
         XCTAssertTrue(headers.contains { $0.0 == "X-Airmedy-SHA256" && $0.1 == HexDigest.string(crypto.sha256(bytes)) })
 
         let updates = await service.updates()
-        await service.handleReceipt(try signedReceipt(mobile, planID: plan.id, assetID: "audio:track-1", complete: false))
-        await service.handleReceipt(try signedReceipt(mobile, planID: plan.id, assetID: "", complete: true))
+        await service.handleReceipt(try Self.signedReceipt(mobile, mobileID: mobileID, planID: plan.id,
+                                                            assetID: "audio:track-1", complete: false))
+        await service.handleReceipt(try Self.signedReceipt(mobile, mobileID: mobileID, planID: plan.id,
+                                                            assetID: "", complete: true))
         var iterator = updates.makeAsyncIterator()
         let progressed = await iterator.next()
         XCTAssertEqual(progressed?.completed, 1)
@@ -403,6 +405,29 @@ final class MobileSyncTests: XCTestCase {
         let restarted = try await store.latestSyncPlan(deviceID: mobileID)
         XCTAssertEqual(restarted?.status, .complete)
         await service.shutdown()
+    }
+
+    func testFastEmptySyncDoesNotPublishStaleActivePlanAfterCompletion() async throws {
+        let (service, broker, _) = try await makePreparingService()
+        await answerReconciliation(service, broker: broker) { [mobileID] payload in
+            guard let planID = SyncJSONObject(payload)?.string("plan_id") else { return }
+            let receipt = try! Self.signedReceipt(Self.reconcilingMobile, mobileID: mobileID, planID: planID,
+                                                  assetID: "", complete: true)
+            await service.handleReceipt(receipt)
+        }
+        let updates = await service.updates()
+
+        let plan = try await service.sync(deviceID: mobileID, scope: .all, host: "192.168.1.10", replace: false)
+        XCTAssertEqual(plan.total, 0)
+        XCTAssertEqual(plan.status, .complete)
+        XCTAssertNotNil(plan.lastCompletedAt)
+
+        await service.shutdown()
+        var iterator = updates.makeAsyncIterator()
+        let completed = await iterator.next()
+        XCTAssertEqual(completed, plan)
+        let stale = await iterator.next()
+        XCTAssertNil(stale)
     }
 
     func testCancelledPreparationAfterReconciliationNotifiesTheMobile() async throws {
@@ -462,9 +487,14 @@ final class MobileSyncTests: XCTestCase {
     }
 
     /// The mobile answers reconciliation immediately with no pending mutations.
-    private func answerReconciliation(_ service: MobileLibrarySyncService, broker: FakeBroker) async {
+    private func answerReconciliation(_ service: MobileLibrarySyncService, broker: FakeBroker,
+                                      onPlan: @escaping @Sendable (Data) async -> Void = { _ in }) async {
         let mobile = Self.reconcilingMobile
         await broker.setOnPublish { [mobileID, crypto] topic, payload in
+            if topic == MobileSyncProtocol.requestTopic(desktopID: Self.desktopID, mobileID: mobileID) {
+                await onPlan(payload)
+                return
+            }
             guard topic.hasPrefix("airmedy/playlist-sync/"), let request = SyncJSONObject(payload) else { return }
             var result = MobileSyncProtocol.ReconciliationResult(reconciliationID: request.string("reconciliation_id") ?? "",
                                                                  mobileID: mobileID, results: [],
@@ -504,8 +534,8 @@ final class MobileSyncTests: XCTestCase {
             files: NativeMobileSyncFiles(files: NativeLibraryFiles(), artwork: DiskArtworkCache(directory: try temporaryDirectory()),
                                          artworkDirectory: try temporaryDirectory()),
             lyrics: lyricsService(store, files: NativeLibraryFiles()))
-        await service.handleReceipt(try signedReceipt(mobile, planID: "plan", assetID: "", complete: false,
-                                                      storage: (required: 10, available: 4)))
+        await service.handleReceipt(try Self.signedReceipt(mobile, mobileID: mobileID, planID: "plan", assetID: "",
+                                                            complete: false, storage: (required: 10, available: 4)))
         let current = try await service.status(deviceID: mobileID)
         XCTAssertEqual(current?.status, .superseded)
         XCTAssertEqual(current?.storageShortfall, MobileSyncStorageShortfall(requiredBytes: 10, availableBytes: 4))
@@ -887,8 +917,9 @@ final class MobileSyncTests: XCTestCase {
         ], body: body)
     }
 
-    private func signedReceipt(_ key: Curve25519.Signing.PrivateKey, planID: String, assetID: String, complete: Bool,
-                               storage: (required: Int64, available: Int64)? = nil) throws -> Data {
+    private static func signedReceipt(_ key: Curve25519.Signing.PrivateKey, mobileID: String, planID: String,
+                                      assetID: String, complete: Bool,
+                                      storage: (required: Int64, available: Int64)? = nil) throws -> Data {
         var receipt = MobileSyncProtocol.Receipt(planID: planID, mobileID: mobileID, assetID: assetID, complete: complete,
                                                  errorCode: storage == nil ? nil : "insufficient_storage",
                                                  requiredBytes: storage?.required, availableBytes: storage?.available,

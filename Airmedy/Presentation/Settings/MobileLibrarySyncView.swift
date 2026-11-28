@@ -55,7 +55,9 @@ final class MobileLibrarySyncModel {
     }
 
     var progress: Double {
-        guard let plan, plan.total > 0 else { return 0 }
+        guard let plan else { return 0 }
+        if plan.status == .complete { return 1 }
+        guard plan.total > 0 else { return 0 }
         return Double(plan.completed) / Double(plan.total)
     }
 
