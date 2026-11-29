@@ -24,6 +24,10 @@ nonisolated struct FilePairingKeyStore: PairingKeyStore {
         try write(privateKey)
     }
 
+    func remove() throws {
+        do { try FileManager.default.removeItem(at: keyURL) } catch CocoaError.fileNoSuchFile {}
+    }
+
     private func write(_ key: Data) throws {
         guard key.count == 32 else { throw PairingError.keyMismatch }
         let files = FileManager.default

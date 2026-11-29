@@ -54,12 +54,12 @@ final class AppBootstrap {
                                         log: AppLog("notifications", file: fileLog))
         spectrum = audio.spectrum
         #if DEBUG
-        let lastFmServiceSuffix = ".lastfm.dev"
+        let lastFmServiceSuffix = ".lastfm.cli.dev"
         #else
-        let lastFmServiceSuffix = ".lastfm"
+        let lastFmServiceSuffix = ".lastfm.cli"
         #endif
         // Test hosts use a separate Keychain item so they never read or replace the user's session.
-        let keychainService = (Bundle.main.bundleIdentifier ?? "misa198.Airmedy") + (url == nil ? lastFmServiceSuffix : ".lastfm.test")
+        let keychainService = (Bundle.main.bundleIdentifier ?? "misa198.Airmedy") + (url == nil ? lastFmServiceSuffix : ".lastfm.cli.test")
         let lastFmLog = AppLog("lastfm", file: fileLog)
         self.lastFmLog = lastFmLog
         let listeningLog = AppLog("listening", file: fileLog)
@@ -143,7 +143,14 @@ final class AppBootstrap {
             build: (info?["CFBundleVersion"] as? String).flatMap { Int($0) } ?? 0,
             syncProtocols: MobileSyncProtocol.supportedVersions,
             minimumPeerBuild: MobileSyncProtocol.minimumMobileBuild))
-        let pairingKeys = FilePairingKeyStore(dataDirectory: dataDirectory)
+        let pairingKeys: any PairingKeyStore = if url == nil {
+            KeychainPairingKeyStore(
+                item: SystemKeychainItem(service: dataDirectory.lastPathComponent + ".mobile-pairing",
+                                         account: "desktop-ed25519", label: "Airmedy mobile pairing key"),
+                dataDirectory: dataDirectory)
+        } else {
+            FilePairingKeyStore(dataDirectory: dataDirectory)
+        }
         let mobileSync = MobileLibrarySyncService(
             repository: store, pairing: store, keys: pairingKeys, crypto: crypto, broker: broker, server: NWSyncHTTPServer(),
             files: NativeMobileSyncFiles(files: files, artwork: artworkCache, artworkDirectory: artworkDirectory),
