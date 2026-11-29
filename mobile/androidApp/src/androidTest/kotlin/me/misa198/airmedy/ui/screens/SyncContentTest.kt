@@ -75,8 +75,8 @@ class SyncContentTest {
                     syncUiState = SyncUiState(
                         librarySync = AndroidSyncState.Running(
                             planId = "plan-1",
-                            completed = 45,
-                            total = 100,
+                            completed = 1,
+                            total = 6,
                         ),
                     ),
                     onUnpair = {},
@@ -84,7 +84,7 @@ class SyncContentTest {
             }
         }
 
-        composeTestRule.onNodeWithText("45%").assertIsDisplayed()
+        composeTestRule.onNodeWithText("17%").assertIsDisplayed()
     }
 
     @Test

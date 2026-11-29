@@ -15,6 +15,7 @@ import android.os.storage.StorageManager
 import android.util.Log
 import java.io.File
 import java.util.UUID
+import kotlin.math.round
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -334,7 +335,7 @@ class LibrarySyncService : Service() {
                 progress = LibrarySyncProgressReporter { completed, total ->
                     Log.d(LogTag, "Sync progress: $completed/$total assets")
                     AndroidSyncRuntime.running(completed = completed, total = total)
-                    val percent = if (total == 0) 0 else (completed * 100 / total).coerceIn(0, 100)
+                    val percent = syncProgressPercent(completed, total)
                     updateProgressNotification(getString(R.string.sync_notification_progress, percent), percent)
                 },
                 assetParallelism = syncDownloadParallelism(Runtime.getRuntime().availableProcessors()),
@@ -474,6 +475,9 @@ internal data class SyncNotificationProgress(
     val current: Int,
     val indeterminate: Boolean,
 )
+
+internal fun syncProgressPercent(completed: Int, total: Int): Int =
+    if (total <= 0) 0 else round(completed * 100.0 / total).toInt().coerceIn(0, 100)
 
 internal fun syncNotificationProgress(percent: Int?, indeterminate: Boolean): SyncNotificationProgress = when {
     indeterminate -> SyncNotificationProgress(max = 0, current = 0, indeterminate = true)
