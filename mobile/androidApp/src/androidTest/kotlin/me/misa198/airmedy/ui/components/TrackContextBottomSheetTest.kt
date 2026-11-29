@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
@@ -29,6 +30,29 @@ import org.junit.Test
 
 class TrackContextBottomSheetTest {
     @get:Rule val composeTestRule = createComposeRule()
+
+    @Test
+    fun findLyricsPreviewPopRestoresResultScrollPosition() {
+        val results = (0..30).map { index ->
+            LyricsSearchResult("provider", "Result $index", "Artist", 245, Lyric("Lyrics", "provider", LyricsFormat.PLAIN_TEXT, ""))
+        }
+        composeTestRule.setContent {
+            AirmedyTheme(themeMode = ThemeMode.Dark) {
+                TrackContextBottomSheet(
+                    request = TrackContextBottomSheetRequest.FindLyrics(LibraryTrack(id = "track-1", title = "Track", artists = "Artist")),
+                    onDismiss = {},
+                    onArtistSelected = {},
+                    onSearchLyrics = { _, _, _ -> results },
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithText("Search").performClick()
+        composeTestRule.onNodeWithTag("find_lyrics_results").performScrollToIndex(25)
+        composeTestRule.onNodeWithText("Result 25").performClick()
+        composeTestRule.onNodeWithContentDescription("Back").performClick()
+        composeTestRule.onNodeWithText("Result 25").assertIsDisplayed()
+    }
 
     @Test
     fun playlistRowAddsSingleTrackWhenItIsNotAMember() {

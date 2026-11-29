@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -27,6 +28,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -49,6 +51,7 @@ internal class FindLyricsSearchState(track: LibraryTrack) {
     var searching by mutableStateOf(false)
     var hasSearched by mutableStateOf(false)
     var searchFailed by mutableStateOf(false)
+    val resultsListState = LazyListState()
 }
 
 @Composable
@@ -111,7 +114,7 @@ internal fun FindLyricsContent(
                     color = colors.textMuted,
                 )
             } else {
-                LazyColumn(Modifier.weight(1f).padding(top = 24.dp)) {
+                LazyColumn(Modifier.weight(1f).padding(top = 24.dp).testTag("find_lyrics_results"), state = state.resultsListState) {
                     itemsIndexed(state.results) { index, result ->
                         if (index == 0) Box(Modifier.fillMaxWidth().height(1.dp).background(colors.borderGlass))
                         Row(
