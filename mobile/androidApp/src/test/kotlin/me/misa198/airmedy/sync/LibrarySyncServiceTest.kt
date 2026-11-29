@@ -60,6 +60,17 @@ class LibrarySyncServiceTest {
     }
 
     @Test
+    fun aWaitingServiceCanAcceptThePlanWithoutAnotherAndroidStart() {
+        val ownership = SyncServiceOwnership()
+        val wait = ownership.begin(SyncServiceWork.AwaitPlan, startId = 1)!!
+        val sync = ownership.acceptPlan()!!
+
+        assertEquals(null, ownership.finish(wait))
+        assertEquals(null, ownership.acceptPlan())
+        assertEquals(1, ownership.finish(sync))
+    }
+
+    @Test
     fun waitArrivingDuringATransferJoinsItInsteadOfCancellingIt() {
         val ownership = SyncServiceOwnership()
         val sync = ownership.begin(SyncServiceWork.Sync, startId = 1)!!
@@ -75,6 +86,7 @@ class LibrarySyncServiceTest {
         val wait = ownership.begin(SyncServiceWork.AwaitPlan, startId = 3)!!
 
         assertEquals(3, ownership.finish(wait))
+        assertEquals(null, ownership.acceptPlan())
         assertEquals(null, ownership.finish(wait))
     }
 
