@@ -6,10 +6,13 @@ extension SQLiteStore: LyricsPluginSettingsRepository {
             throw LibraryError.invalidSettings
         }
         let decoder = JSONDecoder()
+        let formats = try decoder.decode([LyricsFormat].self, from: Data(row["lyrics_format_order"]!.string.utf8))
+        // The V8 column default predates the expanded format list.
+        let order = formats == [.ttml, .lrc, .plainText] ? LyricsPluginPreferences.defaultFormats
+            : LyricsPluginPreferences.completing(formats)
         let preferences = LyricsPluginPreferences(
             providers: try decoder.decode([LyricsProviderPreference].self, from: Data(row["lyrics_providers"]!.string.utf8)),
-            formats: LyricsPluginPreferences.completing(
-                try decoder.decode([LyricsFormat].self, from: Data(row["lyrics_format_order"]!.string.utf8))))
+            formats: order)
         try preferences.validate()
         return preferences
     }

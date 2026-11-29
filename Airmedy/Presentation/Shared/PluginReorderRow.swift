@@ -54,10 +54,11 @@ struct PluginReorderRow<Content: View, Trailing: View>: View {
         Image(.gripVertical)
             .resizable()
             .frame(width: 16, height: 16)
-            .foregroundStyle(palette.muted.opacity(0.7))
+            .foregroundStyle(handleFocused ? palette.text : palette.muted.opacity(0.7))
             .frame(width: 24, height: 28, alignment: .leading)
             .contentShape(Rectangle())
             .focusable(ids.count > 1)
+            .focusEffectDisabled()
             .focused($handleFocused)
             .onTapGesture { handleFocused = true }
             .onKeyPress(.upArrow) { reorder(by: -1) }

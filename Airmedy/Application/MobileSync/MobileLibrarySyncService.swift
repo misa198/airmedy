@@ -387,7 +387,7 @@ actor MobileLibrarySyncService {
         let meta: [(String, SyncJSON)] = lyric.credit.isEmpty ? [] : [("credit", .string(lyric.credit))]
         return .object([("track_id", .string(trackID)), ("content", .string(lyric.content)),
                         ("source", .string(lyric.source)),
-                        ("format", .string(LyricsService.detectedFormat(lyric)?.rawValue ?? "")),
+                        ("format", .string(LyricsService.mobileSyncFormat(lyric)?.rawValue ?? "")),
                         ("meta", .object(meta))])
     }
 

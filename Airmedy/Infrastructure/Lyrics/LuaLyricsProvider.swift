@@ -41,7 +41,7 @@ nonisolated struct LyricsPluginManifest: Decodable, Sendable {
         guard Set(manifest.formats).count == manifest.formats.count else {
             throw LyricsPluginError("duplicate manifest format")
         }
-        guard manifest.formats.allSatisfy({ ["PLAIN_TEXT", "LRC", "TTML"].contains($0) }) else {
+        guard manifest.supportedFormats.count == manifest.formats.count else {
             throw LyricsPluginError("invalid lyric format")
         }
         return manifest
@@ -79,7 +79,7 @@ nonisolated struct LuaLyricsProvider: LyricsProvider {
         }
     }
 
-    func fetch(_ track: LyricsTrackQuery) async throws -> [LyricsSearchResult] {
+    @concurrent func fetch(_ track: LyricsTrackQuery) async throws -> [LyricsSearchResult] {
         guard [track.title, track.artist, track.album, track.isrc].map(\.utf8.count).reduce(0, +) <= 8192 else {
             throw LyricsPluginError("track input too large")
         }
@@ -88,17 +88,17 @@ nonisolated struct LuaLyricsProvider: LyricsProvider {
         var results: [LyricsSearchResult] = []
         for lyric in raw {
             guard seen.insert(lyric.format).inserted else { throw LyricsPluginError("duplicate lyric format") }
-            results.append(try parse(lyric))
+            if let result = try parse(lyric) { results.append(result) }
         }
         return results
     }
 
-    func search(title: String, artist: String, duration: Int, isrc: String) async throws -> [LyricsSearchResult] {
+    @concurrent func search(title: String, artist: String, duration: Int, isrc: String) async throws -> [LyricsSearchResult] {
         guard title.utf8.count + artist.utf8.count + isrc.utf8.count <= 8192 else {
             throw LyricsPluginError("search input too large")
         }
         let query = LyricsTrackQuery(title: title, artist: artist, isrc: isrc, durationSeconds: duration)
-        return try await run(method: "search", input: query, timeout: LuaPluginRuntime.callTimeout).map(parse)
+        return try await run(method: "search", input: query, timeout: LuaPluginRuntime.callTimeout).compactMap(parse)
     }
 
     // MARK: Results
@@ -111,7 +111,7 @@ nonisolated struct LuaLyricsProvider: LyricsProvider {
         var duration: Double
     }
 
-    private func parse(_ lyric: RawLyric) throws -> LyricsSearchResult {
+    private func parse(_ lyric: RawLyric) throws -> LyricsSearchResult? {
         guard lyric.contentBytes <= Self.maxScriptBytes else { throw LyricsPluginError("lyric too large") }
         guard manifest.formats.contains(lyric.format) else { throw LyricsPluginError("undeclared lyric format") }
         guard let format = LyricsFormat(rawValue: lyric.format) else {
@@ -123,6 +123,10 @@ nonisolated struct LuaLyricsProvider: LyricsProvider {
         }
         guard (lyric.id?.utf8.count ?? 0) <= 1024 else { throw LyricsPluginError("lyric id too large") }
         guard (lyric.credit?.utf8.count ?? 0) <= 1024 else { throw LyricsPluginError("invalid lyric credit") }
+        guard try NativeLyricsContentParser().matchesFormat(lyric.content, format: format) else {
+            trace?("plugin=\(id) dropped result format=\(format.rawValue): invalid timed lyrics")
+            return nil
+        }
         let duration = lyric.duration < Double(Int.max) ? Int(lyric.duration) : Int.max
         return LyricsSearchResult(format: format, provider: id, id: lyric.id ?? "", trackName: lyric.title,
                                   artistName: lyric.artist, duration: duration, content: lyric.content,
@@ -135,6 +139,7 @@ nonisolated struct LuaLyricsProvider: LyricsProvider {
         case .lrc: "\(id)-synced"
         case .plainText: "\(id)-plain"
         case .ttml: "\(id)-ttml"
+        default: "\(id)-\(format.sidecarExtension)"
         }
     }
 
@@ -203,7 +208,7 @@ nonisolated struct LuaLyricsProvider: LyricsProvider {
         }
         guard let method else { return [] }
 
-        let capacity = method == "fetch" ? 3 : 50
+        let capacity = method == "fetch" ? LyricsFormat.allCases.count : 50
         var output = [am_lua_lyric](repeating: am_lua_lyric(), count: capacity)
         var count: Int32 = 0
         let errorCapacity = error.count
@@ -219,7 +224,7 @@ nonisolated struct LuaLyricsProvider: LyricsProvider {
             }
         case AM_LUA_RESULTS_SHAPE:
             if control.isCancelled { throw CancellationError() }
-            throw LyricsPluginError(method == "fetch" ? "fetch must return at most three variants"
+            throw LyricsPluginError(method == "fetch" ? "fetch must return an array of at most \(capacity) variants"
                                     : "search must return an array of at most 50 results")
         default:
             throw LyricsPluginError(LuaPluginRuntime.message(error))

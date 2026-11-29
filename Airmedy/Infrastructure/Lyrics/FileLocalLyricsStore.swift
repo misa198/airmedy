@@ -23,7 +23,7 @@ actor FileLocalLyricsStore: LocalLyricsFiles {
         let values = try audio.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
         guard values.isRegularFile == true, values.isSymbolicLink == false else { throw LibraryError.unavailableFolder }
 
-        let suffix = Self.sidecarExtension(result.format)
+        let suffix = result.format.sidecarExtension
         let name = audio.deletingPathExtension().lastPathComponent
         let destination = directory.appendingPathComponent(name).appendingPathExtension(suffix)
         let manager = FileManager.default
@@ -38,9 +38,11 @@ actor FileLocalLyricsStore: LocalLyricsFiles {
     }
 
     func read(path: String, libraryFolder: AccessibleFolder?, settings: LocalLyricsSettings,
-              formats: [LyricsFormat]) async throws -> Lyric? {
+              formats: [LyricsFormat], includeMacOnlyFormats: Bool = true) async throws -> Lyric? {
         try Task.checkCancellation()
-        let formats = LyricsPluginPreferences.completing(formats)
+        let candidates = LyricsPluginPreferences.completing(formats).filter {
+            includeMacOnlyFormats || $0.mobileFormat != nil
+        }
         guard path.hasPrefix("/"), !path.contains("\0") else { return nil }
         let audio = URL(fileURLWithPath: path)
         let directory = audio.deletingLastPathComponent()
@@ -49,7 +51,7 @@ actor FileLocalLyricsStore: LocalLyricsFiles {
         if let libraryFolder, LibraryPolicy.contains(root: libraryFolder.path, path: path) {
             let local = try? await files.withAccess(libraryFolder) {
                 await self.besideTrack(directory: directory, basename: basename, root: libraryFolder.path,
-                                       settings: settings, formats: formats)
+                                       settings: settings, candidates: candidates)
             }
             try Task.checkCancellation()
             if let local { return local }
@@ -57,7 +59,7 @@ actor FileLocalLyricsStore: LocalLyricsFiles {
         if settings.folderEnabled, let folder = settings.folder {
             let local = try? await files.withAccess(folder) {
                 await self.readDirectory(URL(fileURLWithPath: folder.path, isDirectory: true), basename: basename,
-                                         formats: formats)
+                                         candidates: candidates)
             }
             try Task.checkCancellation()
             return local
@@ -66,19 +68,19 @@ actor FileLocalLyricsStore: LocalLyricsFiles {
     }
 
     private func besideTrack(directory: URL, basename: String, root: String, settings: LocalLyricsSettings,
-                             formats: [LyricsFormat]) -> Lyric? {
+                             candidates: [LyricsFormat]) -> Lyric? {
         let resolved = directory.resolvingSymlinksInPath().path
         guard LibraryPolicy.contains(root: root, path: resolved) else { return nil }
-        if let lyric = readDirectory(directory, basename: basename, formats: formats) { return lyric }
+        if let lyric = readDirectory(directory, basename: basename, candidates: candidates) { return lyric }
         guard settings.subfolderEnabled, LocalLyricsSettings.validSubfolder(settings.subfolderName) else { return nil }
         let exact = directory.appendingPathComponent(settings.subfolderName, isDirectory: true)
-        if isDirectory(exact) { return readDirectory(exact, basename: basename, formats: formats) }
+        if isDirectory(exact) { return readDirectory(exact, basename: basename, candidates: candidates) }
         let entries = try? FileManager.default.contentsOfDirectory(
             at: directory, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey])
         let matching = entries?.sorted { $0.lastPathComponent < $1.lastPathComponent }.first {
             $0.lastPathComponent.caseInsensitiveCompare(settings.subfolderName) == .orderedSame && isDirectory($0)
         }
-        return matching.flatMap { readDirectory($0, basename: basename, formats: formats) }
+        return matching.flatMap { readDirectory($0, basename: basename, candidates: candidates) }
     }
 
     private func isDirectory(_ url: URL) -> Bool {
@@ -87,9 +89,9 @@ actor FileLocalLyricsStore: LocalLyricsFiles {
     }
 
     /// Same-basename files in one location, ranked by the user's format order.
-    private func readDirectory(_ directory: URL, basename: String, formats: [LyricsFormat]) -> Lyric? {
-        for format in formats {
-            let ext = Self.sidecarExtension(format)
+    private func readDirectory(_ directory: URL, basename: String, candidates: [LyricsFormat]) -> Lyric? {
+        for format in candidates {
+            let ext = format.sidecarExtension
             if Task.isCancelled { return nil }
             let url = directory.appendingPathComponent(basename).appendingPathExtension(ext)
             guard let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey]),
@@ -107,11 +109,4 @@ actor FileLocalLyricsStore: LocalLyricsFiles {
         return nil
     }
 
-    private static func sidecarExtension(_ format: LyricsFormat) -> String {
-        switch format {
-        case .plainText: "txt"
-        case .lrc: "lrc"
-        case .ttml: "ttml"
-        }
-    }
 }
