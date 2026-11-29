@@ -41,6 +41,8 @@ struct LocalLyricsSettingsSection: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding([.horizontal, .bottom], 20)
             }
+            PlaybackSettingDivider()
+            supportedExtensions
         }
         .disabled(busy || !loaded)
         .task {
@@ -60,6 +62,22 @@ struct LocalLyricsSettingsSection: View {
                 return try await service.updateSettings { $0.folder = folder }
             }
         }
+    }
+
+    private var supportedExtensions: some View {
+        let extensions = LyricsFormat.allCases.map { "." + $0.sidecarExtension }.joined(separator: ", ")
+        return HStack(alignment: .firstTextBaseline, spacing: 7) {
+            Image(systemName: "questionmark.circle")
+                .accessibilityHidden(true)
+            Text("settings.integrations.lyrics_supported_extensions \(extensions)")
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("settings.lyrics.supportedExtensions")
+        }
+        .font(.caption)
+        .foregroundStyle(palette.muted)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 20)
+        .padding(.vertical, 12)
     }
 
     private var dedicatedFolderRow: some View {

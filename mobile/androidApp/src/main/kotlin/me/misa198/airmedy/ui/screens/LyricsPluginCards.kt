@@ -40,6 +40,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -48,6 +49,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import me.misa198.airmedy.R
@@ -112,8 +115,12 @@ internal fun LyricsPluginCards(
     }
     ReorderableLyricsCard(
         label = stringResource(R.string.lyrics_plugin_providers),
-        rows = preferences.providers.map {
-            PluginRow(it.id, state.providerNames[it.id] ?: it.id, it.enabled, it.id !in LyricsPluginPreferences.bundledIds)
+        rows = preferences.providers.map { provider ->
+            val info = state.providers[provider.id]
+            val bundled = provider.id in LyricsPluginPreferences.bundledIds
+            val kind = stringResource(if (bundled) R.string.lyrics_plugin_bundled else R.string.lyrics_plugin_installed)
+            PluginRow(provider.id, info?.name ?: provider.id, provider.enabled, removable = !bundled,
+                detail = listOfNotNull(kind, info?.version).joinToString(" · "), homepage = info?.homepage)
         },
         enabled = !state.busy,
         onToggle = { id, value -> onAction(LyricsPluginSettingsAction.ToggleProvider(id, value)) },
@@ -139,31 +146,43 @@ internal fun LyricsPluginCards(
         label = stringResource(R.string.lyrics_plugin_formats),
         rows = preferences.formats.map { format ->
             val name = when (format) {
-                LyricsFormat.TTML -> "TTML"
-                LyricsFormat.LRC -> "LRC"
+                LyricsFormat.LQE -> stringResource(R.string.lyrics_format_lqe)
+                LyricsFormat.LYS -> stringResource(R.string.lyrics_format_lys)
+                LyricsFormat.YRC -> stringResource(R.string.lyrics_format_yrc)
+                LyricsFormat.QRC -> stringResource(R.string.lyrics_format_qrc)
+                LyricsFormat.LYL -> stringResource(R.string.lyrics_format_lyl)
                 LyricsFormat.PLAIN_TEXT -> stringResource(R.string.lyrics_format_plain_text)
+                else -> format.name
             }
-            PluginRow(format, name, format !in preferences.disabledFormats)
+            val extension = if (format == LyricsFormat.PLAIN_TEXT) "txt" else format.name.lowercase()
+            PluginRow(format, "$name (.$extension)")
         },
         enabled = !state.busy,
-        onToggle = { format, value -> onAction(LyricsPluginSettingsAction.ToggleFormat(format, value)) },
         onMove = { format, to -> onAction(LyricsPluginSettingsAction.MoveFormat(format, to)) },
     )
 }
 
-private data class PluginRow<T>(val id: T, val name: String, val checked: Boolean, val removable: Boolean = false)
+private data class PluginRow<T>(
+    val id: T,
+    val name: String,
+    val checked: Boolean = true,
+    val removable: Boolean = false,
+    val detail: String? = null,
+    val homepage: String? = null,
+)
 
 @Composable
 private fun <T> ReorderableLyricsCard(
     label: String,
     rows: List<PluginRow<T>>,
     enabled: Boolean,
-    onToggle: (T, Boolean) -> Unit,
+    onToggle: ((T, Boolean) -> Unit)? = null,
     onMove: (T, Int) -> Unit,
     onRemove: (T) -> Unit = {},
     footer: @Composable () -> Unit = {},
 ) {
     val colors = LocalAirmedyColors.current
+    val uriHandler = LocalUriHandler.current
     val latestOnMove by rememberUpdatedState(onMove)
     LabeledCard(label = label) {
         key(rows.map { it.id }) {
@@ -180,6 +199,7 @@ private fun <T> ReorderableLyricsCard(
                 val activeDrag = drag
                 val dragging = activeDrag?.from == index
                 val displaced by animateFloatAsState(activeDrag?.displacement(index) ?: 0f, tween(180))
+                val homepageLabel = stringResource(R.string.lyrics_plugin_open_homepage, row.name)
                 val gripLabel = stringResource(R.string.lyrics_plugin_reorder, row.name)
                 val moveUp = stringResource(R.string.lyrics_plugin_move_up)
                 val moveDown = stringResource(R.string.lyrics_plugin_move_down)
@@ -211,21 +231,38 @@ private fun <T> ReorderableLyricsCard(
                     ) { modifier ->
                         Row(
                             modifier = modifier.heightIn(min = 56.dp).padding(start = 16.dp, end = 4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalAlignment = Alignment.Top,
                         ) {
-                            Text(
-                                row.name,
-                                Modifier.weight(1f).padding(vertical = 8.dp),
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = colors.textMain,
-                            )
-                            Switch(
-                                checked = row.checked,
-                                onCheckedChange = { onToggle(row.id, it) },
-                                enabled = enabled && activeDrag == null,
-                                modifier = Modifier.semantics { contentDescription = row.name },
-                            )
+                            Column(Modifier.weight(1f).padding(end = 8.dp, top = 8.dp, bottom = 8.dp)) {
+                                Text(row.name, style = MaterialTheme.typography.bodyLarge, color = colors.textMain)
+                                row.detail?.let { detail ->
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(detail, style = MaterialTheme.typography.bodySmall, color = colors.textMuted,
+                                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                                        row.homepage?.let { homepage ->
+                                            Text(" · ", style = MaterialTheme.typography.bodySmall, color = colors.textMuted)
+                                            Text(
+                                                stringResource(R.string.lyrics_plugin_homepage),
+                                                modifier = Modifier
+                                                    .clickable(role = Role.Button) { runCatching { uriHandler.openUri(homepage) } }
+                                                    .semantics { contentDescription = homepageLabel },
+                                                style = MaterialTheme.typography.bodySmall,
+                                                textDecoration = TextDecoration.Underline,
+                                                color = colors.primary,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            if (onToggle != null) {
+                                Switch(
+                                    checked = row.checked,
+                                    onCheckedChange = { onToggle(row.id, it) },
+                                    enabled = enabled && activeDrag == null,
+                                    modifier = Modifier.semantics { contentDescription = row.name },
+                                )
+                            }
                             Box(
                                 Modifier
                                     .size(48.dp)

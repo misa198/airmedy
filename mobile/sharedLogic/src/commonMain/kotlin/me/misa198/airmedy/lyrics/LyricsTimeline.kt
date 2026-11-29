@@ -4,7 +4,7 @@ import kotlin.math.max
 import kotlin.math.min
 
 /** Playback timing shared by lyrics surfaces (`LyricsTimeline.swift`). Line and word times are in milliseconds. */
-class LyricsTimeline(lines: List<LyricLine>, format: LyricsFormat, hasWordTiming: Boolean = false) {
+class LyricsTimeline(lines: List<LyricLine>, format: LyricsFormat, val hasWordTiming: Boolean = false) {
     sealed interface Row {
         data class Group(val index: Int) : Row
         data class Interlude(val gap: LyricsInterlude) : Row
@@ -43,7 +43,6 @@ class LyricsTimeline(lines: List<LyricLine>, format: LyricsFormat, hasWordTiming
 
     val groups: List<Group>
     val rows: List<Row>
-    val hasWordTiming: Boolean = format == LyricsFormat.TTML && hasWordTiming
     private val bounds: List<Bounds>
 
     init {

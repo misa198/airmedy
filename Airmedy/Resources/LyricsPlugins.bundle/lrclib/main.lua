@@ -16,7 +16,7 @@ local function chosen(c)
 end
 
 local function get(path, params)
-    local status, body = host.get(base .. path .. "?" .. params)
+    local status, body = host.request("GET", base .. path .. "?" .. params)
     if status == 404 then
         return nil
     end

@@ -406,6 +406,8 @@
     <string name="lyrics_preferred_source">Nguồn ưu tiên</string>
     <string name="lyrics_glow">Hiệu ứng sáng lời bài hát</string>
     <string name="lyrics_plugin_providers">Nhà cung cấp</string>
+    <string name="lyrics_plugin_bundled">Tích hợp sẵn</string>
+    <string name="lyrics_plugin_installed">Đã cài đặt</string>
     <string name="lyrics_plugin_formats">Định dạng</string>
     <string name="lyrics_format_plain_text">Văn bản thuần</string>
     <string name="lyrics_plugin_reorder">Đổi thứ tự %1$s</string>
@@ -443,4 +445,5 @@
     <string name="sync_local_network_description">Cho phép truy cập mạng cục bộ để tìm, ghép nối và đồng bộ với máy tính. Bạn vẫn có thể nghe nhạc ngoại tuyến.</string>
     <string name="sync_local_network_allow">Cho phép truy cập</string>
     <string name="sync_local_network_settings">Mở cài đặt ứng dụng</string>
+    <string name="lyrics_plugin_open_homepage">Mở trang chủ %1$s</string>
 </resources>

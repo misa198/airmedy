@@ -3,6 +3,8 @@
   "type": "lyrics_provider",
   "id": "lrc-red",
   "name": "lrc.red",
+  "version": "1.0.0",
+  "homepage": "https://github.com/misa198/airmedy",
   "entry": "main.lua",
   "allowed_hosts": ["lrc.red"],
   "formats": ["LRC", "TTML", "PLAIN_TEXT"]

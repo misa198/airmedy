@@ -31,6 +31,13 @@ class AndroidLyricsIntegrationTest {
     }
 
     @Test
+    fun upgradesFormatPrioritiesWithoutRetainingOldToggles() {
+        val order = listOf(LyricsFormat.LRC, LyricsFormat.TTML, LyricsFormat.PLAIN_TEXT)
+        val saved = readPluginPreferences("""{"formats":["LRC","TTML","PLAIN_TEXT"],"disabledFormats":["LRC"]}""", null)
+        assertEquals((order + LyricsFormat.entries).distinct(), saved.formats)
+    }
+
+    @Test
     fun ttmlPluginLyricKeepsItsFormatAndCreditAndParsesForPlayback() {
         val content = """<tt><body><div><p begin="1s" end="2s">First</p><p begin="2s" end="3s">Second</p></div></body></tt>"""
         val credit = "[lrc.red](https://lrc.red)"

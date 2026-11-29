@@ -175,7 +175,7 @@ than hard-coded bottom padding.
 | Insight | `InsightContent`, `InsightViewModel` | Derived listening/library analytics; filters and periods stay in the ViewModel. |
 | Library | `LibraryContent` and `Library*Content/ViewModel` | Virtualized lists; sort, filter, and page state belong to the ViewModel. |
 | Details | `Album/Artist/Genre/Composer/PlaylistDetailsContent` | ID selection is in `AppUiState`; playback builds its queue through the ViewModel/controller. |
-| Settings | `SettingsContent`, `AppearanceContent`, playback/sync/integration screens | Preferences and Android adapters are in the host/ViewModel. Lyrics Settings shows the source above the Providers and Formats cards. Desktop sync remains the default source. |
+| Settings | `SettingsContent`, `AppearanceContent`, playback/sync/integration screens | Preferences and Android adapters are in the host/ViewModel. Lyrics Settings shows the source above the Providers and Formats cards. Provider rows have switches and reorder grips. Format rows have reorder grips across all nine shared lyric formats, with saved priorities retained on upgrade. Desktop sync remains the default source. |
 | Player | `MiniPlayer`, `FullScreenPlayer`, Queue/Lyrics panels | Render `PlaybackModel`; all mutations use playback actions. |
 
 The Album Details hero shows the total track duration to the second, matching
@@ -258,7 +258,8 @@ Android Settings uses a 20dp gap between sections.
 `ActionList` also reserves 12dp between row titles and custom trailing content,
 including switches, so wrapping labels cannot touch the control.
 
-Lyrics plugin cards place a switch and a 48dp reorder grip beside each name.
+Lyrics plugin cards place a switch and a 48dp reorder grip beside each name. Providers with a valid manifest homepage also have an inline Homepage link beside the version that opens the system browser.
+Below the provider name, the type appears first, followed by the manifest version when present.
 Only the grip starts a vertical drag. The dragged row stays within its card
 while neighboring rows slide aside. Dropping commits the order once, and
 cancellation restores the original order. The grip offers accessible Move up

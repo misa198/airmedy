@@ -1856,6 +1856,10 @@ final class AirmedyUITests: XCTestCase {
         app.launch()
         defer { app.terminate() }
         openSettings()
+        let formats = app.staticTexts["settings.lyrics.supportedExtensions"]
+        XCTAssertTrue(formats.waitForExistence(timeout: 5))
+        let formatText = formats.label.isEmpty ? formats.value as? String : formats.label
+        XCTAssertEqual(formatText, "Supported lyric file extensions are .ttml, .lqe, .lys, .yrc, .qrc, .spl, .lrc, .lyl, .txt.")
         preferLocal.click()
         XCTAssertTrue(preferenceIsOff.evaluateEventually(timeout: 5))
 
@@ -1875,6 +1879,90 @@ final class AirmedyUITests: XCTestCase {
         XCTAssertTrue(preferenceIsOff.evaluate(with: nil))
         XCTAssertEqual(name.value as? String, "SyncedLyrics")
         XCTAssertTrue(choose.exists)
+    }
+
+    func testLyricsFormatPriorityShowsFileExtensions() {
+        let app = XCUIApplication()
+        app.launchEnvironment["AIRMEDY_UI_TEST_PREFERENCES"] = "Airmedy.LyricsFormatLabels.\(UUID().uuidString)"
+        app.launchArguments = ["-AppleLanguages", "(en)", "-ApplePersistenceIgnoreState", "YES"]
+        app.launch()
+        defer { app.terminate() }
+
+        let settings = app.buttons["sidebar.settings"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 5))
+        settings.click()
+        app.buttons["settings.category.integrations"].click()
+
+        let formats = ["TTML", "LQE", "LYS", "YRC", "QRC", "SPL", "LRC", "LYL", "PLAIN_TEXT"]
+            .map { app.descendants(matching: .any)["settings.lyricsPlugins.reorder.\($0)"].firstMatch }
+        XCTAssertTrue(formats[0].waitForExistence(timeout: 5))
+        XCTAssertEqual(formats.map(\.label), [
+            "Reorder TTML (.ttml)", "Reorder Lyricify Quick Export (.lqe)", "Reorder Lyricify Syllable (.lys)",
+            "Reorder NetEase YRC (.yrc)", "Reorder QQ QRC (.qrc)", "Reorder SPL (.spl)", "Reorder LRC (.lrc)",
+            "Reorder Lyricify Lines (.lyl)", "Reorder Plain Text (.txt)"
+        ])
+    }
+
+    func testLyricsFormatPrioritySavesReorderAcrossFormats() {
+        let app = XCUIApplication()
+        app.launchEnvironment["AIRMEDY_UI_TEST_PREFERENCES"] = "Airmedy.LyricsFormatPriority.\(UUID().uuidString)"
+        app.launchArguments = ["-AppleLanguages", "(en)", "-ApplePersistenceIgnoreState", "YES"]
+        app.launch()
+        defer { app.terminate() }
+
+        let settings = app.buttons["sidebar.settings"]
+        let content = app.descendants(matching: .any)["settings.content"].firstMatch
+        let formats = ["TTML", "LQE", "LYS", "YRC", "QRC", "SPL", "LRC", "LYL", "PLAIN_TEXT"]
+            .map { app.descendants(matching: .any)["settings.lyricsPlugins.reorder.\($0)"].firstMatch }
+        let ttml = formats[0]
+        let lys = formats[2]
+
+        func openFormats() {
+            XCTAssertTrue(settings.waitForExistence(timeout: 5))
+            settings.click()
+            app.buttons["settings.category.integrations"].click()
+            XCTAssertTrue(ttml.waitForExistence(timeout: 5))
+        }
+
+        openFormats()
+        XCTAssertTrue(formats.allSatisfy(\.exists))
+        for (first, second) in zip(formats, formats.dropFirst()) {
+            XCTAssertLessThan(first.frame.midY, second.frame.midY)
+        }
+        for _ in 0..<5 where !ttml.isHittable || !lys.isHittable {
+            content.scroll(byDeltaX: 0, deltaY: -300)
+        }
+        XCTAssertTrue(ttml.isHittable)
+        XCTAssertTrue(lys.isHittable)
+        let start = ttml.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        let end = lys.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        start.click(forDuration: 0.15, thenDragTo: end)
+        XCTAssertTrue(NSPredicate { _, _ in lys.frame.midY < ttml.frame.midY }.evaluateEventually(timeout: 3))
+
+        app.terminate()
+        app.launch()
+        openFormats()
+        XCTAssertLessThan(lys.frame.midY, ttml.frame.midY)
+    }
+
+    func testIntegrationSettingsShowVersionAfterBuiltInPluginType() {
+        let app = XCUIApplication()
+        app.launchEnvironment["AIRMEDY_UI_TEST_PREFERENCES"] = "Airmedy.PluginVersions.\(UUID().uuidString)"
+        app.launchArguments = ["-AppleLanguages", "(en)", "-ApplePersistenceIgnoreState", "YES"]
+        app.launch()
+        defer { app.terminate() }
+
+        let settings = app.buttons["sidebar.settings"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 5))
+        settings.click()
+        app.buttons["settings.category.integrations"].click()
+
+        let versions = app.staticTexts.matching(identifier: "Built-in · 1.0.0")
+        XCTAssertTrue(versions.firstMatch.waitForExistence(timeout: 5))
+        let threeBundledProviders = XCTNSPredicateExpectation(
+            predicate: NSPredicate { _, _ in versions.count == 3 }, object: nil
+        )
+        XCTAssertEqual(XCTWaiter.wait(for: [threeBundledProviders], timeout: 5), .completed)
     }
 
     func testLyricsPluginUninstallRequiresConfirmationAndCanBeCancelled() throws {

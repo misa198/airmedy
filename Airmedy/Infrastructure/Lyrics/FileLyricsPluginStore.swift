@@ -57,6 +57,8 @@ actor FileLyricsPluginStore: LyricsPluginStore {
             let provider = try await LuaLyricsProvider(manifest: contents.manifest, script: contents.script, directoryName: id,
                                                        installationID: try files.installationID(), http: http, trace: trace)
             plugin.name = provider.manifest.name
+            plugin.version = provider.manifest.version
+            plugin.homepage = provider.manifest.homepage
             plugin.formats = provider.manifest.supportedFormats
             plugin.status = .ready
             return LyricsPluginInspection(plugin: plugin, provider: provider)

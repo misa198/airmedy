@@ -5,7 +5,7 @@ local function get(url)
     if type(url) ~= "string" or not url:match("^https://lrc%.red/") then
         error("lrc.red invalid file URL")
     end
-    local status, body = host.get(url, {["X-Client-ID"] = client_id})
+    local status, body = host.request("GET", url, nil, {["X-Client-ID"] = client_id})
     if status == 404 then return nil end
     if status ~= 200 then error("lrc.red HTTP " .. status) end
     return body

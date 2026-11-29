@@ -6,11 +6,14 @@ import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resumeWithException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 internal class LuaPluginRuntime(
-    private val http: PluginHttp = UrlConnectionPluginHttp,
+    private val http: PluginHttp = OkHttpPluginHttp,
 ) : LyricsPluginRuntime {
     private val lookups = pluginWorkers(3)
     private val validation = pluginWorkers(1)
@@ -42,7 +45,12 @@ internal class LuaPluginRuntime(
                 )
             }
         require(!fetch || results.distinctBy { it.format }.size == results.size) { "Duplicate lyric format" }
-        return results
+        return withContext(Dispatchers.Default) {
+            results.filter { lyric ->
+                ensureActive()
+                PrepareLyrics.matchesFormat(lyric.content, lyric.format)
+            }
+        }
     }
 
     private suspend fun execute(
@@ -127,21 +135,27 @@ internal class LuaPluginHost(
         }
     }
 
-    fun get(url: ByteArray, pairs: Array<ByteArray>): ByteArray = encodeHostResponse {
+    fun request(verb: ByteArray, url: ByteArray, body: ByteArray?, pairs: Array<ByteArray>): ByteArray = encodeHostResponse {
+        val method = PluginHttpMethod.valueOf(verb.decodeToString())
+        require(method != PluginHttpMethod.GET || body == null) { "GET cannot have a request body" }
+        require(body == null || body.size <= MaxLyricBytes) { "HTTP request body too large" }
         val headers = linkedMapOf("User-Agent" to "Airmedy/1.0")
         for (index in pairs.indices step 2) {
             val name = when (pairs[index].decodeToString().lowercase()) {
                 "user-agent" -> "User-Agent"
                 "x-client-id" -> "X-Client-ID"
+                "content-type" -> "Content-Type"
                 else -> throw LyricsPluginException("Invalid plugin HTTP header")
             }
             val raw = pairs[index + 1]
-            val value = raw.decodeToString()
-            require(raw.size in 1..1024 && value.none { it == '\r' || it == '\n' }) { "Invalid plugin HTTP header" }
-            headers[name] = value
+            require(raw.size in 1..1024 && raw.none { it in 0..8 || it in 10..31 || it == 127.toByte() }) {
+                "Invalid plugin HTTP header"
+            }
+            headers[name] = raw.decodeToString()
         }
+        if (body != null) headers.putIfAbsent("Content-Type", "application/octet-stream")
         val uri = checkPluginUri(url.decodeToString(), allowedHosts)
-        val response = http.get(uri, headers, allowedHosts, control)
+        val response = http.request(method, uri, body, headers, allowedHosts, control)
         require(response.body.size <= MaxLyricBytes && response.status in 100..599) { "Invalid plugin HTTP response" }
         byteArrayOf((response.status ushr 8).toByte(), response.status.toByte()) + response.body
     }

@@ -243,9 +243,8 @@ private struct LyricsResultRow: View {
                     Text(verbatim: result.providerName ?? result.provider)
                     Text(verbatim: "·")
                     switch result.format {
-                    case .lrc: Text(verbatim: "LRC")
-                    case .ttml: Text(verbatim: "TTML")
                     case .plainText: Text(result.format.displayName)
+                    default: Text(verbatim: result.format.rawValue)
                     }
                 }
                 .font(.caption2.weight(.semibold))

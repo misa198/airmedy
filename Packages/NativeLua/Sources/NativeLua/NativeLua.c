@@ -122,19 +122,25 @@ static int am_xpcall(lua_State *L) {
     return am_call_base(L);
 }
 
-static int am_host_get(lua_State *L) {
+static int am_host_request(lua_State *L) {
     am_lua *s = am_state(L);
     if (s->validation) return luaL_error(L, "network unavailable during validation");
     if (s->artist && s->phase == AM_PHASE_LOAD) return luaL_error(L, "network unavailable during plugin load");
-    size_t url_length = 0;
-    const char *url = luaL_checklstring(L, 1, &url_length);
+    am_lua_bytes method, url, body = {NULL, 0};
+    luaL_checktype(L, 1, LUA_TSTRING);
+    method.data = lua_tolstring(L, 1, &method.length);
+    url.data = luaL_checklstring(L, 2, &url.length);
+    if (!lua_isnoneornil(L, 3)) {
+        luaL_checktype(L, 3, LUA_TSTRING);
+        body.data = lua_tolstring(L, 3, &body.length);
+    }
     am_lua_bytes names[AM_MAX_HEADERS];
     am_lua_bytes values[AM_MAX_HEADERS];
     int count = 0;
-    if (!lua_isnoneornil(L, 2)) {
-        luaL_checktype(L, 2, LUA_TTABLE);
+    if (!lua_isnoneornil(L, 4)) {
+        luaL_checktype(L, 4, LUA_TTABLE);
         lua_pushnil(L);
-        while (lua_next(L, 2) != 0) {
+        while (lua_next(L, 4) != 0) {
             if (lua_type(L, -2) != LUA_TSTRING || lua_type(L, -1) != LUA_TSTRING || count == AM_MAX_HEADERS) {
                 return luaL_error(L, "invalid plugin HTTP header");
             }
@@ -146,7 +152,7 @@ static int am_host_get(lua_State *L) {
     }
     long status = 0;
     am_lua_owned output = {NULL, 0};
-    bool ok = s->host.get(s->host.context, (am_lua_bytes){url, url_length}, names, values, count, &status, &output);
+    bool ok = s->host.request(s->host.context, method, url, body, names, values, count, &status, &output);
     if (!ok) return am_raise_owned(L, &output);
     lua_pushinteger(L, (lua_Integer)status);
     am_push_owned(L, &output);
@@ -445,8 +451,8 @@ static int am_setup(lua_State *L) {
     lua_createtable(L, 0, 9);
     lua_pushlstring(L, args->installation_id.data, args->installation_id.length);
     lua_setfield(L, -2, "installation_id");
-    lua_pushcfunction(L, am_host_get);
-    lua_setfield(L, -2, "get");
+    lua_pushcfunction(L, am_host_request);
+    lua_setfield(L, -2, "request");
     lua_pushcfunction(L, am_host_json_decode);
     lua_setfield(L, -2, "json_decode");
     lua_pushcfunction(L, am_host_score);

@@ -19,7 +19,6 @@ struct LyricsPluginsSettingsSection: View {
 
     var body: some View {
         let providerIDs = model.providers.map(\.id)
-        let formatIDs = model.formats.map(\.rawValue)
         VStack(spacing: 24) {
             SettingsCard {
                 VStack(alignment: .leading, spacing: 16) {
@@ -61,20 +60,7 @@ struct LyricsPluginsSettingsSection: View {
                     Text("settings.integrations.lyrics_plugins.formats_hint")
                         .font(.system(size: 12))
                         .foregroundStyle(palette.muted)
-                    VStack(spacing: 0) {
-                        ForEach(Array(model.formats.enumerated()), id: \.element) { index, format in
-                            let name = formatName(format)
-                            PluginReorderRow(id: format.rawValue, name: name,
-                                             index: index, ids: formatIDs, disabled: model.saving, drag: $formatDrag,
-                                             move: { id, target in
-                                                 if let format = LyricsFormat(rawValue: id) { model.moveFormat(format, to: target) }
-                                             }) {
-                                Text(verbatim: name).font(.system(size: 14))
-                            } trailing: {
-                                EmptyView()
-                            }
-                        }
-                    }
+                    formatRows
                 }
             }
             .accessibilityElement(children: .contain)
@@ -101,10 +87,27 @@ struct LyricsPluginsSettingsSection: View {
         }
     }
 
+    private var formatRows: some View {
+        let formats = model.formats
+        let ids = formats.map(\.rawValue)
+        return VStack(spacing: 0) {
+            ForEach(Array(formats.enumerated()), id: \.element) { index, format in
+                let name = formatName(format)
+                PluginReorderRow(id: format.rawValue, name: name, index: index, ids: ids,
+                                 disabled: model.saving, drag: $formatDrag,
+                                 move: { _, target in model.moveFormat(format, to: target) }) {
+                    Text(verbatim: name).font(.system(size: 14))
+                } trailing: {
+                    EmptyView()
+                }
+            }
+        }
+    }
+
     private func formatName(_ format: LyricsFormat) -> String {
         var resource = format.displayName
         resource.locale = locale
-        return String(localized: resource)
+        return "\(String(localized: resource)) (.\(format.sidecarExtension))"
     }
 
     private func providerRow(_ provider: LyricsProviderPreference, index: Int, ids: [String]) -> some View {
@@ -115,10 +118,18 @@ struct LyricsPluginsSettingsSection: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(verbatim: name).font(.system(size: 14)).lineLimit(1)
                 if let plugin {
+                    let kind = String(localized: plugin.bundled ? "settings.integrations.lyrics_plugins.bundled"
+                                      : "settings.integrations.lyrics_plugins.installed", locale: locale)
                     HStack(spacing: 4) {
-                        Text(LocalizedStringKey(Self.key + (plugin.bundled ? "bundled" : "installed")))
-                        Text(verbatim: "·")
-                        Text(LocalizedStringKey(Self.key + plugin.status.rawValue))
+                        Text(verbatim: [kind, plugin.version].compactMap { $0 }.joined(separator: " · "))
+                        if plugin.status != .ready {
+                            Text(verbatim: "·")
+                            Text(LocalizedStringKey(Self.key + plugin.status.rawValue))
+                        }
+                        if let url = pluginHomepageURL(plugin.homepage) {
+                            Text(verbatim: "·")
+                            PluginHomepageLink(url: url)
+                        }
                     }
                     .font(.system(size: 12))
                     .foregroundStyle(palette.muted)
@@ -150,5 +161,22 @@ struct LyricsPluginsSettingsSection: View {
             .disabled(model.saving)
             .accessibilityIdentifier("settings.lyricsPlugins.enabled.\(provider.id)")
         }
+    }
+}
+
+func pluginHomepageURL(_ value: String?) -> URL? {
+    guard let value, let components = URLComponents(string: value),
+          let scheme = components.scheme?.lowercased(), ["http", "https"].contains(scheme),
+          let host = components.host, !host.isEmpty, components.user == nil, components.password == nil,
+          let url = components.url else { return nil }
+    return url
+}
+
+struct PluginHomepageLink: View {
+    let url: URL
+    var body: some View {
+        Link(destination: url) { Text("Homepage").underline() }
+        .help(Text("settings.plugins.open_homepage"))
+        .accessibilityLabel(Text("settings.plugins.open_homepage"))
     }
 }

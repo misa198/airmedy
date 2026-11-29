@@ -12,6 +12,8 @@ Create a folder named `example-artist-artwork` and save this as `plugin.json`.
   "type": "artist_artwork_provider",
   "id": "example-artist-artwork",
   "name": "Example Artist Artwork",
+  "version": "1.0.0",
+  "homepage": "https://example.com/plugin",
   "entry": "main.lua",
   "allowed_hosts": ["api.example.com"],
   "image_hosts": ["images.example.com"],
@@ -26,10 +28,12 @@ Create a folder named `example-artist-artwork` and save this as `plugin.json`.
 | --- | --- |
 | `api_version`, `type`, `entry` | Required values `1`, `artist_artwork_provider` and `main.lua`. |
 | `id`, `name` | Choose a stable, unique ID matching `[a-z0-9][a-z0-9_-]{0,63}` and a nonblank display name. Airmedy reserves `wikimedia`. |
-| `allowed_hosts` | Required nonempty array of exact lowercase hostnames for Lua GETs, including redirect destinations. |
+| `version` | Optional nonblank release string displayed after the provider type in Settings. Omission or `null` leaves the version hidden. |
+| `homepage` | Optional string shown as an underlined link in Settings. Use an HTTP or HTTPS URL with a host and no credentials. Omission, `null` or an invalid URL hides the link without disabling the plugin. It does not grant Lua network access. |
+| `allowed_hosts` | Required nonempty array of exact lowercase hostnames for Lua HTTP requests, including GET redirect destinations. |
 | `image_hosts` | Optional array of exact lowercase hostnames for image downloads by Airmedy, including redirect destinations. Omit it to use `allowed_hosts` for image downloads. An empty array permits no image downloads. |
 | `requires_musicbrainz` | Optional Boolean, default `false`. Enable it if your search depends on identity or relations resolved through MusicBrainz. |
-| `rate_limits` | Optional map keyed by a hostname in `allowed_hosts`. Each value contains a positive integer `min_interval_ms`. Airmedy spaces Lua GET starts for that provider and host, including across concurrent calls and redirect hops. Waiting counts toward the request deadline. |
+| `rate_limits` | Optional map keyed by a hostname in `allowed_hosts`. Each value contains a positive integer `min_interval_ms`. Airmedy spaces Lua request starts for that provider and host, including across concurrent calls and GET redirect hops. Waiting counts toward the request deadline. |
 
 Use bare hostnames without schemes, ports, paths or wildcards. Replace the example hosts with those your provider uses.
 
@@ -79,9 +83,9 @@ Both URLs must omit credentials and explicit ports. The attribution page can use
 
 ## Connect your service
 
-Inside `search`, use `host.get(url, headers?)` to call your HTTPS API. It returns the status code and response body. Encode parameter values with `host.urlencode` and decode JSON with `host.json_decode`. Handle your API's no-match response with `{}` and raise an error for an unexpected response. The bundled provider shows how to use resolved Wikidata IDs and return Commons thumbnails with their original source pages. [Wikimedia manifest](../../Airmedy/Resources/ArtistArtworkPlugins.bundle/wikimedia/plugin.json) · [Wikimedia Lua script](../../Airmedy/Resources/ArtistArtworkPlugins.bundle/wikimedia/main.lua)
+Inside `search`, call your HTTPS API with `host.request(method, url, body?, headers?)`. It returns the status code and response body. Encode parameter values with `host.urlencode` and decode JSON with `host.json_decode`. Handle your API's no-match response with `{}` and raise an error for an unexpected response. [Shared network contract](plugin.md#lua-runtime-and-network-access)
 
-Lua GETs require HTTPS. Image downloads use a separate HTTPS policy with the image host list and up to four redirects. [Image download adapter](../../Airmedy/Infrastructure/Artwork/ArtistArtworkHTTP.swift)
+Lua HTTP requests require HTTPS. Image downloads use a separate HTTPS policy with the image host list and up to four redirects. The bundled provider shows how to use resolved Wikidata IDs and return Commons thumbnails with their original source pages. [Image download adapter](../../Airmedy/Infrastructure/Artwork/ArtistArtworkHTTP.swift) · [Wikimedia manifest](../../Airmedy/Resources/ArtistArtworkPlugins.bundle/wikimedia/plugin.json) · [Wikimedia Lua script](../../Airmedy/Resources/ArtistArtworkPlugins.bundle/wikimedia/main.lua)
 
 The host helper functions are shared with lyrics providers. Here, `host.installation_id` belongs to the artist artwork plugin root and is shared by its providers. [Host helper reference](lyrics-provider.md#connect-your-service)
 
@@ -103,5 +107,5 @@ unzip -l ../example-artist-artwork.zip
 
 Filter the [debug log](plugin.md#read-debug-logs) for `category=artist-artwork`.
 
-The app logs provider IDs, candidate counts and search duration. It also logs HTTP hosts, statuses and failures for Lua GETs and image downloads. Check the provider response to see whether the search returned candidates, then check the image download entries if a thumbnail or preview fails to load.
+The app logs provider IDs, candidate counts and search duration. It also logs HTTP hosts, statuses and failures for Lua requests and image downloads. Check the provider response to see whether the search returned candidates, then check the image download entries if a thumbnail or preview fails to load.
 

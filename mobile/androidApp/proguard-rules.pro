@@ -27,7 +27,7 @@
 -keepclassmembers class me.misa198.airmedy.lyrics.LuaPluginHost {
     boolean shouldStop();
     byte[] transform(int, byte[]);
-    byte[] get(byte[], byte[][]);
+    byte[] request(byte[], byte[], byte[], byte[][]);
     double score(byte[], byte[], double, byte[], byte[], long);
 }
 

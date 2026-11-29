@@ -15,7 +15,7 @@ flowchart LR
     Lookup -->|"Call validated provider"| Lua["LuaLyricsProvider"]
 ```
 
-Automatic lookup can use the highest-ranked variant for the track. Find Lyrics
+Automatic lookup can use the highest-ranked variant for the track. For example, if a plugin returns malformed TTML and usable LRC in the same call, only the LRC reaches ranking and caching. If every timed variant is skipped, the provider reports a clean miss. Find Lyrics
 shows ranked candidates so the user can choose. With the default provider
 order, lrc.red ranks ahead of LRCLIB when both return LRC. If lrc.red fails and
 LRCLIB returns usable LRC, the result remains available.
@@ -33,13 +33,15 @@ The ZIP reader accepts stored and deflated files, with limits of 2 MiB for the a
 | --- | --- |
 | `api_version`, `type`, `entry` | Required values are the integer `1`, the string `lyrics_provider` and the string `main.lua`. |
 | `id`, `name` | The ID matches `[a-z0-9][a-z0-9_-]{0,63}` and must match the directory when loaded. The display name is a nonempty string. `lrc-red` and `lrclib` are reserved for the bundled providers. |
+| `version` | Optional nonblank release string displayed after the provider type in Settings. Omission or `null` leaves the version hidden. |
+| `homepage` | Optional web URL shown as an external link in Settings on macOS and Android. Only HTTP(S) URLs with a host and no credentials are shown; invalid URLs do not disable the plugin. It does not grant Lua network access. |
 | `allowed_hosts` | Nonempty array of lowercase host strings. Requests and redirects match a listed host exactly. |
-| `formats` | Nonempty array of distinct values from `TTML`, `LRC` and `PLAIN_TEXT`. Every returned variant must use a declared format. |
+| `formats` | Nonempty array of distinct values from `TTML`, `LQE`, `LYS`, `YRC`, `QRC`, `SPL`, `LRC`, `LYL`, and `PLAIN_TEXT`. Every returned variant must use a declared format. |
 | `main.lua` | A text chunk that returns a table with callable `fetch` and `search` fields. Module initialization must succeed offline. Put network work inside the entry points. |
-| `fetch(track)` | Receives `title`, `artist`, `album`, `isrc` and integer `duration_seconds`. The artist is the first credited artist, falling back to the raw artist tag. Returns a dense array of up to three variants of one song, at most one per format. |
+| `fetch(track)` | Receives `title`, `artist`, `album`, `isrc` and integer `duration_seconds`. The artist is the first credited artist, falling back to the raw artist tag. Returns a dense array of up to nine variants of one song, at most one per format. |
 | `search(query)` | Receives `title`, `artist`, `isrc` and integer `duration_seconds`. Find Lyrics supplies the entered title and artist and the selected track's ISRC and duration. Returns a dense array of up to 50 candidates. |
 | Result fields | Each row requires strings `title`, `artist`, `format` and `content`, plus a nonnegative number `duration_seconds`. Optional strings `id` and `credit` are the candidate ID and attribution. Content must contain non-whitespace text and fit within 1 MiB. |
-| Miss and failure | Return an empty Lua table `{}` for a clean miss. A raised Lua error, malformed array or invalid row fails the provider call. |
+| Miss and failure | Return an empty Lua table `{}` for a clean miss. A raised Lua error, malformed array, or structurally invalid row fails the provider call. A timed variant with mismatched syntax or without a nonblank playable span is skipped individually. |
 
 ### Example `plugin.json`
 
@@ -51,20 +53,22 @@ This manifest declares a custom provider that can return LRC and plain text. Rep
   "type": "lyrics_provider",
   "id": "example-lyrics",
   "name": "Example Lyrics",
+  "homepage": "https://example.com/plugin",
+  "version": "1.0.0",
   "entry": "main.lua",
   "allowed_hosts": ["lyrics.example.com"],
   "formats": ["LRC", "PLAIN_TEXT"]
 }
 ```
 
-The [Swift provider](../../Airmedy/Infrastructure/Lyrics/LuaLyricsProvider.swift) validates manifests and maps Lua rows to explicit formats and source strings `<id>-ttml`, `<id>-synced` or `<id>-plain`. The [NativeLua bridge](../../Packages/NativeLua/Sources/NativeLua/NativeLua.c) checks the module, builds the input table and reads the result array. See the bundled [lrc.red](../../Airmedy/Resources/LyricsPlugins.bundle/lrc-red/main.lua) and [LRCLIB](../../Airmedy/Resources/LyricsPlugins.bundle/lrclib/main.lua) scripts for examples.
+The [Swift provider](../../Airmedy/Infrastructure/Lyrics/LuaLyricsProvider.swift) validates manifests and maps Lua rows to explicit formats and source strings such as `<id>-ttml`, `<id>-synced`, `<id>-plain`, and `<id>-qrc`. The [NativeLua bridge](../../Packages/NativeLua/Sources/NativeLua/NativeLua.c) checks the module, builds the input table and reads the result array. See the bundled [lrc.red](../../Airmedy/Resources/LyricsPlugins.bundle/lrc-red/main.lua) and [LRCLIB](../../Airmedy/Resources/LyricsPlugins.bundle/lrclib/main.lua) scripts for examples.
 
 ### Lua host and network access
 
-Validation and each call run in a fresh Lua state with a 64 MiB memory limit. Validation has a one-second deadline and disables network access. A provider call has a 12-second deadline. The instruction hook observes deadlines and cancellation, and cancellation also interrupts an active GET. The [NativeLua package](../../Packages/NativeLua/README.md) describes the available libraries and native setup.
+Validation and each call run in a fresh Lua state with a 64 MiB memory limit. Validation has a one-second deadline and disables network access. A provider call has a 12-second deadline. The instruction hook observes deadlines and cancellation, and cancellation also interrupts an active HTTP request. The [NativeLua package](../../Packages/NativeLua/README.md) describes the available libraries and native setup.
 
-- `host.get(url, headers?)` returns HTTP status and body. Transport or policy failures raise Lua errors. Plugins can supply `User-Agent` and `X-Client-Id` headers.
-- The [HTTP adapter](../../Airmedy/Infrastructure/Lyrics/LyricsPluginHTTP.swift) allows HTTP and HTTPS with no URL credentials or explicit port. It checks every redirect against the same allowlist and caps a GET at four redirects and 1 MiB of response data, with a 10-second transport budget for the chain.
+- `host.request(method, url, body?, headers?)` returns the HTTP status and response body. The host accepts uppercase GET, POST, PUT, PATCH and DELETE. GET requires an omitted or nil body. The other methods accept a Lua string of up to 1 MiB. The allowed headers are `User-Agent`, `X-Client-Id` and `Content-Type`. A supplied body defaults to `application/octet-stream` if no type is set. Validation, transport and policy failures raise Lua errors. [Plugin API example](../../docs/plugins/plugin.md#lua-runtime-and-network-access)
+- The [HTTP adapter](../../Airmedy/Infrastructure/Lyrics/LyricsPluginHTTP.swift) allows HTTP and HTTPS with no URL credentials or explicit port. Each request has a 10-second transport budget and a 1 MiB response cap. GET follows at most four redirects and checks each destination against the same allowlist. Other methods return 3xx responses directly, so a POST that receives 307 makes one request and returns 307 to Lua.
 - The host also supplies `json_decode`, `urlencode`, `base64_decode`, `html_unescape`, `normalize`, `clean_title` and `score`. `host.installation_id` is a random UUID shared by plugins and persisted under the plugin root. Offline validation uses a placeholder UUID.
 
 ## Installation and preferences
@@ -74,7 +78,8 @@ Settings › Integrations › Lyrics sends install, remove, enablement and prior
 - The store validates a staged copy offline and publishes it by renaming the directory into `<data directory>/plugins/lyrics/<id>/`. Installation fails if the destination already exists. A new ID is appended enabled. Installing files for an ID still present in preferences preserves its position and enablement.
 - File publication and the SQLite write are separate. If saving a new preference fails, the service attempts to remove the newly installed files and reports any cleanup error with the save failure. Removal deletes files before saving preferences, so a failed save can leave a missing entry. Cached track lyrics survive removal.
 - Both bundled IDs must stay in preferences and can be reordered or disabled. Settings lists configured entries as ready, missing or invalid. The store revalidates files at inspection and returns a manifest and script snapshot for the call. An edit or removal on disk affects subsequent inspections.
-- The default provider order is lrc.red then LRCLIB, both enabled. The default format order is TTML, LRC, then plain text. Global format priority wins before provider priority. The same format priority ranks local sidecar files within each location; see [Lyrics](../lyrics/README.md). A saved format order retains existing positions when missing formats are appended.
+- The default provider order is lrc.red then LRCLIB, both enabled. Format priority wins before provider priority and ranks local sidecars within each location. For example, a TTML result from LRCLIB wins over an LRC result from lrc.red. [Lyrics](../lyrics/README.md)
+- Format Priority shows one list in default order: TTML, LQE, LYS, YRC, QRC, SPL, LRC, LYL, and plain text. Every format can move to any position by drag or keyboard. Saved priorities keep their order, and missing formats are appended in default order. An untouched preference from the original three-format release loads the full default list. For example, moving LRC above TTML lets an LRC result beat a TTML result. Built-in providers declare their own subsets of the API formats.
 
 ## Automatic provider lookup
 
@@ -106,7 +111,7 @@ sequenceDiagram
     S-->>Q: Validated snapshots or inspection failures
     Q->>U: Invoke fetch(track)
     opt Plugin requests lyrics
-        U->>H: GET declared host
+        U->>H: Request declared host
         H-->>U: Status and body or error
     end
     U-->>Q: Variants, empty array or error

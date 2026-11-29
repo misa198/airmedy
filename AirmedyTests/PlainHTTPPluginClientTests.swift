@@ -58,8 +58,17 @@ private final class LoopbackServer: Sendable {
             var buffer = buffer
             buffer.append(data ?? Data())
             if let end = buffer.range(of: Data("\r\n\r\n".utf8)) {
-                done(String(decoding: buffer[..<end.lowerBound], as: UTF8.self))
-            } else if error == nil, !isComplete {
+                let headers = String(decoding: buffer[..<end.lowerBound], as: UTF8.self)
+                let length = headers.components(separatedBy: "\r\n")
+                    .first { $0.hasPrefix("Content-Length: ") }
+                    .flatMap { Int($0.dropFirst("Content-Length: ".count)) } ?? 0
+                let requestEnd = end.upperBound + length
+                if buffer.count >= requestEnd {
+                    done(String(decoding: buffer[..<requestEnd], as: UTF8.self))
+                    return
+                }
+            }
+            if error == nil, !isComplete {
                 read(connection, buffer: buffer, done: done)
             }
         }
@@ -87,8 +96,8 @@ final class PlainHTTPPluginClientTests: XCTestCase {
 
     func testFetchesDeclaredHostOverPlainHTTPAndSendsHeaders() throws {
         let server = try server { _ in self.ok("Tiếng Việt") }
-        let response = try transport(server).get(URL(string: "http://127.0.0.1/search?q=a%20b&x=1")!,
-                                                 headers: ["X-Client-Id": "abc"], policy: policy, control: control())
+        let response = try transport(server).request(.get, URL(string: "http://127.0.0.1/search?q=a%20b&x=1")!,
+                                                 body: nil, headers: ["X-Client-Id": "abc"], policy: policy, control: control())
         XCTAssertEqual(response.status, 200)
         XCTAssertEqual(String(decoding: response.body, as: UTF8.self), "Tiếng Việt")
         let request = try XCTUnwrap(server.received.first)
@@ -107,22 +116,46 @@ final class PlainHTTPPluginClientTests: XCTestCase {
             return .init(raw: "HTTP/1.1 307 Again\r\nLocation: /loop\r\nContent-Length: 0\r\n\r\n")
         }
         let http = transport(server)
-        let followed = try http.get(URL(string: "http://127.0.0.1/start")!, headers: [:], policy: policy, control: control())
+        let followed = try http.request(.get, URL(string: "http://127.0.0.1/start")!, body: nil, headers: [:], policy: policy, control: control())
         XCTAssertEqual(followed.status, 200)
         XCTAssertEqual(followed.body, Data("done".utf8))
-        XCTAssertThrowsError(try http.get(URL(string: "http://127.0.0.1/away")!, headers: [:], policy: policy, control: control())) {
+        XCTAssertThrowsError(try http.request(.get, URL(string: "http://127.0.0.1/away")!, body: nil, headers: [:], policy: policy, control: control())) {
             XCTAssertTrue("\($0)".contains("forbidden"), "\($0)")
         }
         let before = server.received.count
-        XCTAssertThrowsError(try http.get(URL(string: "http://127.0.0.1/loop")!, headers: [:], policy: policy, control: control())) {
+        XCTAssertThrowsError(try http.request(.get, URL(string: "http://127.0.0.1/loop")!, body: nil, headers: [:], policy: policy, control: control())) {
             XCTAssertTrue("\($0)".contains("too many redirects"), "\($0)")
         }
         XCTAssertEqual(server.received.count - before, 5)
     }
 
+    func testSendsAllMethodsAndReturnsRedirectsWithoutReplayingWrites() throws {
+        let server = try server { request in
+            if request.hasPrefix("GET /upload ") { return self.ok("done") }
+            return .init(raw: "HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 307 Temporary Redirect\r\nLocation: /other\r\nContent-Length: 0\r\n\r\n")
+        }
+        let http = transport(server)
+        let url = try XCTUnwrap(URL(string: "http://127.0.0.1/upload"))
+        let payload = "Tiếng Việt\0"
+        for method in PluginHTTPMethod.allCases {
+            let response = try http.request(method, url, body: method == .get ? nil : Data(payload.utf8),
+                                            headers: ["Content-Type": "application/octet-stream"],
+                                            policy: policy, control: control())
+            XCTAssertEqual(response.status, method == .get ? 200 : 307)
+        }
+        XCTAssertEqual(server.received.count, 5)
+        for (request, method) in zip(server.received, PluginHTTPMethod.allCases) {
+            XCTAssertTrue(request.hasPrefix("\(method.rawValue) /upload HTTP/1.1\r\n"))
+            if method != .get {
+                XCTAssertTrue(request.contains("\r\nContent-Length: \(payload.utf8.count)\r\n"))
+                XCTAssertTrue(request.hasSuffix("\r\n\r\n" + payload))
+            }
+        }
+    }
+
     func testRejectsUndeclaredHostBeforeConnecting() throws {
         let server = try server { _ in self.ok("no") }
-        XCTAssertThrowsError(try transport(server).get(URL(string: "http://localhost/")!, headers: [:], policy: policy,
+        XCTAssertThrowsError(try transport(server).request(.get, URL(string: "http://localhost/")!, body: nil, headers: [:], policy: policy,
                                                        control: control()))
         XCTAssertTrue(server.received.isEmpty)
     }
@@ -130,7 +163,7 @@ final class PlainHTTPPluginClientTests: XCTestCase {
     func testTimesOutAndCancelsStalledResponses() throws {
         let server = try server { _ in nil }
         let started = ContinuousClock.now
-        XCTAssertThrowsError(try transport(server, timeout: 0.5).get(URL(string: "http://127.0.0.1/hang")!, headers: [:],
+        XCTAssertThrowsError(try transport(server, timeout: 0.5).request(.get, URL(string: "http://127.0.0.1/hang")!, body: nil, headers: [:],
                                                                      policy: policy, control: control())) {
             XCTAssertTrue("\($0)".contains("timed out"), "\($0)")
         }
@@ -138,7 +171,7 @@ final class PlainHTTPPluginClientTests: XCTestCase {
 
         let call = control()
         DispatchQueue.global().asyncAfter(deadline: .now() + 0.2) { call.cancel() }
-        XCTAssertThrowsError(try transport(server).get(URL(string: "http://127.0.0.1/hang")!, headers: [:], policy: policy,
+        XCTAssertThrowsError(try transport(server).request(.get, URL(string: "http://127.0.0.1/hang")!, body: nil, headers: [:], policy: policy,
                                                        control: call)) {
             XCTAssertTrue($0 is CancellationError, "\($0)")
         }
@@ -164,6 +197,7 @@ final class PlainHTTPPluginClientTests: XCTestCase {
             ("HTTP/1.1 200 OK\r\nContent-Length: 101\r\n\r\n", false, 100),
             ("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n65\r\n", false, 100),
             ("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\nzz\r\n", false, 100),
+            ("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n-1\r\n", false, 100),
             ("HTTP/1.1 200 OK\r\nTransfer-Encoding: gzip\r\n\r\n", false, 100),
             ("HTTP/1.1 200 OK\r\n\r\n" + String(repeating: "a", count: 101), true, 100),
             ("SSH-2.0 nope\r\n\r\n", false, 100),

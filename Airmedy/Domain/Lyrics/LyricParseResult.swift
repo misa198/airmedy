@@ -1,5 +1,6 @@
 nonisolated protocol LyricsContentParser: Sendable {
     func parse(_ content: String, format: LyricsFormat) throws -> LyricParseResult
+    func detectAdditionalFormat(_ content: String) throws -> LyricsFormat?
     func indentTTML(_ content: String) throws -> String
 }
 
@@ -41,6 +42,10 @@ nonisolated struct LyricLine: Sendable, Equatable {
     var startTime = 0
     /// Not always the last word's end time.
     var endTime = 0
+
+    var hasTimedText: Bool {
+        endTime > startTime && words.contains { !$0.word.allSatisfy(\.isWhitespace) }
+    }
 
     var displayRomanization: String {
         if !romanLyric.isEmpty { return romanLyric }

@@ -39,6 +39,7 @@ nonisolated struct MobileSyncPeerVersion: Sendable, Equatable {
     var syncProtocols: ClosedRange<Int>
     /// Lowest build of the other side still accepted, used to refuse a broken release.
     var minimumPeerBuild: Int
+    var supportsExtendedLyrics = false
 
     /// `nil` when the session may open. A mobile without a declaration predates this check.
     static func incompatibility(desktop: Self, mobile: Self?) -> MobileSyncIncompatibility? {

@@ -128,6 +128,7 @@ dependencies {
     implementation(libs.markwon.tables)
     implementation(libs.markwon.tasklist)
     implementation(libs.androidsvg)
+    implementation(libs.okhttp)
     ksp(libs.room.compiler)
 
     testImplementation(libs.junit)

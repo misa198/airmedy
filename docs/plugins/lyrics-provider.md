@@ -12,16 +12,19 @@ Create a folder named `example-lyrics` and save this as `plugin.json`.
   "type": "lyrics_provider",
   "id": "example-lyrics",
   "name": "Example Lyrics",
+  "version": "1.0.0",
+  "homepage": "https://example.com/plugin",
   "entry": "main.lua",
   "allowed_hosts": ["lyrics.example.com"],
   "formats": ["LRC", "PLAIN_TEXT"]
 }
 ```
 
-- Keep `api_version`, `type` and `entry` as shown. Set `name` to a nonempty display name.
+- Keep `api_version`, `type` and `entry` as shown. Set `name` to a nonempty display name. Set `version` to a nonblank release string such as `1.0.0` to show it after the provider type on macOS and Android.
+- Set the optional `homepage` string to show an underlined link in Settings on macOS and Android. Use an HTTP or HTTPS URL with a host and no credentials. An omitted, `null` or invalid URL hides the link without disabling the plugin. This URL does not grant Lua network access.
 - Choose a stable, unique `id` matching `[a-z0-9][a-z0-9_-]{0,63}`. Airmedy reserves `lrc-red` and `lrclib`.
-- List at least one lowercase hostname in `allowed_hosts`. For a live provider, include the exact host of each GET and each redirect destination. Use bare hostnames without schemes, ports, paths or wildcards.
-- List the formats your provider returns, without duplicates. The accepted values are `TTML` (Timed Text Markup Language), `LRC` (timestamped lyric lines) and `PLAIN_TEXT`.
+- List at least one lowercase hostname in `allowed_hosts`. For a live provider, include the exact host of each request and each GET redirect destination. Use bare hostnames without schemes, ports, paths or wildcards.
+- List the formats your provider returns, without duplicates. The accepted values on macOS are `TTML`, `LQE` (Lyricify Quick Export), `LYS` (Lyricify Syllable), `YRC` (NetEase YRC), `QRC` (QQ QRC text), `SPL` (Salt Player Lyrics), `LRC`, `LYL` (Lyricify Lines), and `PLAIN_TEXT`. For example, to return QRC text, add `"QRC"` to `formats` in the manifest and set `format = "QRC"` on the returned row.
 
 Airmedy supports only **W3C TTML** and **Apple Music TTML**. If your source uses another TTML variant, convert its lyric content to one of these two forms before returning it with `format = "TTML"`.
 
@@ -62,12 +65,12 @@ Export both functions from the table returned by the script.
 
 | Function | Input | Return value |
 | --- | --- | --- |
-| `fetch(track)` | `title`, `artist`, `album`, `isrc` and `duration_seconds`. For artist metadata, Airmedy uses the first credited artist when available. | Up to three variants for one matched song, at most one per format. Use the ISRC, title, artist and duration to choose the recording before returning its variants. |
+| `fetch(track)` | `title`, `artist`, `album`, `isrc` and `duration_seconds`. For artist metadata, Airmedy uses the first credited artist when available. | Up to nine variants on macOS for one matched song, at most one per format. Use the ISRC, title, artist and duration to choose the recording before returning its variants. |
 | `search(query)` | `title` and `artist` from Find Lyrics, plus `isrc` and `duration_seconds` from the selected track. | Up to 50 candidates. Multiple recordings and formats can appear so the user can choose. |
 
 `title`, `artist`, `album` and `isrc` are strings when supplied. Handle empty metadata strings. `duration_seconds` is an integer in seconds. The input strings together are capped at 8 KiB.
 
-Both functions return a Lua array indexed consecutively from 1. Return `{}` for a clean miss. A Lua error or invalid row fails the entire call. Each row uses the following fields.
+Both functions return a Lua array indexed consecutively from 1. Return `{}` for a clean miss. A Lua error or invalid row structure fails the entire call. Both functions skip individual timed variants when the content does not match its declared format or contains no playable timed text. For example, if a call returns malformed TTML and valid LRC, Airmedy keeps the LRC. Each row uses the following fields.
 
 | Field | Contract |
 | --- | --- |
@@ -81,11 +84,11 @@ Airmedy ranks lyrics by the user's format order before provider priority. The ma
 
 ## Connect your service
 
-Replace the fixture lookup with your API's GET calls and map the response to the rows above. Call `host.get(url, headers)` inside `fetch` or `search`. It returns the status code and body. Encode query parameter values with `host.urlencode(value)` and decode JSON bodies with `host.json_decode(body)`. Handle your service's documented no-match response as `{}` and raise an error for an unexpected response. The bundled providers show exact lookup and search fallback. [LRCLIB](../../Airmedy/Resources/LyricsPlugins.bundle/lrclib/main.lua) · [lrc.red](../../Airmedy/Resources/LyricsPlugins.bundle/lrc-red/main.lua)
+Replace the fixture lookup with API calls inside `fetch` or `search` and map the response to the rows above. Encode query parameter values with `host.urlencode(value)` and decode JSON bodies with `host.json_decode(body)`. Handle your service's documented no-match response as `{}` and raise an error for an unexpected response. The bundled providers show exact lookup and search fallback. [LRCLIB](../../Airmedy/Resources/LyricsPlugins.bundle/lrclib/main.lua) · [lrc.red](../../Airmedy/Resources/LyricsPlugins.bundle/lrc-red/main.lua)
 
 | Host API | Behavior |
 | --- | --- |
-| `host.get(url, headers?)` | Accepts HTTPS and HTTP. URLs must omit credentials and explicit ports. The optional header table accepts `User-Agent` and `X-Client-Id`. Transport or policy failures raise Lua errors. |
+| `host.request(method, url, body?, headers?)` | Sends GET, POST, PUT, PATCH or DELETE over HTTPS or HTTP and returns the status and response body. See the [shared network contract](plugin.md#lua-runtime-and-network-access) for body, header and redirect rules. |
 | `host.json_decode(body)` | Converts JSON values to Lua values and raises an error on invalid JSON. JSON nulls become absent object fields or are skipped in arrays. |
 | `host.urlencode(value)` | Encodes a query parameter value. |
 | `host.base64_decode(value)`, `host.html_unescape(value)` | Decode Base64 or supported HTML character references. |

@@ -2,7 +2,7 @@ import Foundation
 import Network
 import Synchronization
 
-/// One plain-HTTP GET for a plugin over `NWConnection`.
+/// One plain-HTTP request for a plugin over `NWConnection`.
 ///
 /// App Transport Security governs the URL loading system only, so `URLSession` keeps ATS for the
 /// rest of the app while this client serves `http://` URLs that already passed the plugin's
@@ -20,13 +20,13 @@ nonisolated struct PlainHTTPPluginClient: Sendable {
     /// Port used for `http://` URLs; tests point it at a loopback server.
     var port: UInt16 = 80
 
-    func get(_ url: URL, headers: [String: String], deadline: ContinuousClock.Instant, limit: Int,
-             control: LuaCallControl) throws -> Response {
+    func send(_ method: PluginHTTPMethod, _ url: URL, body: Data?, headers: [String: String],
+              deadline: ContinuousClock.Instant, limit: Int, control: LuaCallControl) throws -> Response {
         guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false), components.scheme == "http",
               let host = components.host, !host.isEmpty, let nwPort = NWEndpoint.Port(rawValue: port) else {
             throw LyricsPluginError("unsupported HTTP scheme")
         }
-        let request = try Self.request(components: components, host: host, headers: headers)
+        let request = try Self.request(components: components, host: host, headers: headers, method: method, body: body)
         let exchange = Exchange(limit: limit)
         let connection = NWConnection(host: NWEndpoint.Host(host), port: nwPort, using: .tcp)
         let queue = DispatchQueue(label: "airmedy.lyrics.plain-http")
@@ -73,7 +73,8 @@ nonisolated struct PlainHTTPPluginClient: Sendable {
         }
     }
 
-    static func request(components: URLComponents, host: String, headers: [String: String]) throws -> Data {
+    static func request(components: URLComponents, host: String, headers: [String: String],
+                        method: PluginHTTPMethod = .get, body: Data? = nil) throws -> Data {
         var target = components.percentEncodedPath.isEmpty ? "/" : components.percentEncodedPath
         if let query = components.percentEncodedQuery { target += "?" + query }
         var fields = [("Host", host), ("User-Agent", "Airmedy/1.0")]
@@ -85,30 +86,40 @@ nonisolated struct PlainHTTPPluginClient: Sendable {
             }
         }
         fields += [("Accept-Encoding", "identity"), ("Connection", "close")]
+        if method != .get { fields.append(("Content-Length", String(body?.count ?? 0))) }
         let unsafe: (Character) -> Bool = { $0 == "\r" || $0 == "\n" || $0 == "\r\n" || $0 == "\0" }
         guard !target.contains(where: { unsafe($0) || $0 == " " }),
               fields.allSatisfy({ !$0.0.contains(where: unsafe) && !$0.0.contains(":") && !$0.1.contains(where: unsafe) }) else {
             throw LyricsPluginError("invalid plugin HTTP request")
         }
-        let text = "GET \(target) HTTP/1.1\r\n" + fields.map { "\($0.0): \($0.1)\r\n" }.joined() + "\r\n"
-        return Data(text.utf8)
+        let text = "\(method.rawValue) \(target) HTTP/1.1\r\n" + fields.map { "\($0.0): \($0.1)\r\n" }.joined() + "\r\n"
+        var request = Data(text.utf8)
+        if let body { request.append(body) }
+        return request
     }
 
     /// Parses a complete response, nil while more bytes are needed. `atEnd` means the peer closed.
     static func parse(_ raw: Data, atEnd: Bool, limit: Int) throws -> Response? {
         let bytes = [UInt8](raw)
-        guard let headerEnd = find([13, 10, 13, 10], in: bytes, from: 0) else {
-            guard bytes.count <= maxHeaderBytes else { throw LyricsPluginError("HTTP headers too large") }
-            if atEnd { throw LyricsPluginError("HTTP response truncated") }
-            return nil
-        }
-        guard headerEnd <= maxHeaderBytes else { throw LyricsPluginError("HTTP headers too large") }
-        let lines = String(decoding: bytes[..<headerEnd], as: UTF8.self).components(separatedBy: "\r\n")
-        let statusParts = lines[0].split(separator: " ", maxSplits: 2)
-        guard statusParts.count >= 2, statusParts[0].hasPrefix("HTTP/1."), statusParts[1].count == 3,
-              let status = Int(statusParts[1]), (100...599).contains(status) else {
-            throw LyricsPluginError("invalid HTTP response")
-        }
+        var bodyStart = 0
+        var lines: [String]
+        var status: Int
+        repeat {
+            guard let headerEnd = find([13, 10, 13, 10], in: bytes, from: bodyStart) else {
+                guard bytes.count <= maxHeaderBytes else { throw LyricsPluginError("HTTP headers too large") }
+                if atEnd { throw LyricsPluginError("HTTP response truncated") }
+                return nil
+            }
+            guard headerEnd <= maxHeaderBytes else { throw LyricsPluginError("HTTP headers too large") }
+            lines = String(decoding: bytes[bodyStart..<headerEnd], as: UTF8.self).components(separatedBy: "\r\n")
+            let statusParts = lines[0].split(separator: " ", maxSplits: 2)
+            guard statusParts.count >= 2, statusParts[0].hasPrefix("HTTP/1."), statusParts[1].count == 3,
+                  let code = Int(statusParts[1]), (100...599).contains(code), code != 101 else {
+                throw LyricsPluginError("invalid HTTP response")
+            }
+            status = code
+            bodyStart = headerEnd + 4
+        } while status < 200
         var fields: [String: String] = [:]
         for line in lines.dropFirst() {
             guard let colon = line.firstIndex(of: ":") else { throw LyricsPluginError("invalid HTTP header") }
@@ -116,9 +127,8 @@ nonisolated struct PlainHTTPPluginClient: Sendable {
             let value = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
             fields[name] = fields[name].map { "\($0), \(value)" } ?? value
         }
-        let bodyStart = headerEnd + 4
         let response = { (body: Data) in Response(status: status, location: fields["location"], body: body) }
-        if (100...199).contains(status) || status == 204 || status == 304 { return response(Data()) }
+        if status == 204 || status == 304 { return response(Data()) }
 
         if let encoding = fields["transfer-encoding"] {
             guard encoding.lowercased() == "chunked" else { throw LyricsPluginError("unsupported HTTP transfer encoding") }
@@ -131,7 +141,7 @@ nonisolated struct PlainHTTPPluginClient: Sendable {
                 }
                 let sizeText = String(decoding: bytes[offset..<lineEnd], as: UTF8.self)
                     .split(separator: ";", maxSplits: 1).first.map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
-                guard !sizeText.isEmpty, sizeText.count <= 8, let size = Int(sizeText, radix: 16) else {
+                guard !sizeText.isEmpty, sizeText.count <= 8, let size = Int(sizeText, radix: 16), size >= 0 else {
                     throw LyricsPluginError("invalid HTTP chunk")
                 }
                 offset = lineEnd + 2

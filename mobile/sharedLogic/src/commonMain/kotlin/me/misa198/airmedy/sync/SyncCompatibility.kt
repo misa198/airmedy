@@ -19,12 +19,12 @@ object SyncCompatibility {
 
     /**
      * MQTT 3.1.1 CONNECT user name for the sync session, e.g.
-     * `airmedy-sync;build=13;sync=1-1;min_peer_build=0;app=1.3.0`. The desktop ignores unknown keys.
+     * `airmedy-sync;build=13;sync=1-1;min_peer_build=0;app=1.3.0;lyrics=extended`. The desktop ignores unknown keys.
      */
     fun hello(appVersion: String, build: Int): String {
         val app = appVersion.filter { it != ';' && it != '=' && it != '\r' && it != '\n' && it != '\u0000' }.take(MaxAppVersion)
         return "airmedy-sync;build=$build;sync=${SupportedSyncProtocols.first}-${SupportedSyncProtocols.last}" +
-            ";min_peer_build=$MinimumDesktopBuild;app=$app"
+            ";min_peer_build=$MinimumDesktopBuild;app=$app;lyrics=extended"
     }
 
     /** Maps the CONNACK return codes the desktop broker uses to refuse an incompatible session. */
