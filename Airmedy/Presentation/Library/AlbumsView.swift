@@ -35,6 +35,8 @@ struct AlbumsView: View {
     let playlists: PlaylistService?
     @Binding var destination: SidebarDestination
     let active: Bool
+    let gridScrollPosition: LibraryScrollPosition<Album.ID>
+    let listScrollPosition: LibraryScrollPosition<Album.ID>
 
     private enum Mode: String { case grid, list }
 
@@ -121,7 +123,8 @@ struct AlbumsView: View {
 
     private func grid(_ rows: [Album]) -> some View {
         VirtualGrid(artworkItems: rows,
-                    configuration: CellConfiguration(palette: palette, locale: locale, reduceMotion: reduceMotion)) { cell, album in
+                    configuration: CellConfiguration(palette: palette, locale: locale, reduceMotion: reduceMotion),
+                    scrollPosition: active ? gridScrollPosition : nil) { cell, album in
             cell.configure(album: album, palette: palette, locale: locale, library: library,
                            artwork: artwork, reduceMotion: reduceMotion, open: { destination = $0 },
                            play: { player.playAlbum(album.id) }, context: { openMenu(album, at: $0) })
@@ -153,6 +156,7 @@ struct AlbumsView: View {
                                      openMenu(album, at: point, onDismiss: onDismiss)
                                  },
                                  activatesOnClick: true, selectsOnClick: false,
+                                 scrollPosition: active ? listScrollPosition : nil,
                                  makeCell: { _ in AlbumListCell() }, layoutCell: { $0.columns = layout }) { cell, album, index in
                         cell.configure(album, index: index, compact: compact, palette: palette, locale: locale, library: library,
                                        cache: artwork, open: { destination = $0 }, play: { player.playAlbum(album.id) })

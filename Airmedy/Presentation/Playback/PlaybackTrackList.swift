@@ -7,10 +7,22 @@ struct PlaybackTrackList: View {
     @State private var query = ""
     @State private var display: (input: DisplayInput, rows: [Track])?
     @State private var revision: Int?
+    @State private var waitsForTracks: Bool
     @Binding var destination: SidebarDestination
     let model: PlaybackModel
     let library: LibraryService?
     let playlists: PlaylistService?
+    let scrollPosition: LibraryScrollPosition<Track.ID>
+
+    init(destination: Binding<SidebarDestination>, model: PlaybackModel, library: LibraryService?,
+         playlists: PlaylistService?, scrollPosition: LibraryScrollPosition<Track.ID>) {
+        _destination = destination
+        self.model = model
+        self.library = library
+        self.playlists = playlists
+        self.scrollPosition = scrollPosition
+        _waitsForTracks = State(initialValue: scrollPosition.anchor != nil)
+    }
 
     private var options: TrackTableOptions {
         (try? JSONDecoder().decode(TrackTableOptions.self, from: preference)) ?? TrackTableOptions()
@@ -18,7 +30,7 @@ struct PlaybackTrackList: View {
 
     var body: some View {
         let options = options
-        let input = DisplayInput(tracks: model.library, query: query, sort: options.sort,
+        let input = DisplayInput(tracks: waitsForTracks ? nil : model.library, query: query, sort: options.sort,
                                  descending: options.descending, locale: locale)
         let rows = input.usesLibraryOrder ? input.tracks : displayedRows(for: input)
         LibraryPageLayout(title: Text("sidebar.tracks"), separatorOpacity: 0.6, actions: {
@@ -29,8 +41,8 @@ struct PlaybackTrackList: View {
             if let rows, !rows.isEmpty || !model.loading {
                 TrackTable(tracks: rows, model: model, library: library, compact: compact,
                            options: Binding(get: { self.options }, set: save), isQueue: false, playlists: playlists,
-                           open: { destination = $0 })
-            } else if model.loading || input.tracks != nil {
+                           scrollPosition: scrollPosition, open: { destination = $0 })
+            } else if waitsForTracks || model.loading || input.tracks != nil {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
@@ -42,7 +54,9 @@ struct PlaybackTrackList: View {
             }
         }
         .task(id: revision) {
-            if revision != nil || library == nil { await model.refreshTracks() }
+            guard revision != nil || library == nil else { return }
+            await model.refreshTracks()
+            if !Task.isCancelled { waitsForTracks = false }
         }
         .task(id: input) {
             guard let tracks = input.tracks, !input.usesLibraryOrder else { return }

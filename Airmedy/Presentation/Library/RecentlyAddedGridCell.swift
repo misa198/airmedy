@@ -3,9 +3,10 @@ import ImageIO
 import SwiftUI
 
 extension VirtualGrid where Cell == RecentlyAddedGridCell {
-    init(artworkItems: [Item], configuration: Configuration, configureCell: @escaping (Cell, Item) -> Void) {
+    init(artworkItems: [Item], configuration: Configuration, scrollPosition: LibraryScrollPosition<Item.ID>? = nil,
+         configureCell: @escaping (Cell, Item) -> Void) {
         self.init(items: artworkItems, minimumWidth: 180, horizontalGap: 24, verticalGap: 40, inset: 24,
-                  itemHeight: { $0 + 68 }, configuration: configuration,
+                  itemHeight: { $0 + 68 }, configuration: configuration, scrollPosition: scrollPosition,
                   endDisplay: { $0.endDisplay() }, configureCell: configureCell)
     }
 }
