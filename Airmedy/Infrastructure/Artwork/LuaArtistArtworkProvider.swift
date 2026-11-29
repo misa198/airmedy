@@ -15,6 +15,7 @@ nonisolated struct ArtistArtworkPluginManifest: Decodable, Sendable {
     let id: String
     let name: String
     let version: String?
+    let homepage: String?
     let entry: String
     let allowedHosts: [String]
     let imageHosts: [String]?
@@ -22,7 +23,7 @@ nonisolated struct ArtistArtworkPluginManifest: Decodable, Sendable {
     let rateLimits: [String: HostRateLimit]?
 
     private enum CodingKeys: String, CodingKey {
-        case apiVersion = "api_version", type, id, name, version, entry, allowedHosts = "allowed_hosts"
+        case apiVersion = "api_version", type, id, name, version, homepage, entry, allowedHosts = "allowed_hosts"
         case requiresMusicBrainz = "requires_musicbrainz"
         case rateLimits = "rate_limits"
         case imageHosts = "image_hosts"

@@ -458,4 +458,6 @@
     <string name="sync_local_network_description">Allow local network access to find, pair with, and sync your desktop. Offline playback remains available.</string>
     <string name="sync_local_network_allow">Allow access</string>
     <string name="sync_local_network_settings">Open app settings</string>
+    <string name="lyrics_plugin_homepage">Homepage</string>
+    <string name="lyrics_plugin_open_homepage">Open %1$s homepage</string>
 </resources>

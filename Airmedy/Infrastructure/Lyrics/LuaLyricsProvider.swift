@@ -10,12 +10,13 @@ nonisolated struct LyricsPluginManifest: Decodable, Sendable {
     var id: String
     var name: String
     var version: String?
+    var homepage: String?
     var entry: String
     var allowedHosts: [String]
     var formats: [String]
 
     private enum CodingKeys: String, CodingKey {
-        case apiVersion = "api_version", type, id, name, version, entry, allowedHosts = "allowed_hosts", formats
+        case apiVersion = "api_version", type, id, name, version, homepage, entry, allowedHosts = "allowed_hosts", formats
     }
 
     var supportedFormats: [LyricsFormat] { formats.compactMap(LyricsFormat.init(rawValue:)) }

@@ -21,6 +21,7 @@ actor FileArtistArtworkPluginStore: ArtistArtworkPluginStore {
             let provider = try await loadProvider(id: id)
             plugin.name = provider.name
             plugin.version = provider.manifest.version
+            plugin.homepage = provider.manifest.homepage
             plugin.status = .ready
         } catch let error as POSIXError where error.code == .ENOENT {
             plugin.status = .missing

@@ -78,6 +78,7 @@ internal data class LyricsPluginManifest(
     @SerialName("allowed_hosts") val allowedHosts: List<String>,
     val formats: List<LyricsFormat>,
     @SerialName("version") private val versionValue: JsonPrimitive? = null,
+    val homepage: String? = null,
 ) {
     val version: String? get() = versionValue?.content
 
@@ -144,7 +145,7 @@ internal class AndroidLyricsPluginStore(
             val installation = installationId()
             LyricsPluginInspection(
                 info.copy(name = manifest.name, status = LyricsPluginStatus.Ready,
-                    formats = manifest.formats, version = manifest.version),
+                    formats = manifest.formats, version = manifest.version, homepage = validPluginHomepage(manifest.homepage)),
             ) { query, fetch -> runtime.lookup(manifest, script, installation, query, fetch) }
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -345,3 +346,9 @@ private fun inflateZipEntry(archive: ByteArray, start: Int, compressedSize: Int,
 private fun safeArchivePath(name: String): Boolean =
     name.isNotEmpty() && !name.startsWith("/") && '\\' !in name && '\u0000' !in name &&
         name.split('/').all { it.isNotEmpty() && it != "." && it != ".." }
+
+internal fun validPluginHomepage(value: String?): String? {
+    if (value == null) return null
+    val uri = runCatching { java.net.URI(value) }.getOrNull() ?: return null
+    return value.takeIf { uri.scheme?.lowercase() in setOf("http", "https") && !uri.host.isNullOrEmpty() && uri.userInfo == null }
+}

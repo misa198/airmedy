@@ -53,6 +53,7 @@ data class LyricsPluginInfo(
     val formats: List<LyricsFormat> = emptyList(),
     val error: String? = null,
     val version: String? = null,
+    val homepage: String? = null,
 )
 
 data class LyricsPluginQuery(

@@ -40,6 +40,7 @@ class AndroidLyricsPluginsTest {
         val info = store.inspect("custom").info
         assertEquals(LyricsPluginStatus.Ready, info.status)
         assertEquals("2.3.4-beta.1", info.version)
+        assertEquals("https://example.com/project", info.homepage)
         assertThrows(IllegalArgumentException::class.java) { runBlocking { store.install(zip()) } }
         assertThrows(IllegalArgumentException::class.java) { runBlocking { store.install(zip(manifest("lrclib"))) } }
         assertThrows(IllegalArgumentException::class.java) { runBlocking { store.remove("lrclib") } }
@@ -50,6 +51,16 @@ class AndroidLyricsPluginsTest {
         assertEquals(LyricsPluginStatus.Invalid, store.inspect("custom").info.status)
         store.remove("custom")
         assertFalse(Files.exists(root.resolve("custom")))
+    }
+
+    @Test
+    fun homepageAcceptsOnlyWebUrlsWithoutCredentials() {
+        assertEquals("https://example.com/path", validPluginHomepage("https://example.com/path"))
+        assertEquals("http://example.com", validPluginHomepage("http://example.com"))
+        for (value in listOf("", "file:///tmp/file", "https://", "https://user@example.com", "https://bad host")) {
+            assertEquals(null, validPluginHomepage(value))
+        }
+        assertEquals(null, validPluginHomepage(null))
     }
 
     @Test
@@ -414,7 +425,7 @@ class AndroidLyricsPluginsTest {
     }.toByteArray()
 
     private fun manifest(id: String = "custom") =
-        """{"api_version":1,"type":"lyrics_provider","id":"$id","name":"Test","version":"2.3.4-beta.1","entry":"main.lua","allowed_hosts":["example.com"],"formats":["LRC"]}"""
+        """{"api_version":1,"type":"lyrics_provider","id":"$id","name":"Test","version":"2.3.4-beta.1","homepage":"https://example.com/project","entry":"main.lua","allowed_hosts":["example.com"],"formats":["LRC"]}"""
             .encodeToByteArray()
 
     private val metadataOnly = object : LyricsPluginRuntime {

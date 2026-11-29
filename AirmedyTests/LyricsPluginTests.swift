@@ -91,6 +91,16 @@ final class LyricsPluginTests: XCTestCase {
     func testLegacyManifestWithoutVersionStillLoads() async throws {
         let provider = try await plugin(validScript)
         XCTAssertNil(provider.manifest.version)
+        XCTAssertNil(provider.manifest.homepage)
+    }
+
+    func testPluginHomepageLinks() async throws {
+        let provider = try await plugin(validScript) { $0["homepage"] = "https://example.com/project" }
+        XCTAssertEqual(provider.manifest.homepage, "https://example.com/project")
+        XCTAssertNotNil(pluginHomepageURL(provider.manifest.homepage))
+        for value in ["", "file:///tmp/file", "https://", "https://user@example.com"] {
+            XCTAssertNil(pluginHomepageURL(value))
+        }
     }
 
     func testLoaderRejectsInvalidManifestsAndScripts() async throws {
@@ -813,7 +823,7 @@ final class LyricsPluginTests: XCTestCase {
         var ids: [String] = []
         for (id, name, formats) in [("lrc-red", "lrc.red", [LyricsFormat.lrc, .ttml, .plainText]), ("lrclib", "LRCLIB", [.plainText, .lrc])] {
             let inspection = await store.inspect(id: id)
-            XCTAssertEqual(inspection.plugin, LyricsPlugin(id: id, name: name, version: "1.0.0", bundled: true, formats: formats, status: .ready))
+            XCTAssertEqual(inspection.plugin, LyricsPlugin(id: id, name: name, version: "1.0.0", homepage: "https://github.com/misa198/airmedy", bundled: true, formats: formats, status: .ready))
             ids.append(try XCTUnwrap(inspection.provider as? LuaLyricsProvider).installationID)
             await assertThrows { try await store.remove(id: id) }
         }

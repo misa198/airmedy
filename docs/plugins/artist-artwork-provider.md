@@ -13,6 +13,7 @@ Create a folder named `example-artist-artwork` and save this as `plugin.json`.
   "id": "example-artist-artwork",
   "name": "Example Artist Artwork",
   "version": "1.0.0",
+  "homepage": "https://example.com/plugin",
   "entry": "main.lua",
   "allowed_hosts": ["api.example.com"],
   "image_hosts": ["images.example.com"],
@@ -28,6 +29,7 @@ Create a folder named `example-artist-artwork` and save this as `plugin.json`.
 | `api_version`, `type`, `entry` | Required values `1`, `artist_artwork_provider` and `main.lua`. |
 | `id`, `name` | Choose a stable, unique ID matching `[a-z0-9][a-z0-9_-]{0,63}` and a nonblank display name. Airmedy reserves `wikimedia`. |
 | `version` | Optional nonblank release string displayed after the provider type in Settings. Omission or `null` leaves the version hidden. |
+| `homepage` | Optional string shown as an underlined link in Settings. Use an HTTP or HTTPS URL with a host and no credentials. Omission, `null` or an invalid URL hides the link without disabling the plugin. It does not grant Lua network access. |
 | `allowed_hosts` | Required nonempty array of exact lowercase hostnames for Lua HTTP requests, including GET redirect destinations. |
 | `image_hosts` | Optional array of exact lowercase hostnames for image downloads by Airmedy, including redirect destinations. Omit it to use `allowed_hosts` for image downloads. An empty array permits no image downloads. |
 | `requires_musicbrainz` | Optional Boolean, default `false`. Enable it if your search depends on identity or relations resolved through MusicBrainz. |
