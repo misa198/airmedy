@@ -23,7 +23,11 @@ class LyricsPluginServiceTest {
         val service = LyricsPluginService(store, settings)
 
         assertEquals(listOf("lrc-red", "lrclib"), service.list().map { it.id })
-        assertEquals(listOf(LyricsFormat.TTML, LyricsFormat.LRC, LyricsFormat.PLAIN_TEXT), service.preferences().formats)
+        assertEquals(
+            listOf(LyricsFormat.TTML, LyricsFormat.LQE, LyricsFormat.LYS, LyricsFormat.YRC, LyricsFormat.QRC,
+                LyricsFormat.SPL, LyricsFormat.LRC, LyricsFormat.LYL, LyricsFormat.PLAIN_TEXT),
+            service.preferences().formats,
+        )
         service.install(byteArrayOf())
         assertEquals(LyricsProviderPreference("custom", true), settings.value.providers.last())
         service.updatePreferences(settings.value.copy(
@@ -87,22 +91,22 @@ class LyricsPluginServiceTest {
     }
 
     @Test
-    fun preservesLegacyFormatOrderAndDefaultsToAllEnabled() {
+    fun preservesLegacyFormatOrder() {
         val legacy = """{"formats":["LRC","TTML","PLAIN_TEXT"]}"""
-        val preferences = Json.decodeFromString<LyricsPluginPreferences>(legacy)
-        assertEquals(listOf(LyricsFormat.LRC, LyricsFormat.TTML, LyricsFormat.PLAIN_TEXT), preferences.formats)
-        assertTrue(preferences.disabledFormats.isEmpty())
-
-        val updated = preferences.copy(disabledFormats = setOf(LyricsFormat.TTML))
-        assertEquals(updated, Json.decodeFromString<LyricsPluginPreferences>(Json.encodeToString(updated)))
+        val preferences = Json.decodeFromString<LyricsPluginPreferences>(legacy).completeFormats()
+        assertEquals(
+            listOf(LyricsFormat.LRC, LyricsFormat.TTML, LyricsFormat.PLAIN_TEXT, LyricsFormat.LQE, LyricsFormat.LYS,
+                LyricsFormat.YRC, LyricsFormat.QRC, LyricsFormat.SPL, LyricsFormat.LYL),
+            preferences.formats,
+        )
     }
 
     @Test
-    fun excludesDisabledProvidersAndFormatsWithoutLosingTheirOrder() = runTest {
+    fun excludesDisabledProvidersAndRanksAllFormatsInSavedOrder() = runTest {
         val settings = Settings(withOther())
         val store = Store(mapOf(
-            "lrc-red" to provider(LyricsFormat.TTML) { error("Disabled format must not trigger lookup") },
-            "lrclib" to provider(LyricsFormat.LRC) { lyric(LyricsFormat.TTML) + lyric(LyricsFormat.LRC) },
+            "lrc-red" to provider(LyricsFormat.TTML) { lyric(LyricsFormat.TTML) },
+            "lrclib" to provider(LyricsFormat.LRC) { lyric(LyricsFormat.LRC) },
             "other" to provider(LyricsFormat.LRC) { error("Disabled provider must not trigger lookup") },
         ))
         val service = LyricsPluginService(store, settings)
@@ -110,18 +114,13 @@ class LyricsPluginServiceTest {
         service.updatePreferences {
             it.copy(
                 providers = it.providers.map { provider -> provider.copy(enabled = provider.id != "other") },
-                formats = formats,
-                disabledFormats = setOf(LyricsFormat.TTML),
+                formats = (formats + LyricsFormat.entries).distinct(),
             )
         }
         val query = LyricsPluginQuery("Song")
-        assertEquals(listOf("lrclib-synced"), service.fetch(query).map { it.source })
-        assertEquals(listOf("lrclib-synced"), service.search(query).map { it.source })
-
-        service.updatePreferences { it.copy(disabledFormats = LyricsFormat.entries.toSet()) }
-        assertEquals(emptyList(), service.fetch(query))
-        assertEquals(emptyList(), service.search(query))
-        assertEquals(formats, service.preferences().formats)
+        assertEquals("lrclib-synced", service.fetch(query).first().source)
+        assertEquals(listOf("lrclib-synced", "lrc-red-ttml"), service.search(query).map { it.source })
+        assertEquals(formats, service.preferences().formats.take(formats.size))
     }
 
     @Test
@@ -134,7 +133,7 @@ class LyricsPluginServiceTest {
         val service = LyricsPluginService(store, settings)
         val search = async { service.search(LyricsPluginQuery("Song")) }
         delay(10)
-        service.updatePreferences(settings.value.copy(formats = listOf(LyricsFormat.LRC, LyricsFormat.TTML, LyricsFormat.PLAIN_TEXT)))
+        service.updatePreferences(settings.value.copy(formats = listOf(LyricsFormat.LRC) + LyricsFormat.entries.filterNot { it == LyricsFormat.LRC }))
         assertEquals(listOf("lrclib", "lrclib", "lrc-red"), search.await().map { it.providerName })
         assertEquals(listOf("1", "2", ""), search.await().map { it.id })
     }

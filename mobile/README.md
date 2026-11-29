@@ -95,11 +95,11 @@ from the release date. See the [macOS date rules](../catalog/metadata/README.md)
 and the [macOS sync contract](../catalog/mobile-sync/README.md).
 
 Desktop lyric documents are `{track_id, content, source, format, meta}`.
-Android keeps them as a shared `Lyric` with its `format` (`TTML`, `LRC`,
-`PLAIN_TEXT`; empty or unknown stays untagged) and `meta.credit`. Provider
-lyrics are stored untagged. `PrepareLyrics` in shared logic ports the macOS
-`LyricsService.playbackContent` rules and the macOS LRC and TTML parsers,
-timeline and auxiliary tracks; see [Lyrics](#lyrics).
+Android keeps the explicit format and `meta.credit` in the shared `Lyric`.
+Empty and unknown format strings stay untagged. Android advertises support for
+SPL, YRC, QRC, LYL, LYS and LQE in its sync hello so current desktops can include
+these formats in snapshots. For example, a selected `Song.yrc` syncs as `YRC`.
+See the [sync contract](../catalog/mobile-sync/README.md#wire-authorization-and-acknowledgements) and [Lyrics](#lyrics).
 
 On Android 17 and newer, open Sync Settings and allow local network access
 before pairing or connecting to a desktop. If permission is permanently denied,
@@ -278,8 +278,7 @@ feature-specific Android host or UI test task.
 
 `AirmedyApplication.lyricsPlugins` exposes the shared `LyricsPluginService` on
 Android. It lists, installs, uninstalls, enables and reorders desktop API v1
-providers, and returns ranked raw TTML, LRC and plain-text variants from fetch
-and search. Plugin ZIPs follow the macOS rules in
+providers, and returns ranked variants in their declared format from fetch and search. Plugin ZIPs follow the macOS rules in
 [lyrics plugin contract](../catalog/lyrics-plugins/README.md#zip-layout-and-api-v1).
 Android reads the ZIP central directory and validates file types, paths, sizes
 and checksums before staging files. The root pair of `plugin.json` and `main.lua`
@@ -292,13 +291,16 @@ bundle. The shared C sandbox runs the same scripts through Android JNI. CMake
 uses the repository's checksum-verified Lua 5.4.7 setup when sources are missing.
 
 The service stores Android plugin files and an installation ID under
-`filesDir/plugins/lyrics`, with independent ordering and enablement in Lyrics
-DataStore. In Lyrics Settings, the Providers and Formats cards toggle entries
-and change priority via the grip next to each switch. **Install plugin** at the
-bottom of the Providers card opens Android's file picker for a plugin ZIP.
-An installed provider appears enabled at the end of the list. Both lists start fully
-enabled. Provider priority defaults to lrc.red, then LRCLIB. Format
-priority defaults to TTML, LRC, then plain text.
+`filesDir/plugins/lyrics`. Lyrics DataStore keeps provider order and enablement
+as well as format priority. In Lyrics Settings, Providers can be enabled,
+disabled, and reordered. The Formats card uses its drag grips to set priority
+across all formats. **Install plugin** at the bottom of the Providers card
+opens Android's file picker for a plugin ZIP.
+An installed provider appears enabled at the end of the list. Bundled providers
+start enabled in this order: lrc.red, then LRCLIB. Format
+priority defaults to TTML, LQE, LYS, YRC, QRC, SPL, LRC, LYL, then plain text.
+Upgrades retain saved priorities and append newly supported formats in default order.
+Any format previously disabled participates at its saved priority.
 The player and Find Lyrics both use these preferences. Format priority comes
 before provider priority. Users upgrading from the old LRCLIB toggle keep that
 setting until plugin preferences are saved for the first time.
@@ -309,6 +311,9 @@ or Auto fetch is preferred. Automatic lookup caches the
 highest-ranked playable variant. Find Lyrics shows ranked candidates with
 provider and format and previews their lyric text. Edited search terms omit
 the original track's ISRC so providers can match the entered title and artist.
+Before ranking, the Lua adapter skips timed results whose content disagrees
+with their declared format or has no playable timing. A QRC result tagged as
+LYL is skipped while a valid QRC result from the same call stays available.
 A provider error leaves successful candidates available.
 
 The provider cache keeps the source, explicit format, and credit with the lyric
@@ -333,23 +338,24 @@ cases, while the regular host tests cover adapter and service behavior.
 ## Lyrics
 
 The fullscreen lyrics panel follows the macOS fullscreen lyrics. Shared logic
-owns `LrcLyricsParser`, `TtmlLyricsParser` (with a DTD-free XML reader),
-`LyricsTimeline` and `LyricsAuxiliaryTracks`; Android owns presentation.
+owns the lyric parsers, timeline and auxiliary tracks. Android owns presentation.
 
-- Explicit formats parse as declared. Untagged text with a TTML root parses as
-  TTML; other untagged text tries LRC and falls back to plain text. Empty,
-  oversized (over 1 MiB), malformed or untimed tagged lyrics show the invalid
-  state.
+- Explicit formats parse as declared. For untagged text, playback recognizes a
+  TTML root, Lyricify headers and numeric timing signatures, then tries LRC.
+  Untagged text without usable timing falls back to plain text. Empty or oversized
+  input (over 1 MiB), invalid TTML and untimed explicitly timed formats show the
+  invalid state.
 - Rows are line groups (a background vocal joins its lead) plus interlude dots
   for gaps of 7 s or more. Opacity and blur fade with distance from the focused
   row; a line-timed active row scales 1.06. Duet lines align right, background
   vocals use 60% of the main size.
-- Karaoke sweep applies only to word-timed TTML, as on macOS; word-synced LRC
-  stays line-timed. In Playback Settings, Lyrics glow sits below Keep screen on
-  while viewing lyrics. It defaults to on and adds a glow to the sung region
-  when enabled.
+- Karaoke sweep applies to word-timed TTML, SPL and embedded LRC-family lyrics,
+  and to YRC, QRC, LYS and LQE. LYL and explicitly tagged LRC highlight by line.
+  In Playback Settings, Lyrics glow sits below Keep screen on while viewing lyrics.
+  It defaults to on and adds a glow to the sung region when enabled.
 - Translations and romanizations come from the lyric (TTML head or inline
-  content, LRC follow-up lines). The fullscreen languages button selects one
+  content, LRC follow-up lines, or LQE sections matched by line start time).
+  The fullscreen languages button selects one
   of each; the choice carries across tracks. Word-timed romanization aligns
   under each word.
 - Follow mode anchors the focused row 40dp from the top, below a 32dp top fade (96dp at the bottom), with staggered

@@ -1168,7 +1168,13 @@ final class LyricsPlaybackTests: XCTestCase {
                                                    settings: LocalLyricsSettings(preferLocal: false),
                                                    formats: LyricsPluginPreferences.defaultFormats)
         XCTAssertEqual(synced?.source, "local-spl")
-        XCTAssertEqual(synced.flatMap(LyricsService.mobileSyncFormat), .lrc)
+        XCTAssertEqual(synced.flatMap { LyricsService.mobileSyncFormat($0) }, .lrc)
+        XCTAssertEqual(synced.flatMap { LyricsService.mobileSyncFormat($0, supportsExtendedLyrics: true) }, .spl)
+        let extended = try await subject.storedLyric(track, libraryFolder: library,
+                                                     settings: LocalLyricsSettings(preferLocal: false),
+                                                     formats: LyricsPluginPreferences.defaultFormats,
+                                                     supportsExtendedLyrics: true)
+        XCTAssertEqual(extended?.format, .lqe)
         await store.close()
     }
 

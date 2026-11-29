@@ -139,26 +139,30 @@ internal fun LyricsPluginCards(
         label = stringResource(R.string.lyrics_plugin_formats),
         rows = preferences.formats.map { format ->
             val name = when (format) {
-                LyricsFormat.TTML -> "TTML"
-                LyricsFormat.LRC -> "LRC"
+                LyricsFormat.LQE -> stringResource(R.string.lyrics_format_lqe)
+                LyricsFormat.LYS -> stringResource(R.string.lyrics_format_lys)
+                LyricsFormat.YRC -> stringResource(R.string.lyrics_format_yrc)
+                LyricsFormat.QRC -> stringResource(R.string.lyrics_format_qrc)
+                LyricsFormat.LYL -> stringResource(R.string.lyrics_format_lyl)
                 LyricsFormat.PLAIN_TEXT -> stringResource(R.string.lyrics_format_plain_text)
+                else -> format.name
             }
-            PluginRow(format, name, format !in preferences.disabledFormats)
+            val extension = if (format == LyricsFormat.PLAIN_TEXT) "txt" else format.name.lowercase()
+            PluginRow(format, "$name (.$extension)")
         },
         enabled = !state.busy,
-        onToggle = { format, value -> onAction(LyricsPluginSettingsAction.ToggleFormat(format, value)) },
         onMove = { format, to -> onAction(LyricsPluginSettingsAction.MoveFormat(format, to)) },
     )
 }
 
-private data class PluginRow<T>(val id: T, val name: String, val checked: Boolean, val removable: Boolean = false)
+private data class PluginRow<T>(val id: T, val name: String, val checked: Boolean = true, val removable: Boolean = false)
 
 @Composable
 private fun <T> ReorderableLyricsCard(
     label: String,
     rows: List<PluginRow<T>>,
     enabled: Boolean,
-    onToggle: (T, Boolean) -> Unit,
+    onToggle: ((T, Boolean) -> Unit)? = null,
     onMove: (T, Int) -> Unit,
     onRemove: (T) -> Unit = {},
     footer: @Composable () -> Unit = {},
@@ -220,12 +224,14 @@ private fun <T> ReorderableLyricsCard(
                                 style = MaterialTheme.typography.bodyLarge,
                                 color = colors.textMain,
                             )
-                            Switch(
-                                checked = row.checked,
-                                onCheckedChange = { onToggle(row.id, it) },
-                                enabled = enabled && activeDrag == null,
-                                modifier = Modifier.semantics { contentDescription = row.name },
-                            )
+                            if (onToggle != null) {
+                                Switch(
+                                    checked = row.checked,
+                                    onCheckedChange = { onToggle(row.id, it) },
+                                    enabled = enabled && activeDrag == null,
+                                    modifier = Modifier.semantics { contentDescription = row.name },
+                                )
+                            }
                             Box(
                                 Modifier
                                     .size(48.dp)

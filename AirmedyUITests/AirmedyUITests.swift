@@ -1881,6 +1881,28 @@ final class AirmedyUITests: XCTestCase {
         XCTAssertTrue(choose.exists)
     }
 
+    func testLyricsFormatPriorityShowsFileExtensions() {
+        let app = XCUIApplication()
+        app.launchEnvironment["AIRMEDY_UI_TEST_PREFERENCES"] = "Airmedy.LyricsFormatLabels.\(UUID().uuidString)"
+        app.launchArguments = ["-AppleLanguages", "(en)", "-ApplePersistenceIgnoreState", "YES"]
+        app.launch()
+        defer { app.terminate() }
+
+        let settings = app.buttons["sidebar.settings"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 5))
+        settings.click()
+        app.buttons["settings.category.integrations"].click()
+
+        let formats = ["TTML", "LQE", "LYS", "YRC", "QRC", "SPL", "LRC", "LYL", "PLAIN_TEXT"]
+            .map { app.descendants(matching: .any)["settings.lyricsPlugins.reorder.\($0)"].firstMatch }
+        XCTAssertTrue(formats[0].waitForExistence(timeout: 5))
+        XCTAssertEqual(formats.map(\.label), [
+            "Reorder TTML (.ttml)", "Reorder Lyricify Quick Export (.lqe)", "Reorder Lyricify Syllable (.lys)",
+            "Reorder NetEase YRC (.yrc)", "Reorder QQ QRC (.qrc)", "Reorder SPL (.spl)", "Reorder LRC (.lrc)",
+            "Reorder Lyricify Lines (.lyl)", "Reorder Plain Text (.txt)"
+        ])
+    }
+
     func testLyricsFormatPrioritySavesReorderAcrossFormats() {
         let app = XCUIApplication()
         app.launchEnvironment["AIRMEDY_UI_TEST_PREFERENCES"] = "Airmedy.LyricsFormatPriority.\(UUID().uuidString)"

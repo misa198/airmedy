@@ -107,7 +107,7 @@ class IntegrationContentTest {
     }
 
     @Test
-    fun pluginCardsExposeSeparateProviderAndFormatSwitches() {
+    fun pluginCardsOnlyExposeSwitchesForProviders() {
         var installRequested = false
         val actions = showPluginCards(onInstall = { installRequested = true })
 
@@ -121,15 +121,14 @@ class IntegrationContentTest {
         assertTrue(installBounds.bottom < formats.fetchSemanticsNode().boundsInRoot.top)
         install.performClick()
         provider.performClick()
-        composeTestRule.onNodeWithContentDescription("TTML").assertIsOn().performClick()
+        composeTestRule.onNodeWithContentDescription("TTML").assertDoesNotExist()
+        composeTestRule.onNodeWithContentDescription("Reorder TTML (.ttml)").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Lyricify Quick Export (.lqe)").assertIsDisplayed()
 
         composeTestRule.runOnIdle {
             assertTrue(installRequested)
             assertEquals(
-                listOf(
-                    LyricsPluginSettingsAction.ToggleProvider("lrclib", false),
-                    LyricsPluginSettingsAction.ToggleFormat(LyricsFormat.TTML, false),
-                ),
+                listOf(LyricsPluginSettingsAction.ToggleProvider("lrclib", false)),
                 actions,
             )
         }
@@ -138,9 +137,9 @@ class IntegrationContentTest {
     @Test
     fun formatDragLocksHorizontalMovementAndStaysInFormatCard() {
         val actions = showPluginCards()
-        val handle = composeTestRule.onNodeWithContentDescription("Reorder TTML")
+        val handle = composeTestRule.onNodeWithContentDescription("Reorder TTML (.ttml)")
         val initial = handle.fetchSemanticsNode().boundsInRoot
-        val finalSlot = composeTestRule.onNodeWithContentDescription("Reorder Plain text").fetchSemanticsNode().boundsInRoot
+        val finalSlot = composeTestRule.onNodeWithContentDescription("Reorder Lyricify Syllable (.lys)").fetchSemanticsNode().boundsInRoot
         val provider = composeTestRule.onNodeWithContentDescription("Reorder LRCLIB")
         val providerBounds = provider.fetchSemanticsNode().boundsInRoot
         val moveDown = finalSlot.center.y - initial.center.y

@@ -34,8 +34,8 @@ class LyricsPluginSettingsViewModelTest {
             assertFalse(model.uiState.value.busy)
 
             settings.fail = true
-            model.dispatch(LyricsPluginSettingsAction.ToggleFormat(LyricsFormat.TTML, false))
-            assertEquals(setOf(LyricsFormat.TTML), model.uiState.value.preferences?.disabledFormats)
+            model.dispatch(LyricsPluginSettingsAction.MoveFormat(LyricsFormat.TTML, 1))
+            assertEquals(LyricsFormat.TTML, model.uiState.value.preferences?.formats?.get(1))
             runCurrent()
             assertEquals(settings.saved, model.uiState.value.preferences)
             assertEquals(LyricsPluginSettingsFailure.Save, model.uiState.value.failure)

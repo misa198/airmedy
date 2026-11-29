@@ -68,24 +68,23 @@ nonisolated struct LyricsService: Sendable {
         return settings.preferLocal ? (local ?? provider) : (provider ?? local)
     }
 
-    /// Resolves the lyric for mobile snapshots without provider lookups. Sidecar discovery
-    /// uses only formats understood by existing mobile clients.
+    /// Resolves stored lyrics using the formats supported by the destination client.
     func storedLyric(_ track: Track, libraryFolder: AccessibleFolder?, settings: LocalLyricsSettings,
-                     formats: [LyricsFormat]) async throws -> Lyric? {
+                     formats: [LyricsFormat], supportsExtendedLyrics: Bool = false) async throws -> Lyric? {
         let stored = try await repository.lyrics(for: track.id)
         let provider = stored.provider.flatMap { lyric -> Lyric? in
-            if let format = lyric.format, format.mobileFormat == nil { return nil }
+            if !supportsExtendedLyrics, let format = lyric.format, format.mobileFormat == nil { return nil }
             return lyric
         }
         if !settings.preferLocal, let provider { return provider }
         let local = try await localFiles.read(path: track.path, libraryFolder: libraryFolder, settings: settings,
-                                              formats: formats, includeMacOnlyFormats: false) ?? stored.embedded
+                                              formats: formats, includeMacOnlyFormats: supportsExtendedLyrics) ?? stored.embedded
         return settings.preferLocal ? (local ?? provider) : (provider ?? local)
     }
 
-    /// Uses the existing mobile format identifiers. Untagged TTML retains its explicit marker.
-    static func mobileSyncFormat(_ lyric: Lyric) -> LyricsFormat? {
-        if let format = lyric.format { return format.mobileFormat }
+    /// Untagged TTML retains its explicit marker. Older clients use the legacy format identifiers.
+    static func mobileSyncFormat(_ lyric: Lyric, supportsExtendedLyrics: Bool = false) -> LyricsFormat? {
+        if let format = lyric.format { return supportsExtendedLyrics ? format : format.mobileFormat }
         return hasTTMLRoot(lyric.content) ? .ttml : nil
     }
 

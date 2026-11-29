@@ -23,7 +23,6 @@ internal sealed interface LyricsPluginSettingsAction {
     data object Reload : LyricsPluginSettingsAction
     data object DismissInstallError : LyricsPluginSettingsAction
     data class ToggleProvider(val id: String, val enabled: Boolean) : LyricsPluginSettingsAction
-    data class ToggleFormat(val format: LyricsFormat, val enabled: Boolean) : LyricsPluginSettingsAction
     data class MoveProvider(val id: String, val to: Int) : LyricsPluginSettingsAction
     data class MoveFormat(val format: LyricsFormat, val to: Int) : LyricsPluginSettingsAction
     data class RemoveProvider(val id: String) : LyricsPluginSettingsAction
@@ -112,9 +111,6 @@ private fun LyricsPluginPreferences.applying(action: LyricsPluginSettingsAction)
         is LyricsPluginSettingsAction.RemoveProvider -> this
         is LyricsPluginSettingsAction.ToggleProvider -> copy(
             providers = providers.map { if (it.id == action.id) it.copy(enabled = action.enabled) else it },
-        )
-        is LyricsPluginSettingsAction.ToggleFormat -> copy(
-            disabledFormats = if (action.enabled) disabledFormats - action.format else disabledFormats + action.format,
         )
         is LyricsPluginSettingsAction.MoveProvider -> copy(
             providers = providers.moved(providers.indexOfFirst { it.id == action.id }, action.to),

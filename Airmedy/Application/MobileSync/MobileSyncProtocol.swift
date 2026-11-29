@@ -269,6 +269,7 @@ nonisolated enum MobileSyncHello {
         let app = String(peer.appVersion.filter { $0 != ";" && $0 != "=" }.prefix(maxAppVersion))
         return "\(prefix);build=\(peer.build);sync=\(peer.syncProtocols.lowerBound)-\(peer.syncProtocols.upperBound)"
             + ";min_peer_build=\(peer.minimumPeerBuild);app=\(app)"
+            + (peer.supportsExtendedLyrics ? ";lyrics=extended" : "")
     }
 
     static func decode(_ value: String?) -> MobileSyncPeerVersion? {
@@ -287,6 +288,7 @@ nonisolated enum MobileSyncHello {
         guard let minimum, minimum >= 0 else { return nil }
         let app = String(fields["app"] ?? "")
         guard app.utf8.count <= maxAppVersion, !app.contains(where: { "\0\r\n".contains($0) }) else { return nil }
-        return MobileSyncPeerVersion(appVersion: app, build: build, syncProtocols: low...high, minimumPeerBuild: minimum)
+        return MobileSyncPeerVersion(appVersion: app, build: build, syncProtocols: low...high,
+                                     minimumPeerBuild: minimum, supportsExtendedLyrics: fields["lyrics"] == "extended")
     }
 }

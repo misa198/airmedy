@@ -107,7 +107,7 @@ struct LyricsPluginsSettingsSection: View {
     private func formatName(_ format: LyricsFormat) -> String {
         var resource = format.displayName
         resource.locale = locale
-        return String(localized: resource)
+        return "\(String(localized: resource)) (.\(format.sidecarExtension))"
     }
 
     private func providerRow(_ provider: LyricsProviderPreference, index: Int, ids: [String]) -> some View {

@@ -6,7 +6,10 @@ import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resumeWithException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 internal class LuaPluginRuntime(
@@ -42,7 +45,12 @@ internal class LuaPluginRuntime(
                 )
             }
         require(!fetch || results.distinctBy { it.format }.size == results.size) { "Duplicate lyric format" }
-        return results
+        return withContext(Dispatchers.Default) {
+            results.filter { lyric ->
+                ensureActive()
+                PrepareLyrics.matchesFormat(lyric.content, lyric.format)
+            }
+        }
     }
 
     private suspend fun execute(
