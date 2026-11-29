@@ -112,9 +112,13 @@ struct ArtistArtworkPluginsSettingsSection: View {
                 Text(verbatim: plugin.name).font(.system(size: 14)).lineLimit(1)
                 HStack(spacing: 4) {
                     Text(verbatim: [kind, plugin.version].compactMap { $0 }.joined(separator: " · "))
-                    if !plugin.bundled || plugin.status != .ready {
+                    if plugin.status != .ready {
                         Text(verbatim: "·")
                         Text(LocalizedStringKey("settings.integrations.lyrics_plugins." + plugin.status.rawValue))
+                    }
+                    if let url = pluginHomepageURL(plugin.homepage) {
+                        Text(verbatim: "·")
+                        PluginHomepageLink(url: url)
                     }
                 }
                 .font(.system(size: 12))

@@ -1,6 +1,6 @@
 # Airmedy plugin development
 
-Airmedy for macOS uses Lua plugins to look up lyrics and artist artwork. These guides cover plugin API v1.
+Airmedy uses Lua plugins to look up lyrics on macOS and Android, and artist artwork on macOS. These guides cover plugin API v1.
 
 | Plugin type | What it provides |
 | --- | --- |
@@ -9,7 +9,7 @@ Airmedy for macOS uses Lua plugins to look up lyrics and artist artwork. These g
 
 ## Package and install
 
-Each plugin needs a `plugin.json` manifest and a `main.lua` script. The manifest declares the plugin type, identity and permitted network hosts. It can include a nonblank `version` string such as `1.0.0` for display in Settings. `api_version` selects the plugin API contract. The script returns a table with the functions for that plugin type. Use the relevant guide for a complete example.
+Each plugin needs a `plugin.json` manifest and a `main.lua` script. The manifest declares the plugin type, identity and permitted network hosts. It can include a nonblank `version` string such as `1.0.0` for display in Settings. An optional `homepage` string adds a link in Settings. `api_version` selects the plugin API contract. The script returns a table with the functions for that plugin type. Use the relevant guide for a complete example.
 
 Put both files at the ZIP root or together in one top-level folder. Use stored or deflated ZIP entries and regular files. The limits are 2 MiB for the ZIP, 256 entries, 1 MiB per expanded file, 8 MiB of expanded files in total and 16 KiB for `plugin.json`. Airmedy rejects symlinks, path traversal, case-insensitive duplicate file paths, encrypted entries and ZIP64. [ZIP validation](../../Airmedy/Infrastructure/Lyrics/LyricsPluginArchive.swift)
 

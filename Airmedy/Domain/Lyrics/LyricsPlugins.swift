@@ -72,6 +72,7 @@ nonisolated struct LyricsPlugin: Sendable, Equatable, Identifiable {
     var id: String
     var name: String
     var version: String?
+    var homepage: String? = nil
     var bundled: Bool
     var formats: [LyricsFormat] = []
     var status = Status.invalid

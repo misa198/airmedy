@@ -258,7 +258,7 @@ Android Settings uses a 20dp gap between sections.
 `ActionList` also reserves 12dp between row titles and custom trailing content,
 including switches, so wrapping labels cannot touch the control.
 
-Lyrics plugin cards place a switch and a 48dp reorder grip beside each name.
+Lyrics plugin cards place a switch and a 48dp reorder grip beside each name. Providers with a valid manifest homepage also have an inline Homepage link beside the version that opens the system browser.
 Below the provider name, the type appears first, followed by the manifest version when present.
 Only the grip starts a vertical drag. The dragged row stays within its card
 while neighboring rows slide aside. Dropping commits the order once, and

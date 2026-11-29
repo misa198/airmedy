@@ -122,8 +122,14 @@ struct LyricsPluginsSettingsSection: View {
                                       : "settings.integrations.lyrics_plugins.installed", locale: locale)
                     HStack(spacing: 4) {
                         Text(verbatim: [kind, plugin.version].compactMap { $0 }.joined(separator: " · "))
-                        Text(verbatim: "·")
-                        Text(LocalizedStringKey(Self.key + plugin.status.rawValue))
+                        if plugin.status != .ready {
+                            Text(verbatim: "·")
+                            Text(LocalizedStringKey(Self.key + plugin.status.rawValue))
+                        }
+                        if let url = pluginHomepageURL(plugin.homepage) {
+                            Text(verbatim: "·")
+                            PluginHomepageLink(url: url)
+                        }
                     }
                     .font(.system(size: 12))
                     .foregroundStyle(palette.muted)
@@ -155,5 +161,22 @@ struct LyricsPluginsSettingsSection: View {
             .disabled(model.saving)
             .accessibilityIdentifier("settings.lyricsPlugins.enabled.\(provider.id)")
         }
+    }
+}
+
+func pluginHomepageURL(_ value: String?) -> URL? {
+    guard let value, let components = URLComponents(string: value),
+          let scheme = components.scheme?.lowercased(), ["http", "https"].contains(scheme),
+          let host = components.host, !host.isEmpty, components.user == nil, components.password == nil,
+          let url = components.url else { return nil }
+    return url
+}
+
+struct PluginHomepageLink: View {
+    let url: URL
+    var body: some View {
+        Link(destination: url) { Text("Homepage").underline() }
+        .help(Text("settings.plugins.open_homepage"))
+        .accessibilityLabel(Text("settings.plugins.open_homepage"))
     }
 }

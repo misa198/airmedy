@@ -116,6 +116,7 @@ final class ArtistArtworkPluginTests: XCTestCase {
         XCTAssertEqual(installed.map(\.id), ["wikimedia", "a", "b"])
         XCTAssertEqual(installed.map(\.status), [.ready, .ready, .ready])
         XCTAssertEqual(installed.map(\.version), ["1.0.0", "2.3.4-beta.1", nil])
+        XCTAssertEqual(installed.first?.homepage, "https://github.com/misa198/airmedy")
         await assertThrows({ try await service.install(archive: a) }, contains: "already installed")
         let legacy = try SQLiteConnection(url: database)
         try legacy.run(#"UPDATE app_settings SET artist_artwork_providers='["a","b"]' WHERE id=1"#)

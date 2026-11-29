@@ -57,7 +57,7 @@ that can be uninstalled again.
 
 ## Lua API v1
 
-`plugin.json` declares the provider identity and its permitted Lua HTTP destinations. The optional `version` field is a nonblank release string displayed after the provider type in Settings. Omission or `null` leaves the version hidden.
+`plugin.json` declares the provider identity and its permitted Lua HTTP destinations. The optional `version` field is a nonblank release string displayed after the provider type in Settings. Omission or `null` leaves the version hidden. Optional `homepage` displays an external link in Settings for HTTP(S) URLs with a host and no credentials; invalid URLs leave the plugin usable. This link does not grant Lua network access.
 
 ```json
 {

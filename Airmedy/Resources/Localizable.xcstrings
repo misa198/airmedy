@@ -10745,6 +10745,9 @@
         }
       }
     },
+    "Homepage" : {
+
+    },
     "L" : {
 
     },
@@ -28311,9 +28314,6 @@
         }
       }
     },
-    "SPL" : {
-
-    },
     "settings.about.github" : {
       "localizations" : {
         "de" : {
@@ -43856,6 +43856,22 @@
         }
       }
     },
+    "settings.plugins.open_homepage" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open plugin homepage"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mở trang chủ plugin"
+          }
+        }
+      }
+    },
     "settings.remote.access_urls" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -47257,6 +47273,9 @@
           }
         }
       }
+    },
+    "SPL" : {
+
     },
     "storage.failed" : {
       "extractionState" : "manual",

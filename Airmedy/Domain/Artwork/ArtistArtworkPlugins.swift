@@ -6,6 +6,7 @@ nonisolated struct ArtistArtworkPlugin: Identifiable, Sendable {
     let id: String
     var name: String
     var version: String?
+    var homepage: String? = nil
     var bundled = false
     var enabled = true
     var status: Status = .invalid

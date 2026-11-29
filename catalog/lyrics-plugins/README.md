@@ -34,6 +34,7 @@ The ZIP reader accepts stored and deflated files, with limits of 2 MiB for the a
 | `api_version`, `type`, `entry` | Required values are the integer `1`, the string `lyrics_provider` and the string `main.lua`. |
 | `id`, `name` | The ID matches `[a-z0-9][a-z0-9_-]{0,63}` and must match the directory when loaded. The display name is a nonempty string. `lrc-red` and `lrclib` are reserved for the bundled providers. |
 | `version` | Optional nonblank release string displayed after the provider type in Settings. Omission or `null` leaves the version hidden. |
+| `homepage` | Optional web URL shown as an external link in Settings on macOS and Android. Only HTTP(S) URLs with a host and no credentials are shown; invalid URLs do not disable the plugin. It does not grant Lua network access. |
 | `allowed_hosts` | Nonempty array of lowercase host strings. Requests and redirects match a listed host exactly. |
 | `formats` | Nonempty array of distinct values from `TTML`, `LQE`, `LYS`, `YRC`, `QRC`, `SPL`, `LRC`, `LYL`, and `PLAIN_TEXT`. Every returned variant must use a declared format. |
 | `main.lua` | A text chunk that returns a table with callable `fetch` and `search` fields. Module initialization must succeed offline. Put network work inside the entry points. |
@@ -52,6 +53,7 @@ This manifest declares a custom provider that can return LRC and plain text. Rep
   "type": "lyrics_provider",
   "id": "example-lyrics",
   "name": "Example Lyrics",
+  "homepage": "https://example.com/plugin",
   "version": "1.0.0",
   "entry": "main.lua",
   "allowed_hosts": ["lyrics.example.com"],
