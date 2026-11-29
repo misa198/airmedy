@@ -7,6 +7,7 @@ struct LyricsPlaybackPanel<Header: View>: View {
     let selection: LyricsAuxiliarySelection
     let isVisible: Bool
     var immersive = false
+    var contentInsets = EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16)
     var preloadedLyrics: PlaybackLyricsPreparation?
     var onAuxiliaryTracksChange: (LyricsAuxiliaryTracks?) -> Void = { _ in }
     @ViewBuilder let header: (LyricsAuxiliaryMenu?) -> Header
@@ -53,8 +54,8 @@ struct LyricsPlaybackPanel<Header: View>: View {
                 }
             }
             .scrollIndicators(.never, axes: .vertical)
-            .padding(.leading, immersive ? 32 : 16)
-            .padding(.trailing, 16)
+            .padding(.leading, contentInsets.leading)
+            .padding(.trailing, contentInsets.trailing)
         }
         .overlay(alignment: .topTrailing) {
             if immersive { header(menu) }

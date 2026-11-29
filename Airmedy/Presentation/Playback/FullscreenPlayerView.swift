@@ -21,6 +21,8 @@ struct FullscreenPlayerView: View {
     let lyricsSelection: LyricsAuxiliarySelection
     let close: () -> Void
 
+    private let panelInsets = EdgeInsets(top: 0, leading: 32, bottom: 0, trailing: 16)
+
     var body: some View {
         let artworkMenu = CurrentTrackContextMenu(player: player, allowsFavorites: library != nil, playlists: playlists) {
             layout.destination = $0
@@ -43,6 +45,7 @@ struct FullscreenPlayerView: View {
                         let inset = min(48, halfWidth * 0.07)
                         let playerWidth = min(640, halfWidth - inset)
                         let panelWidth = min(896, halfWidth - inset)
+                        let lyricsWidth = panelWidth - panelInsets.leading - panelInsets.trailing
                         ZStack(alignment: .leading) {
                             FullscreenPlayerControls(player: player, windowSize: window.size, artworkMenu: artworkMenu) {
                                 layout.showTrackInfo(player?.snapshot.current)
@@ -56,6 +59,8 @@ struct FullscreenPlayerView: View {
                                     if panel == .queue {
                                         queuePanel
                                             .padding(.vertical, content.size.height * 0.05)
+                                            .padding(panelInsets)
+                                            .padding(.trailing, FullscreenLyricAppearance.scaleInset(for: lyricsWidth))
                                     } else {
                                         lyricsPanel
                                     }
@@ -215,6 +220,7 @@ struct FullscreenPlayerView: View {
             if let player, let lyrics {
                 LyricsPlaybackPanel(player: player, service: lyrics, selection: lyricsSelection,
                                     isVisible: hasSettled && layout.fullscreenPanel == .lyrics, immersive: true,
+                                    contentInsets: panelInsets,
                                     onAuxiliaryTracksChange: { auxiliaryTracks = $0 }) { _ in }
             } else {
                 Text("player.selectTrack")
