@@ -406,6 +406,8 @@
     <string name="lyrics_preferred_source">แหล่งข้อมูลที่ต้องการ</string>
     <string name="lyrics_glow">เอฟเฟกต์เรืองแสงเนื้อเพลง</string>
     <string name="lyrics_plugin_providers">ผู้ให้บริการ</string>
+    <string name="lyrics_plugin_bundled">ในตัว</string>
+    <string name="lyrics_plugin_installed">ติดตั้งแล้ว</string>
     <string name="lyrics_plugin_formats">รูปแบบ</string>
     <string name="lyrics_format_plain_text">ข้อความธรรมดา</string>
     <string name="lyrics_plugin_reorder">จัดลำดับ %1$s ใหม่</string>

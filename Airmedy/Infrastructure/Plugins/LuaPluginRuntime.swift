@@ -16,7 +16,7 @@ nonisolated enum LuaPluginRuntime {
         let host = LuaHost(policy: policy, http: http, control: control, trace: trace)
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
-                // Lua blocks in host.get and needs more stack than GCD gives.
+                // Lua blocks during HTTP calls and needs more stack than GCD gives.
                 let thread = Thread {
                     continuation.resume(with: Result {
                         try withState(host: host, installationID: installationID, validation: validation, execute: execute)
@@ -39,8 +39,8 @@ nonisolated enum LuaPluginRuntime {
             context: context.toOpaque(),
             should_stop: { context in LuaHost.from(context).control.shouldStop },
             transform: { context, kind, input, output in LuaHost.from(context).transform(kind, input, output) },
-            get: { context, url, names, values, count, status, output in
-                LuaHost.from(context).get(url, names, values, Int(count), status, output)
+            request: { context, method, url, body, names, values, count, status, output in
+                LuaHost.from(context).request(method, url, body, names, values, Int(count), status, output)
             },
             score: { context, title, artist, duration, wantTitle, wantArtist, wantDuration in
                 LuaHost.score(title, artist, duration, wantTitle, wantArtist, wantDuration)
@@ -129,29 +129,52 @@ private nonisolated final class LuaHost: Sendable {
         return true
     }
 
-    private static let allowedHeaders = ["user-agent": "User-Agent", "x-client-id": "X-Client-Id"]
+    private static let allowedHeaders = [
+        "user-agent": "User-Agent", "x-client-id": "X-Client-Id", "content-type": "Content-Type",
+    ]
 
-    func get(_ url: am_lua_bytes, _ names: UnsafePointer<am_lua_bytes>?, _ values: UnsafePointer<am_lua_bytes>?,
-             _ count: Int, _ status: UnsafeMutablePointer<Int>?, _ output: UnsafeMutablePointer<am_lua_owned>?) -> Bool {
+    func request(_ verb: am_lua_bytes, _ url: am_lua_bytes, _ payload: am_lua_bytes,
+                 _ names: UnsafePointer<am_lua_bytes>?, _ values: UnsafePointer<am_lua_bytes>?,
+                 _ count: Int, _ status: UnsafeMutablePointer<Int>?, _ output: UnsafeMutablePointer<am_lua_owned>?) -> Bool {
+        guard verb.length <= 6, let method = PluginHTTPMethod(rawValue: LuaPluginRuntime.string(verb)) else {
+            Self.write("unsupported plugin HTTP method", to: output)
+            return false
+        }
+        guard method != .get || payload.data == nil else {
+            Self.write("GET cannot have a request body", to: output)
+            return false
+        }
+        guard payload.length <= URLSessionLyricsPluginHTTP.maxRequestBytes else {
+            Self.write("HTTP request body too large", to: output)
+            return false
+        }
         var headers: [String: String] = [:]
         for index in 0..<count {
             let name = LuaPluginRuntime.string(names![index]).lowercased()
             let value = LuaPluginRuntime.string(values![index])
             guard let canonical = Self.allowedHeaders[name], !value.isEmpty, values![index].length <= 1024,
-                  !value.contains(where: { $0 == "\r" || $0 == "\n" || $0 == "\r\n" }) else {
+                  value.utf8.allSatisfy({ $0 == 9 || ($0 >= 32 && $0 != 127) }) else {
                 Self.write("invalid plugin HTTP header", to: output)
                 return false
             }
             headers[canonical] = value
+        }
+        let body = payload.data.map { _ in LuaPluginRuntime.data(payload) }
+        if body != nil, headers["Content-Type"] == nil {
+            headers["Content-Type"] = "application/octet-stream"
         }
         do {
             guard let target = URL(string: LuaPluginRuntime.string(url)) else {
                 throw LyricsPluginError("invalid URL")
             }
             try policy.check(target)
-            trace?("HTTP request GET \(target.absoluteString) headers=\(headers)")
-            let response = try http.get(target, headers: headers, policy: policy, control: control)
-            trace?("HTTP response GET \(target.absoluteString) status=\(response.status) bytes=\(response.body.count) body=\(String(decoding: response.body, as: UTF8.self).debugDescription)")
+            trace?("HTTP request \(method.rawValue) \(target.absoluteString) headers=\(headers)")
+            let response = try http.request(method, target, body: body, headers: headers, policy: policy, control: control)
+            if method == .get {
+                trace?("HTTP response GET \(target.absoluteString) status=\(response.status) bytes=\(response.body.count) body=\(String(decoding: response.body, as: UTF8.self).debugDescription)")
+            } else {
+                trace?("HTTP response \(method.rawValue) \(target.absoluteString) status=\(response.status) bytes=\(response.body.count)")
+            }
             guard response.body.count <= URLSessionLyricsPluginHTTP.maxResponseBytes else {
                 throw LyricsPluginError("HTTP response too large")
             }

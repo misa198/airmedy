@@ -12,7 +12,7 @@ import kotlinx.coroutines.launch
 
 internal data class LyricsPluginSettingsState(
     val preferences: LyricsPluginPreferences? = null,
-    val providerNames: Map<String, String> = emptyMap(),
+    val providers: Map<String, LyricsPluginInfo> = emptyMap(),
     val busy: Boolean = false,
     val failure: LyricsPluginSettingsFailure? = null,
 )
@@ -82,8 +82,8 @@ internal class LyricsPluginSettingsViewModel(private val service: LyricsPluginSe
 
     private suspend fun load(previous: LyricsPluginSettingsState) =
         recover(previous, LyricsPluginSettingsFailure.Load) {
-            val names = service.list().associate { it.id to it.name }
-            LyricsPluginSettingsState(service.preferences(), names)
+            val providers = service.list().associateBy { it.id }
+            LyricsPluginSettingsState(service.preferences(), providers)
         }
 
     private suspend fun recover(

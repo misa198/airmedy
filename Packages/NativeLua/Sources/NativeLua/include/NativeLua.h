@@ -39,8 +39,9 @@ typedef struct {
     /// Polled from an instruction hook; true interrupts the script.
     bool (*should_stop)(void *context);
     bool (*transform)(void *context, int kind, am_lua_bytes input, am_lua_owned *output);
-    bool (*get)(void *context, am_lua_bytes url, const am_lua_bytes *names, const am_lua_bytes *values,
-                int count, long *status, am_lua_owned *output);
+    bool (*request)(void *context, am_lua_bytes method, am_lua_bytes url, am_lua_bytes body,
+                    const am_lua_bytes *names, const am_lua_bytes *values, int count,
+                    long *status, am_lua_owned *output);
     double (*score)(void *context, am_lua_bytes title, am_lua_bytes artist, double duration,
                     am_lua_bytes want_title, am_lua_bytes want_artist, long long want_duration);
 } am_lua_host;
@@ -75,7 +76,7 @@ typedef enum {
 } am_lua_results_status;
 
 /// Opens base, table, string and math only, removes code loading and adds the `host` table.
-/// `validation` replaces the installation ID with a placeholder and makes `host.get` raise.
+/// `validation` replaces the installation ID with a placeholder and disables host HTTP calls.
 /// Returns NULL when the state cannot be allocated.
 am_lua *am_lua_open(const am_lua_host *host, am_lua_bytes installation_id, bool validation, size_t memory_limit);
 void am_lua_close(am_lua *state);

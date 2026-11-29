@@ -406,6 +406,8 @@
     <string name="lyrics_preferred_source">優先するソース</string>
     <string name="lyrics_glow">歌詞のグロー効果</string>
     <string name="lyrics_plugin_providers">提供元</string>
+    <string name="lyrics_plugin_bundled">内蔵</string>
+    <string name="lyrics_plugin_installed">インストール済み</string>
     <string name="lyrics_plugin_formats">形式</string>
     <string name="lyrics_format_plain_text">プレーンテキスト</string>
     <string name="lyrics_plugin_reorder">%1$s の順序を変更</string>

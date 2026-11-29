@@ -259,6 +259,7 @@ Android Settings uses a 20dp gap between sections.
 including switches, so wrapping labels cannot touch the control.
 
 Lyrics plugin cards place a switch and a 48dp reorder grip beside each name.
+Below the provider name, the type appears first, followed by the manifest version when present.
 Only the grip starts a vertical drag. The dragged row stays within its card
 while neighboring rows slide aside. Dropping commits the order once, and
 cancellation restores the original order. The grip offers accessible Move up

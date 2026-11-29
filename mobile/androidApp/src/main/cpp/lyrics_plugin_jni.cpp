@@ -17,7 +17,7 @@ struct Host {
     jclass byteArrayClass;
     jmethodID shouldStop;
     jmethodID transform;
-    jmethodID get;
+    jmethodID request;
     jmethodID score;
 };
 
@@ -83,21 +83,27 @@ bool transform(void *context, int kind, am_lua_bytes input, am_lua_owned *output
     return success;
 }
 
-bool get(void *context, am_lua_bytes url, const am_lua_bytes *names, const am_lua_bytes *values,
-         int count, long *status, am_lua_owned *output) {
-    if (url.length > (1u << 20)) return false;
+bool request(void *context, am_lua_bytes method, am_lua_bytes url, am_lua_bytes body,
+             const am_lua_bytes *names, const am_lua_bytes *values, int count,
+             long *status, am_lua_owned *output) {
+    if (method.length > 6 || url.length > (1u << 20) || body.length > (1u << 20)) return false;
     for (int index = 0; index < count; ++index) {
         if (names[index].length > 16 || values[index].length > 1024) return false;
     }
     auto &host = *static_cast<Host *>(context);
     auto *env = host.env;
-    if (env->PushLocalFrame(2 * count + 4) < 0) {
+    if (env->PushLocalFrame(2 * count + 6) < 0) {
         env->ExceptionClear();
         return false;
     }
-    auto target = toArray(env, url);
-    auto pairs = target ? env->NewObjectArray(count * 2, host.byteArrayClass, nullptr) : nullptr;
     auto result = [&]() -> jbyteArray {
+        auto verb = toArray(env, method);
+        if (!verb) return nullptr;
+        auto target = toArray(env, url);
+        if (!target) return nullptr;
+        auto payload = body.data ? toArray(env, body) : nullptr;
+        if (body.data && !payload) return nullptr;
+        auto pairs = env->NewObjectArray(count * 2, host.byteArrayClass, nullptr);
         if (!pairs) return nullptr;
         for (int index = 0; index < count; ++index) {
             auto name = toArray(env, names[index]);
@@ -107,7 +113,7 @@ bool get(void *context, am_lua_bytes url, const am_lua_bytes *names, const am_lu
             env->SetObjectArrayElement(pairs, index * 2, name);
             env->SetObjectArrayElement(pairs, index * 2 + 1, value);
         }
-        return static_cast<jbyteArray>(env->CallObjectMethod(host.instance, host.get, target, pairs));
+        return static_cast<jbyteArray>(env->CallObjectMethod(host.instance, host.request, verb, target, payload, pairs));
     }();
     const bool success = copyResponse(host, result, true, status, output);
     env->PopLocalFrame(nullptr);
@@ -236,11 +242,11 @@ Java_me_misa198_airmedy_lyrics_LuaPluginNative_run(JNIEnv *env, jobject, jobject
     if (!shouldStop) return nullptr;
     const auto transformMethod = env->GetMethodID(hostClass, "transform", "(I[B)[B");
     if (!transformMethod) return nullptr;
-    const auto getMethod = env->GetMethodID(hostClass, "get", "([B[[B)[B");
-    if (!getMethod) return nullptr;
+    const auto requestMethod = env->GetMethodID(hostClass, "request", "([B[B[B[[B)[B");
+    if (!requestMethod) return nullptr;
     const auto scoreMethod = env->GetMethodID(hostClass, "score", "([B[BD[B[BJ)D");
     if (!scoreMethod) return nullptr;
-    Host host{env, callback, byteArrayClass, shouldStop, transformMethod, getMethod, scoreMethod};
+    Host host{env, callback, byteArrayClass, shouldStop, transformMethod, requestMethod, scoreMethod};
     Bytes source(env), identity(env), title(env), artist(env), isrc(env), album(env);
     if (!source.read(script) || !identity.read(installationId)) return nullptr;
     const bool validation = !fields;
@@ -252,7 +258,7 @@ Java_me_misa198_airmedy_lyrics_LuaPluginNative_run(JNIEnv *env, jobject, jobject
         return nullptr;
     }
 
-    am_lua_host callbacks{&host, stop, transform, get, score};
+    am_lua_host callbacks{&host, stop, transform, request, score};
     std::unique_ptr<am_lua, decltype(&am_lua_close)> state(
         am_lua_open(&callbacks, identity.value(), validation, 64u << 20), am_lua_close);
     if (!state) {

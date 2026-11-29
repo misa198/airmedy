@@ -289,11 +289,14 @@ Pairs nested two levels deep or found in two first-level folders are rejected.
 The Android build packages LRCLIB and lrc.red directly from the macOS
 bundle. The shared C sandbox runs the same scripts through Android JNI. CMake
 uses the repository's checksum-verified Lua 5.4.7 setup when sources are missing.
+Android uses OkHttp for the shared `host.request` API, including GET, POST,
+PUT, PATCH and DELETE. [Lua network contract](../docs/plugins/plugin.md#lua-runtime-and-network-access)
 
 The service stores Android plugin files and an installation ID under
 `filesDir/plugins/lyrics`. Lyrics DataStore keeps provider order and enablement
 as well as format priority. In Lyrics Settings, Providers can be enabled,
-disabled, and reordered. The Formats card uses its drag grips to set priority
+disabled, and reordered. The Providers card shows the provider type followed
+by its manifest version when available. The Formats card uses its drag grips to set priority
 across all formats. **Install plugin** at the bottom of the Providers card
 opens Android's file picker for a plugin ZIP.
 An installed provider appears enabled at the end of the list. Bundled providers
@@ -321,7 +324,7 @@ text. Room schema 13 adds these fields to the existing cache and older entries
 retain format detection. Switching provider or format preferences affects new
 lookups. Previously saved lyrics remain available offline.
 
-To exercise Lua and the HTTP adapter with a fake transport on macOS, run from
+To exercise Lua with a fake transport and the HTTP adapter over loopback on macOS, run from
 the repository root with the JDK selected in `JAVA_HOME`:
 
 ```bash

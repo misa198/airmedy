@@ -33,6 +33,7 @@ The ZIP reader accepts stored and deflated files, with limits of 2 MiB for the a
 | --- | --- |
 | `api_version`, `type`, `entry` | Required values are the integer `1`, the string `lyrics_provider` and the string `main.lua`. |
 | `id`, `name` | The ID matches `[a-z0-9][a-z0-9_-]{0,63}` and must match the directory when loaded. The display name is a nonempty string. `lrc-red` and `lrclib` are reserved for the bundled providers. |
+| `version` | Optional nonblank release string displayed after the provider type in Settings. Omission or `null` leaves the version hidden. |
 | `allowed_hosts` | Nonempty array of lowercase host strings. Requests and redirects match a listed host exactly. |
 | `formats` | Nonempty array of distinct values from `TTML`, `LQE`, `LYS`, `YRC`, `QRC`, `SPL`, `LRC`, `LYL`, and `PLAIN_TEXT`. Every returned variant must use a declared format. |
 | `main.lua` | A text chunk that returns a table with callable `fetch` and `search` fields. Module initialization must succeed offline. Put network work inside the entry points. |
@@ -51,6 +52,7 @@ This manifest declares a custom provider that can return LRC and plain text. Rep
   "type": "lyrics_provider",
   "id": "example-lyrics",
   "name": "Example Lyrics",
+  "version": "1.0.0",
   "entry": "main.lua",
   "allowed_hosts": ["lyrics.example.com"],
   "formats": ["LRC", "PLAIN_TEXT"]
@@ -61,10 +63,10 @@ The [Swift provider](../../Airmedy/Infrastructure/Lyrics/LuaLyricsProvider.swift
 
 ### Lua host and network access
 
-Validation and each call run in a fresh Lua state with a 64 MiB memory limit. Validation has a one-second deadline and disables network access. A provider call has a 12-second deadline. The instruction hook observes deadlines and cancellation, and cancellation also interrupts an active GET. The [NativeLua package](../../Packages/NativeLua/README.md) describes the available libraries and native setup.
+Validation and each call run in a fresh Lua state with a 64 MiB memory limit. Validation has a one-second deadline and disables network access. A provider call has a 12-second deadline. The instruction hook observes deadlines and cancellation, and cancellation also interrupts an active HTTP request. The [NativeLua package](../../Packages/NativeLua/README.md) describes the available libraries and native setup.
 
-- `host.get(url, headers?)` returns HTTP status and body. Transport or policy failures raise Lua errors. Plugins can supply `User-Agent` and `X-Client-Id` headers.
-- The [HTTP adapter](../../Airmedy/Infrastructure/Lyrics/LyricsPluginHTTP.swift) allows HTTP and HTTPS with no URL credentials or explicit port. It checks every redirect against the same allowlist and caps a GET at four redirects and 1 MiB of response data, with a 10-second transport budget for the chain.
+- `host.request(method, url, body?, headers?)` returns the HTTP status and response body. The host accepts uppercase GET, POST, PUT, PATCH and DELETE. GET requires an omitted or nil body. The other methods accept a Lua string of up to 1 MiB. The allowed headers are `User-Agent`, `X-Client-Id` and `Content-Type`. A supplied body defaults to `application/octet-stream` if no type is set. Validation, transport and policy failures raise Lua errors. [Plugin API example](../../docs/plugins/plugin.md#lua-runtime-and-network-access)
+- The [HTTP adapter](../../Airmedy/Infrastructure/Lyrics/LyricsPluginHTTP.swift) allows HTTP and HTTPS with no URL credentials or explicit port. Each request has a 10-second transport budget and a 1 MiB response cap. GET follows at most four redirects and checks each destination against the same allowlist. Other methods return 3xx responses directly, so a POST that receives 307 makes one request and returns 307 to Lua.
 - The host also supplies `json_decode`, `urlencode`, `base64_decode`, `html_unescape`, `normalize`, `clean_title` and `score`. `host.installation_id` is a random UUID shared by plugins and persisted under the plugin root. Offline validation uses a placeholder UUID.
 
 ## Installation and preferences
@@ -107,7 +109,7 @@ sequenceDiagram
     S-->>Q: Validated snapshots or inspection failures
     Q->>U: Invoke fetch(track)
     opt Plugin requests lyrics
-        U->>H: GET declared host
+        U->>H: Request declared host
         H-->>U: Status and body or error
     end
     U-->>Q: Variants, empty array or error

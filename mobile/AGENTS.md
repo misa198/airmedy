@@ -52,7 +52,9 @@ in the sync hello so current desktops can preserve those lyric formats in snapsh
 
 Lyrics plugin management and lookup live in the shared `LyricsPluginService`.
 Android owns ZIP and file I/O, DataStore, Lua JNI and HTTP. Its build packages the
-macOS plugin bundle and compiles the shared `NativeLua` sandbox. Both automatic
+macOS plugin bundle and compiles the shared `NativeLua` sandbox. Provider metadata
+includes the optional manifest `version` for display in Settings. Keep
+`host.request` behavior aligned across the Swift and Android HTTP adapters. Both automatic
 playback lookup and Find Lyrics use this service.
 Android prepares the returned content through the shared parser and persists
 the chosen variant with its explicit format and credit.

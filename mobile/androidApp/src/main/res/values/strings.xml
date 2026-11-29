@@ -253,6 +253,8 @@
     <string name="lyrics_preferred_source">Preferred source</string>
     <string name="lyrics_glow">Lyrics glow</string>
     <string name="lyrics_plugin_providers">Providers</string>
+    <string name="lyrics_plugin_bundled">Built-in</string>
+    <string name="lyrics_plugin_installed">Installed</string>
     <string name="lyrics_plugin_formats">Formats</string>
     <string name="lyrics_format_lqe" translatable="false">Lyricify Quick Export</string>
     <string name="lyrics_format_lys" translatable="false">Lyricify Syllable</string>

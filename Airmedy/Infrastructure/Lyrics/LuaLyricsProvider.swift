@@ -9,12 +9,13 @@ nonisolated struct LyricsPluginManifest: Decodable, Sendable {
     var type: String
     var id: String
     var name: String
+    var version: String?
     var entry: String
     var allowedHosts: [String]
     var formats: [String]
 
     private enum CodingKeys: String, CodingKey {
-        case apiVersion = "api_version", type, id, name, entry, allowedHosts = "allowed_hosts", formats
+        case apiVersion = "api_version", type, id, name, version, entry, allowedHosts = "allowed_hosts", formats
     }
 
     var supportedFormats: [LyricsFormat] { formats.compactMap(LyricsFormat.init(rawValue:)) }
@@ -27,7 +28,8 @@ nonisolated struct LyricsPluginManifest: Decodable, Sendable {
         } catch {
             throw LyricsPluginError("parse plugin manifest: \(error.localizedDescription)")
         }
-        guard manifest.apiVersion == 1, manifest.type == "lyrics_provider", LuaPluginID.isValid(manifest.id),
+        guard manifest.version?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty != true,
+              manifest.apiVersion == 1, manifest.type == "lyrics_provider", LuaPluginID.isValid(manifest.id),
               !manifest.name.isEmpty, manifest.entry == "main.lua", !manifest.allowedHosts.isEmpty,
               !manifest.formats.isEmpty, manifest.id == directoryName else {
             throw LyricsPluginError("unsupported or invalid lyrics plugin manifest")

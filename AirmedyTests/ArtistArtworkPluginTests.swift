@@ -52,10 +52,10 @@ final class ArtistArtworkPluginTests: XCTestCase {
         })
         let policy = LyricsPluginURLPolicy(allowedHosts: ["example.com"], requiresHTTPS: true)
         let control = LuaCallControl(deadline: .now + .seconds(3))
-        let response = try http.get(URL(string: "https://example.com/private-path?token=private-token")!,
-                                    headers: ["Authorization": "private-header"], policy: policy, control: control)
+        let response = try http.request(.get, URL(string: "https://example.com/private-path?token=private-token")!,
+                                    body: nil, headers: ["Authorization": "private-header"], policy: policy, control: control)
         XCTAssertEqual(response.status, 429)
-        XCTAssertThrowsError(try http.get(URL(string: "https://example.com/fail")!, headers: [:],
+        XCTAssertThrowsError(try http.request(.get, URL(string: "https://example.com/fail")!, body: nil, headers: [:],
                                           policy: policy, control: control))
         let trace = messages.withLock { $0 }
         XCTAssertEqual(trace.count, 4)
@@ -76,7 +76,7 @@ final class ArtistArtworkPluginTests: XCTestCase {
     private let fixture = """
     return {search = function(query)
         local identity = query.musicbrainz_artist_id or query.artist_name
-        local status, body = host.get("https://example.com/?artist=" .. host.urlencode(identity))
+        local status, body = host.request("GET", "https://example.com/?artist=" .. host.urlencode(identity))
         if status == 404 then return {} end
         return host.json_decode(body)
     end}
@@ -108,13 +108,14 @@ final class ArtistArtworkPluginTests: XCTestCase {
         let reserved = try archive(in: directory, id: "wikimedia")
         await assertThrows({ try await service.install(archive: reserved) }, contains: "Reserved")
 
-        let a = try archive(in: directory, id: "a")
+        let a = try archive(in: directory, id: "a", version: "2.3.4-beta.1")
         let b = try archive(in: directory, id: "b")
         try await service.install(archive: a)
         try await service.install(archive: b)
         let installed = try await service.list()
         XCTAssertEqual(installed.map(\.id), ["wikimedia", "a", "b"])
         XCTAssertEqual(installed.map(\.status), [.ready, .ready, .ready])
+        XCTAssertEqual(installed.map(\.version), ["1.0.0", "2.3.4-beta.1", nil])
         await assertThrows({ try await service.install(archive: a) }, contains: "already installed")
         let legacy = try SQLiteConnection(url: database)
         try legacy.run(#"UPDATE app_settings SET artist_artwork_providers='["a","b"]' WHERE id=1"#)
@@ -242,14 +243,14 @@ final class ArtistArtworkPluginTests: XCTestCase {
             ("return {[2] = {}}", "array"),
             ("return {{artist_name='Artist', external_id=123}}", "fields"),
             ("return {{artist_name='Artist', external_id='123', image_url='http://example.com/a', source_url='https://example.com/b'}}", "HTTPS"),
-            ("host.get('https://forbidden.example.com/')", "forbidden"),
-            ("host.get('http://example.com/')", "scheme"),
+            ("host.request(\"GET\", 'https://forbidden.example.com/')", "forbidden"),
+            ("host.request(\"GET\", 'http://example.com/')", "scheme"),
         ]
         for (script, error) in blocked {
             let provider = try await provider("return {search = function() \(script) end}", http: http)
             await assertThrows({ try await provider.search(.init(artistName: "Fixture")) }, contains: error)
         }
-        await assertThrows({ try await provider("host.get('https://example.com/'); " + fixture, http: http) },
+        await assertThrows({ try await provider("host.request(\"GET\", 'https://example.com/'); " + fixture, http: http) },
                            contains: "network unavailable")
         XCTAssertTrue(http.calls.isEmpty)
 
@@ -438,7 +439,7 @@ final class ArtistArtworkPluginTests: XCTestCase {
         })
         let url = URL(string: "https://example.invalid/")!
         let control = LuaCallControl(deadline: .now + .seconds(1))
-        XCTAssertThrowsError(try URLSessionLyricsPluginHTTP().get(url, headers: [:], policy: policy, control: control)) {
+        XCTAssertThrowsError(try URLSessionLyricsPluginHTTP().request(.get, url, body: nil, headers: [:], policy: policy, control: control)) {
             XCTAssertEqual($0.localizedDescription, "Cannot admit example.invalid")
         }
     }
@@ -496,9 +497,10 @@ final class ArtistArtworkPluginTests: XCTestCase {
         return (ArtistArtworkPluginService(store: files, settings: store, musicBrainz: musicBrainz), musicBrainz)
     }
 
-    private func manifest(id: String, type: String, rateLimits: String? = nil) -> Data {
+    private func manifest(id: String, type: String, rateLimits: String? = nil, version: String? = nil) -> Data {
         let limits = rateLimits.map { ",\"rate_limits\":\($0)" } ?? ""
-        return Data(#"{"api_version":1,"type":"\#(type)","id":"\#(id)","name":"Fixture","entry":"main.lua","allowed_hosts":["example.com"]\#(limits)}"#.utf8)
+        let release = version.map { #","version":"\#($0)""# } ?? ""
+        return Data(#"{"api_version":1,"type":"\#(type)","id":"\#(id)","name":"Fixture"\#(release),"entry":"main.lua","allowed_hosts":["example.com"]\#(limits)}"#.utf8)
     }
 
     private func temporaryDirectory() throws -> URL {
@@ -509,10 +511,10 @@ final class ArtistArtworkPluginTests: XCTestCase {
     }
 
     private func archive(in directory: URL, id: String, type: String = "artist_artwork_provider", script: String? = nil,
-                         rateLimits: String? = nil) throws -> URL {
+                         rateLimits: String? = nil, version: String? = nil) throws -> URL {
         let source = directory.appendingPathComponent(id, isDirectory: true)
         try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
-        try manifest(id: id, type: type, rateLimits: rateLimits).write(to: source.appendingPathComponent("plugin.json"))
+        try manifest(id: id, type: type, rateLimits: rateLimits, version: version).write(to: source.appendingPathComponent("plugin.json"))
         try Data((script ?? fixture).utf8).write(to: source.appendingPathComponent("main.lua"))
         let archive = directory.appendingPathComponent("\(id).zip")
         let zip = Process()
@@ -526,10 +528,10 @@ final class ArtistArtworkPluginTests: XCTestCase {
 }
 
 private struct CancellableArtistArtworkHTTP: LyricsPluginHTTP {
-    let started = XCTestExpectation(description: "Lua entered host.get")
+    let started = XCTestExpectation(description: "Lua entered host.request")
 
-    func get(_ url: URL, headers: [String: String], policy: LyricsPluginURLPolicy,
-             control: LuaCallControl) throws -> (status: Int, body: Data) {
+    func request(_ method: PluginHTTPMethod, _ url: URL, body: Data?, headers: [String: String],
+                 policy: LyricsPluginURLPolicy, control: LuaCallControl) throws -> (status: Int, body: Data) {
         let interrupted = DispatchSemaphore(value: 0)
         control.setCancelHandler { interrupted.signal() }
         defer { control.setCancelHandler(nil) }

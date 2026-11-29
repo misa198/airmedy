@@ -73,19 +73,19 @@ nonisolated struct ArtistArtworkPluginHTTP: LyricsPluginHTTP {
     let transport: any LyricsPluginHTTP
     let trace: (@Sendable (String) -> Void)?
 
-    func get(_ url: URL, headers: [String: String], policy: LyricsPluginURLPolicy,
-             control: LuaCallControl) throws -> (status: Int, body: Data) {
+    func request(_ method: PluginHTTPMethod, _ url: URL, body: Data?, headers: [String: String],
+                 policy: LyricsPluginURLPolicy, control: LuaCallControl) throws -> (status: Int, body: Data) {
         let started = ContinuousClock.now
         let requestID = trace == nil ? "" : UUID().uuidString
         let host = url.host() ?? ""
-        trace?("artist plugin HTTP request GET host=\(host) request_id=\(requestID)")
+        trace?("artist plugin HTTP request \(method.rawValue) host=\(host) request_id=\(requestID)")
         do {
-            let response = try transport.get(url, headers: headers, policy: policy, control: control)
-            trace?("artist plugin HTTP response GET host=\(host) request_id=\(requestID) status=\(response.status) bytes=\(response.body.count) duration=\(ContinuousClock.now - started)")
+            let response = try transport.request(method, url, body: body, headers: headers, policy: policy, control: control)
+            trace?("artist plugin HTTP response \(method.rawValue) host=\(host) request_id=\(requestID) status=\(response.status) bytes=\(response.body.count) duration=\(ContinuousClock.now - started)")
             return response
         } catch {
             let failure = error as NSError
-            trace?("artist plugin HTTP failed GET host=\(host) request_id=\(requestID) error=\(failure.domain):\(failure.code) duration=\(ContinuousClock.now - started)")
+            trace?("artist plugin HTTP failed \(method.rawValue) host=\(host) request_id=\(requestID) error=\(failure.domain):\(failure.code) duration=\(ContinuousClock.now - started)")
             throw error
         }
     }

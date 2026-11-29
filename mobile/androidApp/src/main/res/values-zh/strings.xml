@@ -406,6 +406,8 @@
     <string name="lyrics_preferred_source">首选来源</string>
     <string name="lyrics_glow">歌词辉光</string>
     <string name="lyrics_plugin_providers">提供方</string>
+    <string name="lyrics_plugin_bundled">内置</string>
+    <string name="lyrics_plugin_installed">已安装</string>
     <string name="lyrics_plugin_formats">格式</string>
     <string name="lyrics_format_plain_text">纯文本</string>
     <string name="lyrics_plugin_reorder">调整 %1$s 的顺序</string>

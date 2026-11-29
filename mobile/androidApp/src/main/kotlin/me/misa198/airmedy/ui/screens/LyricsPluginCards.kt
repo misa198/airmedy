@@ -48,6 +48,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import me.misa198.airmedy.R
@@ -112,8 +113,12 @@ internal fun LyricsPluginCards(
     }
     ReorderableLyricsCard(
         label = stringResource(R.string.lyrics_plugin_providers),
-        rows = preferences.providers.map {
-            PluginRow(it.id, state.providerNames[it.id] ?: it.id, it.enabled, it.id !in LyricsPluginPreferences.bundledIds)
+        rows = preferences.providers.map { provider ->
+            val info = state.providers[provider.id]
+            val bundled = provider.id in LyricsPluginPreferences.bundledIds
+            val kind = stringResource(if (bundled) R.string.lyrics_plugin_bundled else R.string.lyrics_plugin_installed)
+            PluginRow(provider.id, info?.name ?: provider.id, provider.enabled, removable = !bundled,
+                detail = listOfNotNull(kind, info?.version).joinToString(" · "))
         },
         enabled = !state.busy,
         onToggle = { id, value -> onAction(LyricsPluginSettingsAction.ToggleProvider(id, value)) },
@@ -155,7 +160,13 @@ internal fun LyricsPluginCards(
     )
 }
 
-private data class PluginRow<T>(val id: T, val name: String, val checked: Boolean = true, val removable: Boolean = false)
+private data class PluginRow<T>(
+    val id: T,
+    val name: String,
+    val checked: Boolean = true,
+    val removable: Boolean = false,
+    val detail: String? = null,
+)
 
 @Composable
 private fun <T> ReorderableLyricsCard(
@@ -218,12 +229,13 @@ private fun <T> ReorderableLyricsCard(
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(
-                                row.name,
-                                Modifier.weight(1f).padding(vertical = 8.dp),
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = colors.textMain,
-                            )
+                            Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+                                Text(row.name, style = MaterialTheme.typography.bodyLarge, color = colors.textMain)
+                                row.detail?.let { detail ->
+                                    Text(detail, style = MaterialTheme.typography.bodySmall, color = colors.textMuted,
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
                             if (onToggle != null) {
                                 Switch(
                                     checked = row.checked,
