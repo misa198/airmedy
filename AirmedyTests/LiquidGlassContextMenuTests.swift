@@ -192,31 +192,25 @@ final class LiquidGlassContextMenuTests: XCTestCase {
         }
     }
 
-    func testExpandedMenuRendersVisibleContentAndClosingMakesItTransparent() async throws {
+    func testExpandedMenuRendersVisibleContentAndClosingMakesItTransparent() throws {
         let expansion = LiquidGlassContextMenuPresenter.Expansion()
-        let renderer = ImageRenderer(content: LiquidGlassContextMenuSurface(
-            expansion: expansion, reduceMotion: true, anchor: .topLeading,
-            menu: Color.red.frame(width: 100, height: 60)
-        ))
 
         func centerAlpha() throws -> CGFloat {
+            // Each offscreen render samples the current state without waiting for invalidation.
+            let renderer = ImageRenderer(content: LiquidGlassContextMenuSurface(
+                expansion: expansion, reduceMotion: true, anchor: .topLeading,
+                menu: Color.red.frame(width: 100, height: 60)
+            ))
             let image = try XCTUnwrap(renderer.cgImage)
             let bitmap = NSBitmapImageRep(cgImage: image)
             return try XCTUnwrap(bitmap.colorAt(x: bitmap.pixelsWide / 2, y: bitmap.pixelsHigh / 2)).alphaComponent
         }
 
-        func setExpanded(_ value: Bool, expectedAlpha: CGFloat) async {
-            expansion.expanded = value
-            let rendered = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-                guard let alpha = try? centerAlpha() else { return false }
-                return abs(alpha - expectedAlpha) < 0.01
-            }, object: nil)
-            await fulfillment(of: [rendered], timeout: 2)
-        }
-
         XCTAssertEqual(try centerAlpha(), 0, accuracy: 0.01)
-        await setExpanded(true, expectedAlpha: 1)
-        await setExpanded(false, expectedAlpha: 0)
+        expansion.expanded = true
+        XCTAssertEqual(try centerAlpha(), 1, accuracy: 0.01)
+        expansion.expanded = false
+        XCTAssertEqual(try centerAlpha(), 0, accuracy: 0.01)
     }
 
     private final class ClickRecordingWindow: NSWindow {
