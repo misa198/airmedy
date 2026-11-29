@@ -68,6 +68,7 @@ private struct FullscreenTimedLyricsView: View {
     var body: some View {
         GeometryReader { viewport in
             let scrollViewport = FullscreenLyricsViewport(height: viewport.size.height)
+            let scaleInset = FullscreenLyricAppearance.scaleInset(for: viewport.size.width)
             ScrollViewReader { reader in
                 // Follow the display refresh rate; only the active row and moving offsets change per frame.
                 TimelineView(.animation(paused: !isVisible || (playback.state != .playing && lineSprings.endTime == nil))) { context in
@@ -85,12 +86,12 @@ private struct FullscreenTimedLyricsView: View {
                                     case .group(let index):
                                         group(at: index, highlighted: frame.highlighted.contains(index), focus: frame.focus,
                                               time: milliseconds, followAnchor: scrollViewport.followAnchor(rowHeight: rowHeights[row] ?? 0),
-                                              scaleInset: FullscreenLyricAppearance.scaleInset(for: viewport.size.width)) { anchor in
+                                              scaleInset: scaleInset) { anchor in
                                             seek(to: index)
                                             scroll(to: .group(index), animated: true, reader: reader, anchor: anchor)
                                         }
                                     case .interlude(let gap):
-                                        interlude(gap, focus: frame.focus, at: milliseconds)
+                                        interlude(gap, focus: frame.focus, at: milliseconds, scaleInset: scaleInset)
                                     }
                                 }
                                 .offset(y: lineSprings.offset(for: row, at: motionTime))
@@ -112,7 +113,7 @@ private struct FullscreenTimedLyricsView: View {
                                 LyricsRowEffects(opacity: contrast != .increased ? appearance.opacity : 1,
                                                  blur: contrast != .increased ? appearance.blur : 0,
                                                  scale: appearance.scale,
-                                                 scaleInset: FullscreenLyricAppearance.scaleInset(for: viewport.size.width)) { _ in
+                                                 scaleInset: scaleInset) { _ in
                                     LyricsCreditRow(credit: credit, size: 40 * 0.7, isBrowsing: isBrowsing, immersive: true)
                                 }
                                 .animation(lyricsMotion(duration: 0.32), value: appearance)
@@ -266,21 +267,23 @@ private struct FullscreenTimedLyricsView: View {
         .equatable()
     }
 
-    private func interlude(_ gap: LyricsTimeline.Interlude, focus: LyricsTimeline.Row?, at milliseconds: Double) -> some View {
+    private func interlude(_ gap: LyricsTimeline.Interlude, focus: LyricsTimeline.Row?,
+                           at milliseconds: Double, scaleInset: CGFloat) -> some View {
         let sizeScale = 40 / (19.0 * 96 / 72 * 1.08)
         let isDuet = timeline.groups[gap.nextGroupIndex].lines[0].isDuet
         let appearance = FullscreenLyricAppearance(row: .interlude(gap), focus: focus,
                                                   highlighted: focus == .interlude(gap), browsing: isBrowsing, enhanced: true)
         return LyricsRowEffects(opacity: contrast != .increased ? appearance.opacity : 1,
                                 blur: contrast != .increased ? appearance.blur : 0,
-                                scale: 1, scaleInset: 0) { rowOpacity in
+                                scale: 1, scaleInset: scaleInset,
+                                trailing: !timeline.hasWordTiming && isDuet) { rowOpacity in
             LyricsInterludeDots(gap: gap, milliseconds: gap.renderTime(at: milliseconds), isBrowsing: isBrowsing,
                                 isDuet: isDuet, sizeScale: sizeScale, rowOpacity: rowOpacity)
+                .frame(maxWidth: .infinity, alignment: isDuet ? .trailing : .leading)
         }
             .animation(lyricsMotion(duration: 0.32), value: appearance)
             .animation(lyricsMotion(duration: 0.32), value: isBrowsing)
             .padding(.vertical, 13 * sizeScale)
-            .frame(maxWidth: .infinity, alignment: isDuet ? .trailing : .leading)
     }
 }
 
