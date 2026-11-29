@@ -254,6 +254,11 @@
     <string name="lyrics_glow">Lyrics glow</string>
     <string name="lyrics_plugin_providers">Providers</string>
     <string name="lyrics_plugin_formats">Formats</string>
+    <string name="lyrics_format_lqe" translatable="false">Lyricify Quick Export</string>
+    <string name="lyrics_format_lys" translatable="false">Lyricify Syllable</string>
+    <string name="lyrics_format_yrc" translatable="false">NetEase YRC</string>
+    <string name="lyrics_format_qrc" translatable="false">QQ QRC</string>
+    <string name="lyrics_format_lyl" translatable="false">Lyricify Lines</string>
     <string name="lyrics_format_plain_text">Plain text</string>
     <string name="lyrics_plugin_reorder">Reorder %1$s</string>
     <string name="lyrics_plugin_move_up">Move up</string>

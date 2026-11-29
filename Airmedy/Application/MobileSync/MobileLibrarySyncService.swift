@@ -292,14 +292,17 @@ actor MobileLibrarySyncService {
         let analysisEnabled = try await repository.libraryAnalysisEnabled()
         let lyricSettings = try await lyrics.settings()
         let lyricFormats = await lyrics.localFormatOrder()
+        let supportsExtendedLyrics = await broker.supportsExtendedLyrics(deviceID: deviceID)
         let planID = makeID()
 
         var lyricDocuments: [(String, SyncJSON)] = []
         for document in tracks {
             try Task.checkCancellation()
             guard let lyric = try await lyrics.storedLyric(document.track, libraryFolder: document.folder,
-                                                           settings: lyricSettings, formats: lyricFormats) else { continue }
-            lyricDocuments.append((document.track.id, Self.lyricJSON(lyric, trackID: document.track.id)))
+                                                           settings: lyricSettings, formats: lyricFormats,
+                                                           supportsExtendedLyrics: supportsExtendedLyrics) else { continue }
+            lyricDocuments.append((document.track.id, Self.lyricJSON(lyric, trackID: document.track.id,
+                                                                    supportsExtendedLyrics: supportsExtendedLyrics)))
         }
 
         var assets: [MobileSyncAsset] = []
@@ -383,11 +386,12 @@ actor MobileLibrarySyncService {
         }
     }
 
-    private static func lyricJSON(_ lyric: Lyric, trackID: String) -> SyncJSON {
+    private static func lyricJSON(_ lyric: Lyric, trackID: String, supportsExtendedLyrics: Bool) -> SyncJSON {
+        let format = LyricsService.mobileSyncFormat(lyric, supportsExtendedLyrics: supportsExtendedLyrics)
         let meta: [(String, SyncJSON)] = lyric.credit.isEmpty ? [] : [("credit", .string(lyric.credit))]
         return .object([("track_id", .string(trackID)), ("content", .string(lyric.content)),
                         ("source", .string(lyric.source)),
-                        ("format", .string(LyricsService.mobileSyncFormat(lyric)?.rawValue ?? "")),
+                        ("format", .string(format?.rawValue ?? "")),
                         ("meta", .object(meta))])
     }
 

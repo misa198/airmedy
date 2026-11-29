@@ -44,10 +44,11 @@ androidApp (Android Compose UI, ViewModels, navigation, Android adapters)
   generated Android libraries first with `bash ../scripts/build-ffmpeg-android.sh arm64-v8a`.
 
 Lyric parsing ports the macOS parsers into shared logic: `PrepareLyrics`,
-`LrcLyricsParser`, `TtmlLyricsParser`, `LyricsTimeline` and
-`LyricsAuxiliaryTracks`. Keep them behaviorally aligned with
+`LrcLyricsParser` (including SPL), `TtmlLyricsParser`, `AdditionalLyricsParser`
+(YRC, QRC, LYL, LYS and LQE), `LyricsTimeline` and `LyricsAuxiliaryTracks`. Keep them behaviorally aligned with
 `Airmedy/Infrastructure/Lyrics` and `Airmedy/Application/Lyrics`; Android owns
-only presentation. Romanization comes from lyric content, not an offline engine.
+only presentation. Romanization comes from lyric content. Android advertises extended format support
+in the sync hello so current desktops can preserve those lyric formats in snapshots.
 
 Lyrics plugin management and lookup live in the shared `LyricsPluginService`.
 Android owns ZIP and file I/O, DataStore, Lua JNI and HTTP. Its build packages the

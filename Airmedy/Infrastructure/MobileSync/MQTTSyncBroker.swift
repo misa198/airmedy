@@ -31,6 +31,7 @@ actor MQTTSyncBroker: SyncBroker {
         let connection: NWConnection
         var buffer = Data()
         var clientID: String?
+        var supportsExtendedLyrics = false
         var closing = false
         var keepAlive: TimeInterval = 0
         var lastSeen = Date()
@@ -100,6 +101,12 @@ actor MQTTSyncBroker: SyncBroker {
     }
 
     func isRunning() -> Bool { listener != nil }
+
+    func supportsExtendedLyrics(deviceID: String) -> Bool {
+        let clientID = MobilePairingPolicy.syncClientID(desktopID: desktopID, mobileID: deviceID)
+        guard let session = sessions[clientID] else { return false }
+        return clients[session]?.supportsExtendedLyrics == true
+    }
 
     func disconnect(deviceID: String) {
         guard let id = sessions[MobilePairingPolicy.syncClientID(desktopID: desktopID, mobileID: deviceID)] else { return }
@@ -285,6 +292,7 @@ actor MQTTSyncBroker: SyncBroker {
             clients[previous] = nil
         }
         clients[id]?.clientID = clientID
+        clients[id]?.supportsExtendedLyrics = peer?.supportsExtendedLyrics == true
         clients[id]?.keepAlive = TimeInterval(keepAlive)
         sessions[clientID] = id
         send(id, Data([0x20, 0x02, 0x00, 0x00]))

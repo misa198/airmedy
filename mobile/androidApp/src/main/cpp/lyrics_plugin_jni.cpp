@@ -266,5 +266,5 @@ Java_me_misa198_airmedy_lyrics_LuaPluginNative_run(JNIEnv *env, jobject, jobject
         raise(env, error.data());
         return nullptr;
     }
-    return readLyrics(env, host, state.get(), fetch ? 3 : 50, validation);
+    return readLyrics(env, host, state.get(), fetch ? 9 : 50, validation);
 }

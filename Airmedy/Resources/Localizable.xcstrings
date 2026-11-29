@@ -14713,13 +14713,16 @@
         }
       }
     },
-    "Lyricify Lines (LYL)" : {
+    "LRC" : {
 
     },
-    "Lyricify Quick Export (LQE)" : {
+    "Lyricify Lines" : {
 
     },
-    "Lyricify Syllable (LYS)" : {
+    "Lyricify Quick Export" : {
+
+    },
+    "Lyricify Syllable" : {
 
     },
     "lyrics.auxiliary.menu" : {
@@ -28308,7 +28311,7 @@
         }
       }
     },
-    "Salt Player Lyrics (SPL)" : {
+    "SPL" : {
 
     },
     "settings.about.github" : {
@@ -36307,83 +36310,6 @@
         }
       }
     },
-    "settings.integrations.lyrics_plugins.format_labels.LRC" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Synchronisierter Liedtext (LRC)"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Synced lyrics (LRC)"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Letras sincronizadas (LRC)"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Paroles synchronisées (LRC)"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Testi sincronizzati (LRC)"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "同期歌詞（LRC）"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "동기화 가사 (LRC)"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Letras sincronizadas (LRC)"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Синхронизированный текст (LRC)"
-          }
-        },
-        "th" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "เนื้อเพลงแบบซิงก์ (LRC)"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lời đồng bộ (LRC)"
-          }
-        },
-        "zh" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "同步歌词（LRC）"
-          }
-        }
-      }
-    },
     "settings.integrations.lyrics_plugins.format_labels.PLAIN_TEXT" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -36457,83 +36383,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "纯文本"
-          }
-        }
-      }
-    },
-    "settings.integrations.lyrics_plugins.format_labels.TTML" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Synchronisierter Liedtext (TTML)"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Synced lyrics (TTML)"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Letras sincronizadas (TTML)"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Paroles synchronisées (TTML)"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Testi sincronizzati (TTML)"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "同期歌詞（TTML）"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "동기화 가사 (TTML)"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Letras sincronizadas (TTML)"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Синхронизированный текст (TTML)"
-          }
-        },
-        "th" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "เนื้อเพลงแบบซิงก์ (TTML)"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lời đồng bộ (TTML)"
-          }
-        },
-        "zh" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "同步歌词（TTML）"
           }
         }
       }
@@ -52239,6 +52088,9 @@
           }
         }
       }
+    },
+    "TTML" : {
+
     }
   },
   "version" : "1.0"

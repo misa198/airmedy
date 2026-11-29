@@ -223,6 +223,38 @@ class AndroidLyricsPluginsTest {
     }
 
     @Test
+    fun validatesDeclaredFormatsForLuaFetchAndSearch() {
+        assumeNotNull(System.getProperty("airmedy.lyrics.hostLibrary"))
+        runBlocking {
+            val runtime = LuaPluginRuntime(PluginHttp { _, _, _, _ -> error("Unexpected HTTP request") })
+            val pluginManifest = LyricsPluginManifest.read(
+                manifest().decodeToString().replace("""["LRC"]""",
+                    """["LRC","QRC","LYL","TTML"]""").encodeToByteArray(),
+            )
+            val script = """
+                local function lookup()
+                  local qrc = "[1000,1000]Hi (1000,500)there(1500,500)"
+                  return {
+                    {title="Song", artist="Artist", duration_seconds=2, format="LYL", content=qrc},
+                    {title="Song", artist="Artist", duration_seconds=2, format="LRC", content="Untimed"},
+                    {title="Song", artist="Artist", duration_seconds=2, format="TTML", content="<tt><body></tt>"},
+                    {title="Song", artist="Artist", duration_seconds=2, format="QRC", content=qrc}
+                  }
+                end
+                return {fetch=lookup, search=lookup}
+            """.trimIndent().encodeToByteArray()
+            for (fetch in listOf(true, false)) {
+                val result = runtime.lookup(pluginManifest, script, "00000000-0000-4000-8000-000000000000",
+                    LyricsPluginQuery("Song", "Artist"), fetch).single()
+                assertEquals("custom-qrc", result.source)
+                val timed = PrepareLyrics(result.toLyric()) as LyricsPlaybackContent.Timed
+                assertTrue(timed.timeline.hasWordTiming)
+                assertEquals("Hi there", timed.timeline.groups.single().lines.single().text)
+            }
+        }
+    }
+
+    @Test
     fun validatesOfflineAndCancelsAnInfiniteScript() {
         assumeNotNull(System.getProperty("airmedy.lyrics.hostLibrary"))
         runBlocking {

@@ -9,11 +9,11 @@ class SyncCompatibilityTest {
     @Test
     fun helloDeclaresBuildSyncRangeAndMinimumDesktopBuild() {
         assertEquals(
-            "airmedy-sync;build=13;sync=1-1;min_peer_build=0;app=1.3.0",
+            "airmedy-sync;build=13;sync=1-1;min_peer_build=0;app=1.3.0;lyrics=extended",
             SyncCompatibility.hello("1.3.0", 13),
         )
         assertEquals(
-            "airmedy-sync;build=2;sync=1-1;min_peer_build=0;app=1.0beta",
+            "airmedy-sync;build=2;sync=1-1;min_peer_build=0;app=1.0beta;lyrics=extended",
             SyncCompatibility.hello("1.0;be=ta\n", 2),
         )
     }
