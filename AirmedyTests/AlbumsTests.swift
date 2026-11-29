@@ -4,6 +4,18 @@ import XCTest
 
 final class AlbumsTests: XCTestCase {
     @MainActor
+    func testScrollPositionPrefersItemIdentityAndFallsBackToTheNearestIndex() {
+        let anchor = LibraryScrollPosition<Album.ID>.Anchor(id: "saved", index: 2, offset: 7)
+        let first = Album(id: "first")
+        let second = Album(id: "second")
+        let third = Album(id: "third")
+        XCTAssertEqual(anchor.index(in: [Album(id: "saved"), first, second, third]), 0)
+        XCTAssertEqual(anchor.index(in: [first, second, third]), 2)
+        XCTAssertEqual(anchor.index(in: [first, second]), 1)
+        XCTAssertNil(anchor.index(in: [Album]()))
+    }
+
+    @MainActor
     func testAlbumsBrowserStaysMountedUntilLeavingItsNavigationPath() {
         let layout = MainLayoutState(preferences: .standard)
         let first = SidebarDestination.album("one", "One")

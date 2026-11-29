@@ -8,6 +8,14 @@ and the search index. Playback and playlists refer to tracks by library ID.
 [LibraryService](../../Airmedy/Application/Library/LibraryService.swift) ·
 [Database catalog](../database/README.md)
 
+## Open artist, genre, and composer details
+
+Opening details from elsewhere in the app scrolls the left list to the selected
+entity once its row is available. If the list search hides that row, the search
+is cleared to reveal it. For example, Go to Artist from a track brings its
+artist into view. Selecting another row in the left list opens its details at
+the current scroll position. [EntityExplorerView](../../Airmedy/Presentation/Library/EntityExplorerView.swift)
+
 ## Sort tracks by date
 
 The track table uses the track release date, track original date, and album
@@ -19,6 +27,18 @@ only an album release date of `2000-05` sorts by `2000` under Year and by
 ascending and last when descending. Inside that group, tracks sort by newest
 addition first, then title and track ID. Equal known dates retain the input
 order. [TrackTableOptions](../../Airmedy/Presentation/Playback/TrackTableOptions.swift)
+
+## Return to Tracks or Albums
+
+The main window remembers the first visible item and its vertical offset in
+Tracks and in each Albums layout. Returning from another screen restores that
+item after the rows load, even if its order changed. If the item is gone,
+the browser uses its previous index, limited to the last available item. For
+example, if the album at position 40 was removed and only 30 remain, the
+browser scrolls to the end. An empty result leaves the saved position
+available for the next nonempty result.
+[ContentView](../../Airmedy/Presentation/Layout/ContentView.swift) ·
+[LibraryScrollPosition](../../Airmedy/Presentation/Shared/LibraryScrollPosition.swift)
 
 ## Add a folder and import its tracks
 

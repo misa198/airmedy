@@ -101,9 +101,12 @@ credential reports a configuration failure when Connect is selected.
 
 The session becomes active after Keychain saves the username and key together
 as one generic-password item. Its account is `session` and its service is
-the app bundle identifier plus `.lastfm`. A bootstrap with an explicit
-database URL uses `.lastfm.test`. Relaunching with a saved session for
-`listener` restores **Connected as listener** independently of library startup.
+the app bundle identifier plus `.lastfm` in Release or `.lastfm.dev` in Debug.
+A bootstrap with an explicit database URL uses `.lastfm.test` in either build.
+For example, a session saved as `misa198.Airmedy.lastfm` is restored in Release,
+and Debug starts disconnected until it has its own session. Relaunching with
+a saved session for `listener` restores **Connected as listener** independently
+of library startup.
 A Keychain read error leaves the account disconnected and surfaces a Settings
 failure. An avatar lookup runs separately. If it fails or returns no HTTPS
 image, the account stays connected with the default badge.

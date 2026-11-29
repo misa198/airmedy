@@ -53,8 +53,13 @@ final class AppBootstrap {
         let notifier = MacTrackNotifier(artwork: artworkCache, locale: notificationLocale,
                                         log: AppLog("notifications", file: fileLog))
         spectrum = audio.spectrum
+        #if DEBUG
+        let lastFmServiceSuffix = ".lastfm.dev"
+        #else
+        let lastFmServiceSuffix = ".lastfm"
+        #endif
         // Test hosts use a separate Keychain item so they never read or replace the user's session.
-        let keychainService = (Bundle.main.bundleIdentifier ?? "misa198.Airmedy") + (url == nil ? ".lastfm" : ".lastfm.test")
+        let keychainService = (Bundle.main.bundleIdentifier ?? "misa198.Airmedy") + (url == nil ? lastFmServiceSuffix : ".lastfm.test")
         let lastFmLog = AppLog("lastfm", file: fileLog)
         self.lastFmLog = lastFmLog
         let listeningLog = AppLog("listening", file: fileLog)
@@ -182,7 +187,7 @@ final class AppBootstrap {
                     try await seedAnalyticsFixture(in: url.deletingLastPathComponent())
                 }
                 if let url, environment["AIRMEDY_UI_TEST_PREFERENCES"] != nil,
-                   environment["AIRMEDY_UI_TEST_TRACK_INFO_FIXTURE"] == "1" {
+                   let fixture = environment["AIRMEDY_UI_TEST_TRACK_INFO_FIXTURE"], ["1", "entity-scroll"].contains(fixture) {
                     // Solid blue PNG gives the fixture album a distinct cover.
                     let cover = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAIAAADYYG7QAAAAQklEQVR4nO3OQQ0AIAwAsanBJEpxgwuOR5MK6Kx9vjL5QEhISKgeCAkJCdUDISEhoXogJCQkVA+EhISE6oGQkNBjF1YmSsTGVwvxAAAAAElFTkSuQmCC")!
                     let cache = DiskArtworkCache(directory: url.deletingLastPathComponent().appendingPathComponent("artwork"))
@@ -198,6 +203,29 @@ final class AppBootstrap {
                                             normalizationKey: "fixture composer")
                     try await store.persist(TrackImport(track: track, album: album, artists: [artist], albumArtists: [],
                                                         genres: [genre], composers: [composer], lyrics: ""))
+                    if fixture == "entity-scroll" {
+                        let names = (10..<50).map { "Early Artist \($0)" }
+                            + (10..<30).map { "Later Artist \($0)" }
+                        let artists = names.map {
+                            Artist(id: $0, name: $0, normalizationKey: $0.lowercased(), sortName: $0)
+                        }
+                        let track = Track(id: "entity-scroll-fixture", path: "/entity-scroll.flac",
+                                          title: "Entity Scroll Fixture", sortTitle: "Entity Scroll Fixture")
+                        try await store.persist(TrackImport(track: track, album: Album(), artists: artists,
+                                                            albumArtists: [], genres: [], composers: [], lyrics: ""))
+                    }
+                }
+                if url != nil, environment["AIRMEDY_UI_TEST_PREFERENCES"] != nil,
+                   environment["AIRMEDY_UI_TEST_LIBRARY_SCROLL_FIXTURE"] == "1" {
+                    for index in 10...59 {
+                        let album = Album(id: "scroll-album-\(index)", title: "Scroll Album \(index)",
+                                          normalizationKey: "scroll album \(index)")
+                        let title = "Scroll Track \(index)"
+                        let track = Track(id: "scroll-track-\(index)", path: "/scroll-fixture/\(index).flac",
+                                          title: title, sortTitle: title, albumID: album.id)
+                        try await store.persist(TrackImport(track: track, album: album, artists: [], albumArtists: [],
+                                                            genres: [], composers: [], lyrics: ""))
+                    }
                 }
                 if let url, Self.artistArtworkFixtureDirectory != nil {
                     try await seedArtistArtworkFixture(in: url.deletingLastPathComponent())

@@ -27,6 +27,7 @@ struct VirtualTable<Item: Identifiable & Equatable, Cell: NSView, Configuration:
     var currentItemID: Item.ID?
     var revealRequest = 0
     var followsCurrentItem = false
+    var scrollPosition: LibraryScrollPosition<Item.ID>?
     var moveBackground: NSColor = .windowBackgroundColor
     var orderRevision = 0
     /// Moves an item between its new neighbors and reports whether the table should expect a new order.
@@ -96,6 +97,7 @@ struct VirtualTable<Item: Identifiable & Equatable, Cell: NSView, Configuration:
         scroller.indicatorTrailingInset = verticalIndicatorTrailingInset
         let coordinator = context.coordinator
         let previous = coordinator.input
+        if scrollPosition == nil, previous.scrollPosition != nil { scroller.stopTrackingPosition() }
         let shouldFollow = followsCurrentItem && previous.currentItemID != currentItemID &&
             previous.currentItemID.map { id in
                 let visible = table.rows(in: table.visibleRect)
@@ -149,6 +151,21 @@ struct VirtualTable<Item: Identifiable & Equatable, Cell: NSView, Configuration:
         if shouldFollow, let currentItemID, let row = items.firstIndex(where: { $0.id == currentItemID }) {
             table.scrollRowToVisible(row)
         }
+        if let scrollPosition {
+            scroller.trackPosition(scrollPosition, items: { [weak coordinator] in coordinator?.input.items ?? [] },
+                                   firstVisibleIndex: { [weak table] visible in
+                                       guard let table else { return nil }
+                                       let rows = table.rows(in: visible)
+                                       return rows.length > 0 ? rows.location : nil
+                                   }, itemFrame: { [weak table] row in
+                                       guard let table, row < table.numberOfRows else { return nil }
+                                       return table.rect(ofRow: row)
+                                   })
+        }
+    }
+
+    static func dismantleNSView(_ scroller: NSScrollView, coordinator: Coordinator) {
+        (scroller as? VirtualScrollView)?.stopTrackingPosition()
     }
 
     final class Coordinator: NSObject, NSTableViewDataSource, NSTableViewDelegate {
@@ -553,7 +570,7 @@ private final class VirtualNativeTable: NSTableView {
     }
 }
 
-private final class VirtualTableScrollView: NSScrollView {
+private final class VirtualTableScrollView: VirtualScrollView {
     var viewportDidLayout: (() -> Void)?
     var scrollBottomPadding: CGFloat = 0
     var scrollsVertically = true

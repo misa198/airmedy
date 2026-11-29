@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 /// A vertically scrolling adaptive grid of reusable AppKit items.
-struct VirtualGrid<Item: Equatable, Cell: NSCollectionViewItem, Configuration: Equatable>: View {
+struct VirtualGrid<Item: Identifiable & Equatable, Cell: NSCollectionViewItem, Configuration: Equatable>: View {
     let items: [Item]
     let minimumWidth: CGFloat
     let horizontalGap: CGFloat
@@ -10,6 +10,7 @@ struct VirtualGrid<Item: Equatable, Cell: NSCollectionViewItem, Configuration: E
     let inset: CGFloat
     let itemHeight: (CGFloat) -> CGFloat
     let configuration: Configuration
+    var scrollPosition: LibraryScrollPosition<Item.ID>?
     var endDisplay: ((Cell) -> Void)? = nil
     let configureCell: (Cell, Item) -> Void
 
@@ -35,7 +36,7 @@ struct VirtualGrid<Item: Equatable, Cell: NSCollectionViewItem, Configuration: E
             collection.dataSource = context.coordinator
             collection.delegate = context.coordinator
             applyLayout(to: collection, flow: flow)
-            let scroller = NSScrollView()
+            let scroller = VirtualScrollView()
             scroller.drawsBackground = false
             scroller.hasVerticalScroller = true
             scroller.scrollerStyle = .overlay
@@ -45,10 +46,13 @@ struct VirtualGrid<Item: Equatable, Cell: NSCollectionViewItem, Configuration: E
         }
 
         func updateNSView(_ scroller: NSScrollView, context: Context) {
-            guard let collection = scroller.documentView as? CollectionView,
+            guard let scroller = scroller as? VirtualScrollView,
+                  let collection = scroller.documentView as? CollectionView,
                   let flow = collection.collectionViewLayout as? NSCollectionViewFlowLayout else { return }
-            let previous = context.coordinator.input
-            context.coordinator.input = input
+            let coordinator = context.coordinator
+            let previous = coordinator.input
+            if input.scrollPosition == nil, previous.scrollPosition != nil { scroller.stopTrackingPosition() }
+            coordinator.input = input
             applyLayout(to: collection, flow: flow)
             if previous.items.count != input.items.count {
                 collection.reloadData()
@@ -59,9 +63,19 @@ struct VirtualGrid<Item: Equatable, Cell: NSCollectionViewItem, Configuration: E
                     input.configureCell(cell, input.items[index])
                 }
             }
+            if let position = input.scrollPosition {
+                scroller.trackPosition(position, items: { [weak coordinator] in coordinator?.input.items ?? [] },
+                                       firstVisibleIndex: { [weak flow] visible in
+                                           flow?.layoutAttributesForElements(in: visible)
+                                               .compactMap { $0.indexPath?.item }.min()
+                                       }, itemFrame: { [weak collection] index in
+                                           collection?.layoutAttributesForItem(at: IndexPath(item: index, section: 0))?.frame
+                                       })
+            }
         }
 
         static func dismantleNSView(_ scroller: NSScrollView, coordinator: Coordinator) {
+            (scroller as? VirtualScrollView)?.stopTrackingPosition()
             guard let collection = scroller.documentView as? CollectionView else { return }
             collection.delegate = nil
             collection.dataSource = nil
