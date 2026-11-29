@@ -34,11 +34,19 @@ class LibrarySyncServiceTest {
     }
 
     @Test
-    fun progressNotificationUsesADeterminatePercentageBar() {
+    fun progressNotificationUsesTheRoundedPercentage() {
         assertEquals(
-            SyncNotificationProgress(max = 100, current = 45, indeterminate = false),
-            syncNotificationProgress(percent = 45, indeterminate = false),
+            SyncNotificationProgress(max = 100, current = 17, indeterminate = false),
+            syncNotificationProgress(percent = syncProgressPercent(1, 6), indeterminate = false),
         )
+    }
+
+    @Test
+    fun progressPercentageRoundsHalfwayValuesToEvenLikeMacOS() {
+        assertEquals(12, syncProgressPercent(1, 8))
+        assertEquals(38, syncProgressPercent(3, 8))
+        assertEquals(0, syncProgressPercent(0, 0))
+        assertEquals(100, syncProgressPercent(Int.MAX_VALUE, Int.MAX_VALUE))
     }
 
     @Test

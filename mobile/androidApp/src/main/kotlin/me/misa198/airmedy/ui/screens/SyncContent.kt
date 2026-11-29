@@ -36,6 +36,7 @@ import me.misa198.airmedy.SyncUiState
 import me.misa198.airmedy.LocalNetworkAccess
 import me.misa198.airmedy.pairing.PairingFailure
 import me.misa198.airmedy.sync.AndroidSyncState
+import me.misa198.airmedy.sync.syncProgressPercent
 import me.misa198.airmedy.ui.components.AirmedyDialog
 import me.misa198.airmedy.ui.components.AirmedyPillButton
 import me.misa198.airmedy.ui.components.AirmedyPillButtonVariant
@@ -244,7 +245,12 @@ private fun SyncProgressCard(
         AndroidSyncState.Idle -> null
     }
 
-    val percentageText = progressFloat?.let { "${(it * 100).toInt()}%" }
+    val percentage = when (syncState) {
+        is AndroidSyncState.Running -> if (progressFloat == null) null else syncProgressPercent(syncState.completed, syncState.total)
+        is AndroidSyncState.Completed -> 100
+        is AndroidSyncState.Failed -> 0
+        AndroidSyncState.Idle -> null
+    }
 
     Card(
         modifier = modifier,
@@ -263,9 +269,9 @@ private fun SyncProgressCard(
                         color = colors.textMain,
                         modifier = Modifier.weight(1f, fill = false),
                     )
-                    percentageText?.let { pct ->
+                    percentage?.let { pct ->
                         Text(
-                            text = pct,
+                            text = "$pct%",
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.Bold,
                             color = colors.textMain,
