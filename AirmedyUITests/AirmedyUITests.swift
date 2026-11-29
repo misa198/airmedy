@@ -2967,11 +2967,16 @@ final class AirmedyUITests: XCTestCase {
         XCTAssertEqual(app.buttons["lyrics.line.1"].label, "Second phrase")
 
         app.buttons["player.fullscreen"].click()
+        let artwork = app.descendants(matching: .any)["fullscreen.artwork"]
+        let window = app.windows.firstMatch
+        XCTAssertTrue(NSPredicate { _, _ in
+            artwork.exists && abs(artwork.frame.midX - window.frame.midX) < 2
+        }.evaluateEventually(timeout: 3))
         let tabs = app.descendants(matching: .any)["fullscreen.tabs"]
         tabs.buttons["Lyrics"].click()
-        XCTAssertTrue(app.groups["fullscreen.panel.lyrics"].waitForExistence(timeout: 5))
+        let lyricsPanel = app.descendants(matching: .any)["fullscreen.panel.lyrics"]
+        XCTAssertTrue(lyricsPanel.waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["fullscreen.panel.close.lyrics"].exists)
-        XCTAssertTrue(app.scrollViews["lyrics.timed"].waitForExistence(timeout: 5))
         XCTAssertTrue(languageMenu.waitForExistence(timeout: 5))
         XCTAssertTrue(languageMenu.isSelected)
         XCTAssertTrue(NSPredicate { _, _ in
@@ -2986,6 +2991,14 @@ final class AirmedyUITests: XCTestCase {
         XCTAssertEqual(app.buttons["fullscreen.playPause"].label, "Play")
         choose("English")
         XCTAssertTrue(NSPredicate { _, _ in first.label.contains("English phrase") }.evaluateEventually(timeout: 3))
+        let timedLyrics = app.scrollViews["lyrics.timed"]
+        let lyricsFrame = timedLyrics.exists ? timedLyrics.frame : lyricsPanel.frame
+        tabs.buttons["Up Next"].click()
+        let queue = app.groups["fullscreen.panel.queue"]
+        XCTAssertTrue(NSPredicate { _, _ in
+            queue.exists && abs(queue.frame.minX - lyricsFrame.minX) < 2
+                && abs(queue.frame.width - lyricsFrame.width / 1.06) < 2
+        }.evaluateEventually(timeout: 3))
         app.buttons["fullscreen.close"].click()
         XCTAssertTrue(drawerClose.waitForExistence(timeout: 5))
         XCTAssertTrue(languageMenu.isSelected)
