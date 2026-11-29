@@ -387,21 +387,21 @@ final class SQLiteTests: XCTestCase {
         let directory = "misa198.airmedy"
         #endif
         XCTAssertEqual(SQLiteStore.databaseURL(applicationSupport: support).path,
-                       "/isolated/support/\(directory)/airmedy-native.sqlite")
+                       "/isolated/support/\(directory)/airmedy.sqlite")
     }
 
     func testMovingExistingStoragePreservesDatabaseAndArtwork() throws {
         let support = try temporaryURL().deletingLastPathComponent()
         let oldDirectory = support.appendingPathComponent("AirmedyNative", isDirectory: true)
         try FileManager.default.createDirectory(at: oldDirectory.appendingPathComponent("artwork"), withIntermediateDirectories: true)
-        let oldDatabase = oldDirectory.appendingPathComponent("airmedy-native.sqlite")
+        let oldDatabase = oldDirectory.appendingPathComponent("airmedy.sqlite")
         let oldArtwork = oldDirectory.appendingPathComponent("artwork/cover.png")
         try Data("database".utf8).write(to: oldDatabase)
         try Data("artwork".utf8).write(to: oldArtwork)
 
         try SQLiteStore.moveExistingStorage(applicationSupport: support)
         let newDirectory = support.appendingPathComponent("misa198.airmedy", isDirectory: true)
-        XCTAssertEqual(try Data(contentsOf: newDirectory.appendingPathComponent("airmedy-native.sqlite")), Data("database".utf8))
+        XCTAssertEqual(try Data(contentsOf: newDirectory.appendingPathComponent("airmedy.sqlite")), Data("database".utf8))
         XCTAssertEqual(try Data(contentsOf: newDirectory.appendingPathComponent("artwork/cover.png")), Data("artwork".utf8))
         XCTAssertFalse(FileManager.default.fileExists(atPath: oldDirectory.path))
     }
@@ -412,12 +412,12 @@ final class SQLiteTests: XCTestCase {
         let newDirectory = support.appendingPathComponent("misa198.airmedy", isDirectory: true)
         try FileManager.default.createDirectory(at: oldDirectory, withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: newDirectory, withIntermediateDirectories: true)
-        try Data("old".utf8).write(to: oldDirectory.appendingPathComponent("airmedy-native.sqlite"))
-        try Data("new".utf8).write(to: newDirectory.appendingPathComponent("airmedy-native.sqlite"))
+        try Data("old".utf8).write(to: oldDirectory.appendingPathComponent("airmedy.sqlite"))
+        try Data("new".utf8).write(to: newDirectory.appendingPathComponent("airmedy.sqlite"))
 
         XCTAssertThrowsError(try SQLiteStore.moveExistingStorage(applicationSupport: support))
-        XCTAssertEqual(try Data(contentsOf: oldDirectory.appendingPathComponent("airmedy-native.sqlite")), Data("old".utf8))
-        XCTAssertEqual(try Data(contentsOf: newDirectory.appendingPathComponent("airmedy-native.sqlite")), Data("new".utf8))
+        XCTAssertEqual(try Data(contentsOf: oldDirectory.appendingPathComponent("airmedy.sqlite")), Data("old".utf8))
+        XCTAssertEqual(try Data(contentsOf: newDirectory.appendingPathComponent("airmedy.sqlite")), Data("new".utf8))
     }
 
     func testProductMigrationLeavesDevelopmentStorageUntouched() throws {
@@ -426,13 +426,13 @@ final class SQLiteTests: XCTestCase {
         let devDirectory = support.appendingPathComponent("misa198.airmedy-dev", isDirectory: true)
         try FileManager.default.createDirectory(at: oldDirectory, withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: devDirectory, withIntermediateDirectories: true)
-        try Data("product".utf8).write(to: oldDirectory.appendingPathComponent("airmedy-native.sqlite"))
-        try Data("dev".utf8).write(to: devDirectory.appendingPathComponent("airmedy-native.sqlite"))
+        try Data("product".utf8).write(to: oldDirectory.appendingPathComponent("airmedy.sqlite"))
+        try Data("dev".utf8).write(to: devDirectory.appendingPathComponent("airmedy.sqlite"))
 
         try SQLiteStore.moveExistingStorage(applicationSupport: support)
-        let product = support.appendingPathComponent("misa198.airmedy/airmedy-native.sqlite")
+        let product = support.appendingPathComponent("misa198.airmedy/airmedy.sqlite")
         XCTAssertEqual(try Data(contentsOf: product), Data("product".utf8))
-        XCTAssertEqual(try Data(contentsOf: devDirectory.appendingPathComponent("airmedy-native.sqlite")), Data("dev".utf8))
+        XCTAssertEqual(try Data(contentsOf: devDirectory.appendingPathComponent("airmedy.sqlite")), Data("dev".utf8))
     }
 
     func testOpenFailureCanBeRepairedAndRetriedWithSameStore() async throws {

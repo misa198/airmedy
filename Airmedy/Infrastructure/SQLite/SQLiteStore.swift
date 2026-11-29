@@ -11,7 +11,7 @@ actor SQLiteStore {
         let directoryName = productDirectoryName
         #endif
         return applicationSupport.appendingPathComponent(directoryName, isDirectory: true)
-            .appendingPathComponent("airmedy-native.sqlite", isDirectory: false)
+            .appendingPathComponent("airmedy.sqlite", isDirectory: false)
     }
 
     nonisolated static func moveExistingStorage(applicationSupport: URL) throws {

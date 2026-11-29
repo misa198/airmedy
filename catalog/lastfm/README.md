@@ -43,7 +43,7 @@ authorization page with the API key and `cb=airmedy%3A%2F%2Fauth`. The
 when no window is open. While the browser is pending, the button can reopen
 authorization. If macOS refuses to open the URL, Settings abandons that
 authorization and returns to Connect.
-[macOS setup](../../README.md#desktop-airmedy-native) ·
+[macOS setup](../../README.md) ·
 [URL scheme](../../Airmedy/Info.plist) ·
 [AppLifecycle](../../Airmedy/App/AppLifecycle.swift) ·
 [Settings model](../../Airmedy/Presentation/Settings/LastFmSettingsModel.swift)

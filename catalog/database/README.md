@@ -14,8 +14,8 @@ The default path is under the current user's Application Support directory.
 
 | Build | Database path |
 | --- | --- |
-| Release | `~/Library/Application Support/misa198.airmedy/airmedy-native.sqlite` |
-| Debug | `~/Library/Application Support/misa198.airmedy-dev/airmedy-native.sqlite` |
+| Release | `~/Library/Application Support/misa198.airmedy/airmedy.sqlite` |
+| Debug | `~/Library/Application Support/misa198.airmedy-dev/airmedy.sqlite` |
 
 On default-path Release startup, the app moves the entire older `AirmedyNative`
 directory to `misa198.airmedy` before creating the destination or starting the
