@@ -10,6 +10,68 @@ final class MobileSyncTests: XCTestCase {
 
     // MARK: Pairing
 
+    func testPairingKeyMigratesToKeychainAndKeepsExistingIdentity() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let item = SystemKeychainItem(service: "misa198.airmedy.pairing.test.\(UUID())",
+                                      account: "desktop-ed25519", label: "Airmedy mobile pairing test")
+        addTeardownBlock { try item.delete() }
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let legacy = FilePairingKeyStore(dataDirectory: directory)
+        let key = crypto.generatePrivateKey()
+        try await legacy.save(key)
+        let store = try await makeStore()
+        let identity = PairingIdentity(deviceID: UUID().uuidString.lowercased(), publicKey: try crypto.publicKey(for: key))
+        try await store.savePairingIdentity(identity)
+        try await store.saveTrustedDevice(TrustedMobileDevice(
+            deviceID: mobileID, publicKey: Data(repeating: 2, count: 32),
+            displayName: "Pixel", platform: "android", pairedAt: Date(), lastSeenAt: Date()))
+        let keys = KeychainPairingKeyStore(item: item, dataDirectory: directory)
+        let service = PairingService(repository: store, keys: keys, crypto: crypto, broker: FakeBroker(),
+                                     advertiser: FakeAdvertiser(), network: FakeNetwork(),
+                                     networkEvents: FakeNetworkEvents())
+        await service.start()
+        let status = await service.status()
+        XCTAssertTrue(status.running)
+        XCTAssertEqual(status.deviceID, identity.deviceID)
+        XCTAssertEqual(status.publicKey, identity.publicKey)
+        await service.shutdown()
+        let oldKey = try await legacy.load()
+        XCTAssertNil(oldKey)
+        let reopened = KeychainPairingKeyStore(item: item, dataDirectory: directory)
+        let restoredKey = try await reopened.load()
+        XCTAssertEqual(restoredKey, key)
+        let trusted = try await store.trustedDevice(id: mobileID)
+        XCTAssertNotNil(trusted)
+
+        do {
+            try await reopened.save(crypto.generatePrivateKey())
+            XCTFail("Saving another key must not overwrite the pairing identity")
+        } catch CocoaError.fileWriteFileExists {}
+    }
+
+    func testPairingKeyMigrationPreservesFileWhenKeychainHasDifferentKey() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let item = SystemKeychainItem(service: "misa198.airmedy.pairing.test.\(UUID())",
+                                      account: "desktop-ed25519", label: "Airmedy mobile pairing test")
+        addTeardownBlock { try item.delete() }
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let legacy = FilePairingKeyStore(dataDirectory: directory)
+        let key = crypto.generatePrivateKey()
+        let keychainKey = crypto.generatePrivateKey()
+        let keys = KeychainPairingKeyStore(item: item, dataDirectory: directory)
+        try await legacy.save(key)
+        try await keys.save(keychainKey)
+
+        do {
+            _ = try await keys.load()
+            XCTFail("Migration must refuse conflicting keys")
+        } catch PairingError.keyMismatch {}
+
+        let retainedKey = try await legacy.load()
+        XCTAssertEqual(retainedKey, key)
+        XCTAssertEqual(try item.load(), keychainKey)
+    }
+
     func testPairingKeyFilePersistsPrivatelyWithoutOverwriting() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         defer { try? FileManager.default.removeItem(at: directory) }

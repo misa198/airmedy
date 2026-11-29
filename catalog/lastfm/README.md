@@ -43,7 +43,7 @@ authorization page with the API key and `cb=airmedy%3A%2F%2Fauth`. The
 when no window is open. While the browser is pending, the button can reopen
 authorization. If macOS refuses to open the URL, Settings abandons that
 authorization and returns to Connect.
-[macOS setup](../../README.md#desktop-airmedy-native) ·
+[macOS setup](../../README.md) ·
 [URL scheme](../../Airmedy/Info.plist) ·
 [AppLifecycle](../../Airmedy/App/AppLifecycle.swift) ·
 [Settings model](../../Airmedy/Presentation/Settings/LastFmSettingsModel.swift)
@@ -100,10 +100,17 @@ credential reports a configuration failure when Connect is selected.
 [Credential loading and session exchange](../../Airmedy/Infrastructure/LastFm/LastFmHTTPClient.swift)
 
 The session becomes active after Keychain saves the username and key together
-as one generic-password item. Its account is `session` and its service is
-the app bundle identifier plus `.lastfm` in Release or `.lastfm.dev` in Debug.
-A bootstrap with an explicit database URL uses `.lastfm.test` in either build.
-For example, a session saved as `misa198.Airmedy.lastfm` is restored in Release,
+as one generic-password item. The macOS `/usr/bin/security` tool creates and
+reads it, so replacing the app does not change the Keychain caller. The app
+sends the credential to the tool over standard input. Other processes running
+as the same user can also invoke the tool to read the item.
+
+Its account is `session` and its service is the app bundle identifier plus
+`.lastfm.cli` in Release or `.lastfm.cli.dev` in Debug. A bootstrap with an
+explicit database URL uses `.lastfm.cli.test` in either build. Earlier native
+items were created under the app's own identity and are left untouched. Users
+with only an earlier item must connect once to create the new one.
+For example, a session saved as `misa198.Airmedy.lastfm.cli` is restored in Release,
 and Debug starts disconnected until it has its own session. Relaunching with
 a saved session for `listener` restores **Connected as listener** independently
 of library startup.
@@ -251,7 +258,8 @@ callback tokens, and request signatures.
 
 - `LastFmTests` uses fake API and session-store ports for callback gating,
   save failures, restored sessions, and submission ordering. Request fixtures
-  cover signing, escaping, and ignored-scrobble responses.
+  cover signing, escaping, and ignored-scrobble responses. A Keychain round
+  trip uses a unique item and checks creation, replacement, and deletion.
   [LastFmTests](../../AirmedyTests/LastFmTests.swift)
 - `ListeningTests` exercises thresholds, stale positions, seeks, and restarts,
   and uses a temporary SQLite database to check submission field mapping.

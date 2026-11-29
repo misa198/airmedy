@@ -34,11 +34,19 @@ class LibrarySyncServiceTest {
     }
 
     @Test
-    fun progressNotificationUsesADeterminatePercentageBar() {
+    fun progressNotificationUsesTheRoundedPercentage() {
         assertEquals(
-            SyncNotificationProgress(max = 100, current = 45, indeterminate = false),
-            syncNotificationProgress(percent = 45, indeterminate = false),
+            SyncNotificationProgress(max = 100, current = 17, indeterminate = false),
+            syncNotificationProgress(percent = syncProgressPercent(1, 6), indeterminate = false),
         )
+    }
+
+    @Test
+    fun progressPercentageRoundsHalfwayValuesToEvenLikeMacOS() {
+        assertEquals(12, syncProgressPercent(1, 8))
+        assertEquals(38, syncProgressPercent(3, 8))
+        assertEquals(0, syncProgressPercent(0, 0))
+        assertEquals(100, syncProgressPercent(Int.MAX_VALUE, Int.MAX_VALUE))
     }
 
     @Test
@@ -60,6 +68,17 @@ class LibrarySyncServiceTest {
     }
 
     @Test
+    fun aWaitingServiceCanAcceptThePlanWithoutAnotherAndroidStart() {
+        val ownership = SyncServiceOwnership()
+        val wait = ownership.begin(SyncServiceWork.AwaitPlan, startId = 1)!!
+        val sync = ownership.acceptPlan()!!
+
+        assertEquals(null, ownership.finish(wait))
+        assertEquals(null, ownership.acceptPlan())
+        assertEquals(1, ownership.finish(sync))
+    }
+
+    @Test
     fun waitArrivingDuringATransferJoinsItInsteadOfCancellingIt() {
         val ownership = SyncServiceOwnership()
         val sync = ownership.begin(SyncServiceWork.Sync, startId = 1)!!
@@ -75,6 +94,7 @@ class LibrarySyncServiceTest {
         val wait = ownership.begin(SyncServiceWork.AwaitPlan, startId = 3)!!
 
         assertEquals(3, ownership.finish(wait))
+        assertEquals(null, ownership.acceptPlan())
         assertEquals(null, ownership.finish(wait))
     }
 
