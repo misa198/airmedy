@@ -325,7 +325,8 @@ h2 {
 }
 
 .player-gallery figure,
-.sound-controls-gallery figure {
+.sound-controls-gallery figure,
+.sync-gallery figure {
   display: grid;
   grid-row: span 2;
   grid-template-columns: minmax(0, 1fr);
@@ -371,7 +372,8 @@ h2 {
 }
 
 .sync-gallery {
-  grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(0, 16%);
+  grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(0, .2508fr);
+  row-gap: 0;
   background: #e5dcd7;
 }
 
@@ -379,13 +381,20 @@ h2 {
   width: 76%;
   margin-inline: auto;
   border-radius: 8px;
-  box-shadow: 0 8px 18px #28191628;
+  box-shadow: 0 2px 5px #28191630, 0 6px 14px #2819165c;
 }
 
 .player-gallery .phone-screenshot {
   /* Match the Mac window's visible height and bottom edge inside its WebP canvas. */
   width: 75.25%;
   margin-bottom: 12.375%;
+}
+
+.sync-gallery .phone-screenshot {
+  /* The Mac WebPs have a 1050px window and 74px below it on a 1794px-wide canvas. */
+  align-self: end;
+  width: 100%;
+  margin-bottom: 16.44%;
 }
 
 .closing {
@@ -466,28 +475,37 @@ h2 {
     gap: 22px;
   }
 
-  .sound-controls-gallery figure {
+  .sound-controls-gallery figure,
+  .sync-gallery figure {
     display: block;
     grid-row: auto;
   }
 
   .player-gallery {
-    grid-template-columns: minmax(0, 3fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
   }
 
-  .player-gallery .mini-player-preview {
-    display: block;
+  .player-gallery figure:first-child {
     grid-column: 1 / -1;
-    grid-row: 3;
+  }
+
+  .player-gallery figure:not(:first-child) {
+    width: 100%;
     margin-top: 22px;
   }
 
-  .mini-player-preview img {
-    width: min(45%, 165px);
-    margin-bottom: 0;
+  .player-gallery .mini-player-preview {
+    justify-self: end;
+    max-width: 180px;
+  }
+
+  .player-gallery figure:last-child {
+    justify-self: start;
+    max-width: 171px;
   }
 
   .sync-gallery .phone-screenshot {
-    width: min(36%, 145px);
+    width: 25.08%;
+    margin-bottom: 4.125%;
   }
 }
