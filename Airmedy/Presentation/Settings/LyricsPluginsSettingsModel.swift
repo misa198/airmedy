@@ -51,10 +51,9 @@ final class LyricsPluginsSettingsModel {
     }
 
     func moveFormat(_ format: LyricsFormat, to destination: Int) {
-        guard var value = preferences, let source = value.formats.firstIndex(of: format) else { return }
-        let target = min(max(destination, 0), value.formats.count - 1)
-        guard source != target else { return }
-        value.formats.insert(value.formats.remove(at: source), at: target)
+        guard var value = preferences, let source = value.formats.firstIndex(of: format),
+              value.formats.indices.contains(destination), source != destination else { return }
+        value.formats.insert(value.formats.remove(at: source), at: destination)
         save(value)
     }
 

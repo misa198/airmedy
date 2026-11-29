@@ -12,7 +12,7 @@ nonisolated protocol LyricRepository: Sendable {
 nonisolated protocol LocalLyricsFiles: Sendable {
     /// Reads the first usable sidecar; within each location, `formats` ranks the candidate files.
     func read(path: String, libraryFolder: AccessibleFolder?, settings: LocalLyricsSettings,
-              formats: [LyricsFormat]) async throws -> Lyric?
+              formats: [LyricsFormat], includeMacOnlyFormats: Bool) async throws -> Lyric?
     func writeSidecar(_ result: LyricsSearchResult, path: String, libraryFolder: AccessibleFolder) async throws
 }
 
@@ -42,7 +42,7 @@ nonisolated struct LyricsService: Sendable {
 
         let formats = await localFormatOrder()
         let local = try await localFiles.read(path: track.path, libraryFolder: libraryFolder, settings: settings,
-                                              formats: formats) ?? stored.embedded
+                                              formats: formats, includeMacOnlyFormats: true) ?? stored.embedded
         if !force, settings.preferLocal, let local { return local }
         if !force, let provider = stored.provider { return provider }
 
@@ -68,21 +68,25 @@ nonisolated struct LyricsService: Sendable {
         return settings.preferLocal ? (local ?? provider) : (provider ?? local)
     }
 
-    /// The desktop-effective lyric without provider lookups, for mobile sync snapshots
-    /// (desktop `ResolveForMobileSync`): stored provider content, local sidecars and the
-    /// embedded tag ordered by the local-preference setting.
+    /// Resolves the lyric for mobile snapshots without provider lookups. Sidecar discovery
+    /// uses only formats understood by existing mobile clients.
     func storedLyric(_ track: Track, libraryFolder: AccessibleFolder?, settings: LocalLyricsSettings,
                      formats: [LyricsFormat]) async throws -> Lyric? {
         let stored = try await repository.lyrics(for: track.id)
-        if !settings.preferLocal, let provider = stored.provider { return provider }
+        let provider = stored.provider.flatMap { lyric -> Lyric? in
+            if let format = lyric.format, format.mobileFormat == nil { return nil }
+            return lyric
+        }
+        if !settings.preferLocal, let provider { return provider }
         let local = try await localFiles.read(path: track.path, libraryFolder: libraryFolder, settings: settings,
-                                              formats: formats) ?? stored.embedded
-        return settings.preferLocal ? (local ?? stored.provider) : (stored.provider ?? local)
+                                              formats: formats, includeMacOnlyFormats: false) ?? stored.embedded
+        return settings.preferLocal ? (local ?? provider) : (provider ?? local)
     }
 
-    /// The stored or detected format; nil when untagged text is not TTML.
-    static func detectedFormat(_ lyric: Lyric) -> LyricsFormat? {
-        lyric.format ?? (hasTTMLRoot(lyric.content) ? .ttml : nil)
+    /// Uses the existing mobile format identifiers. Untagged TTML retains its explicit marker.
+    static func mobileSyncFormat(_ lyric: Lyric) -> LyricsFormat? {
+        if let format = lyric.format { return format.mobileFormat }
+        return hasTTMLRoot(lyric.content) ? .ttml : nil
     }
 
     func search(title: String, artist: String, track: Track) async throws -> [LyricsSearchResult] {
@@ -95,7 +99,7 @@ nonisolated struct LyricsService: Sendable {
             try LyricsPolicy.validate(content: result.content)
             if rendered, result.format != .plainText {
                 let parsed = try parser.parse(result.content, format: result.format)
-                guard !parsed.lines.isEmpty else { throw LyricsPluginError("no timed lyric lines") }
+                guard parsed.lines.contains(where: \.hasTimedText) else { throw LyricsPluginError("no timed lyric lines") }
                 return .rendered(parsed.lines)
             }
             return .raw(try result.format == .ttml ? parser.indentTTML(result.content) : result.content)
@@ -109,23 +113,35 @@ nonisolated struct LyricsService: Sendable {
     }
 
     @concurrent func playbackContent(_ lyric: Lyric) async throws -> LyricsPlaybackContent {
-        // Embedded tags predate the persisted format. TTML's root can follow an XML
-        // declaration or comments, while untagged text can be tried by the LRC parser.
+        // Embedded tags carry no format. Try timed formats before returning plain text.
         var format = lyric.format
         do {
             try Task.checkCancellation()
             try LyricsPolicy.validate(content: lyric.content)
             if lyric.format == .plainText { return .plain(lyric.content) }
-            let detectedFormat = lyric.format ?? (Self.hasTTMLRoot(lyric.content) ? .ttml : .lrc)
+            let detectedFormat = try lyric.format
+                ?? (Self.hasTTMLRoot(lyric.content) ? .ttml : parser.detectAdditionalFormat(lyric.content))
+                ?? .lrc
             format = detectedFormat
             let parsed = try parser.parse(lyric.content, format: detectedFormat)
             try Task.checkCancellation()
             let lines = parsed.lines.compactMap(Self.prepareTimedLine)
-            guard lines.contains(where: { $0.endTime > $0.startTime }) else {
-                if lyric.format == nil, detectedFormat == .lrc { return .plain(lyric.content) }
+            guard lines.contains(where: \.hasTimedText) else {
+                if lyric.format == nil, detectedFormat != .ttml { return .plain(lyric.content) }
                 throw LyricsPluginError("no timed lyric lines")
             }
-            let hasWordTiming = parsed.metadata.first { $0.key == "timingMode" }?.values.first == "Word"
+            let hasWordTiming = switch detectedFormat {
+            case .ttml:
+                parsed.metadata.first { $0.key == "timingMode" }?.values.first == "Word"
+            case .yrc, .qrc, .lys, .lqe:
+                true
+            case .spl, .lrc:
+                (detectedFormat == .spl || lyric.format == nil) && lines.contains { line in
+                    line.words.count > 1 || line.words.first.map { $0.startTime != line.startTime } == true
+                }
+            default:
+                false
+            }
             return .timed(LyricsTimeline(lines: lines, format: detectedFormat, hasWordTiming: hasWordTiming))
         } catch {
             if !Task.isCancelled, !(error is CancellationError) {

@@ -19,7 +19,6 @@ struct LyricsPluginsSettingsSection: View {
 
     var body: some View {
         let providerIDs = model.providers.map(\.id)
-        let formatIDs = model.formats.map(\.rawValue)
         VStack(spacing: 24) {
             SettingsCard {
                 VStack(alignment: .leading, spacing: 16) {
@@ -61,20 +60,7 @@ struct LyricsPluginsSettingsSection: View {
                     Text("settings.integrations.lyrics_plugins.formats_hint")
                         .font(.system(size: 12))
                         .foregroundStyle(palette.muted)
-                    VStack(spacing: 0) {
-                        ForEach(Array(model.formats.enumerated()), id: \.element) { index, format in
-                            let name = formatName(format)
-                            PluginReorderRow(id: format.rawValue, name: name,
-                                             index: index, ids: formatIDs, disabled: model.saving, drag: $formatDrag,
-                                             move: { id, target in
-                                                 if let format = LyricsFormat(rawValue: id) { model.moveFormat(format, to: target) }
-                                             }) {
-                                Text(verbatim: name).font(.system(size: 14))
-                            } trailing: {
-                                EmptyView()
-                            }
-                        }
-                    }
+                    formatRows
                 }
             }
             .accessibilityElement(children: .contain)
@@ -98,6 +84,23 @@ struct LyricsPluginsSettingsSection: View {
                 .accessibilityIdentifier("settings.lyricsPlugins.cancelRemove")
         } message: { plugin in
             Text("settings.integrations.lyrics_plugins.remove_confirm \(model.name(plugin.id))")
+        }
+    }
+
+    private var formatRows: some View {
+        let formats = model.formats
+        let ids = formats.map(\.rawValue)
+        return VStack(spacing: 0) {
+            ForEach(Array(formats.enumerated()), id: \.element) { index, format in
+                let name = formatName(format)
+                PluginReorderRow(id: format.rawValue, name: name, index: index, ids: ids,
+                                 disabled: model.saving, drag: $formatDrag,
+                                 move: { _, target in model.moveFormat(format, to: target) }) {
+                    Text(verbatim: name).font(.system(size: 14))
+                } trailing: {
+                    EmptyView()
+                }
+            }
         }
     }
 

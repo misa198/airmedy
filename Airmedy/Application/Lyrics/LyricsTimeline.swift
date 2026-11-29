@@ -82,7 +82,7 @@ nonisolated struct LyricsTimeline: Sendable {
         self.groups = groups.enumerated()
             .sorted { ($0.element.startTime, $0.offset) < ($1.element.startTime, $1.offset) }
             .map(\.element)
-        self.hasWordTiming = format == .ttml && hasWordTiming
+        self.hasWordTiming = hasWordTiming
 
         var bounds: [Bounds] = []
         var rows: [Row] = []

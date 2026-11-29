@@ -11,9 +11,58 @@ nonisolated struct NativeLyricsContentParser: LyricsContentParser {
     func parse(_ content: String, format: LyricsFormat) throws -> LyricParseResult {
         switch format {
         case .ttml: try TTMLLyricsParser.parse(content)
-        case .lrc: LrcLyricsParser.parse(content)
+        case .lrc, .spl: LrcLyricsParser.parse(content)
         case .plainText: LyricParseResult(lines: [], metadata: [])
+        case .yrc: DurationLyricsParser.parse(content, format: .yrc)
+        case .qrc: DurationLyricsParser.parse(content, format: .qrc)
+        case .lyl: LyricifyLinesParser.parse(content)
+        case .lys: LyricifySyllableParser.parse(content)
+        case .lqe: LyricifySyllableParser.parseQuickExport(content)
         }
+    }
+
+    /// Use the declared parser after checking signatures that permissive parsers may also accept.
+    func matchesFormat(_ content: String, format: LyricsFormat) throws -> Bool {
+        try Task.checkCancellation()
+        if format == .plainText { return true }
+        if format != .ttml, let detected = try detectAdditionalFormat(content), detected != format { return false }
+        do {
+            let parsed = try parse(content, format: format)
+            try Task.checkCancellation()
+            return parsed.lines.contains(where: \.hasTimedText)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            try Task.checkCancellation()
+            return false
+        }
+    }
+
+    func detectAdditionalFormat(_ content: String) throws -> LyricsFormat? {
+        var candidate: LyricsFormat?
+        for rawLine in content.unicodeScalars.split(separator: "\n") {
+            try Task.checkCancellation()
+            let line = LyricsParsingText.trim(String(String.UnicodeScalarView(rawLine)))
+            if line == "[Lyricify Quick Export]" || (line.hasPrefix("[lyrics:") && line.hasSuffix("]")) {
+                return .lqe
+            }
+            if line == "[type:LyricifyLines]" { return .lyl }
+            // A numeric line header is shared by YRC, QRC, and Lyricify Lines.
+            guard candidate == nil || candidate == .lyl else { continue }
+            if line.prefixMatch(of: #/\[[0-9]+,[0-9]+\]/#) != nil {
+                if line.contains(#/\([0-9]+,[0-9]+,0\)/#) {
+                    candidate = .yrc
+                } else if line.contains(#/\([0-9]+,[0-9]+\)/#) {
+                    candidate = .qrc
+                } else {
+                    candidate = .lyl
+                }
+            } else if line.prefixMatch(of: #/\[[0-9]+\]/#) != nil,
+                      line.contains(#/\([0-9]+,[0-9]+\)/#) {
+                candidate = .lys
+            }
+        }
+        return candidate
     }
 
     func indentTTML(_ content: String) throws -> String {

@@ -21,7 +21,7 @@ Create a folder named `example-lyrics` and save this as `plugin.json`.
 - Keep `api_version`, `type` and `entry` as shown. Set `name` to a nonempty display name.
 - Choose a stable, unique `id` matching `[a-z0-9][a-z0-9_-]{0,63}`. Airmedy reserves `lrc-red` and `lrclib`.
 - List at least one lowercase hostname in `allowed_hosts`. For a live provider, include the exact host of each GET and each redirect destination. Use bare hostnames without schemes, ports, paths or wildcards.
-- List the formats your provider returns, without duplicates. The accepted values are `TTML` (Timed Text Markup Language), `LRC` (timestamped lyric lines) and `PLAIN_TEXT`.
+- List the formats your provider returns, without duplicates. The accepted values on macOS are `TTML`, `LQE` (Lyricify Quick Export), `LYS` (Lyricify Syllable), `YRC` (NetEase YRC), `QRC` (QQ QRC text), `SPL` (Salt Player Lyrics), `LRC`, `LYL` (Lyricify Lines), and `PLAIN_TEXT`. For example, to return QRC text, add `"QRC"` to `formats` in the manifest and set `format = "QRC"` on the returned row.
 
 Airmedy supports only **W3C TTML** and **Apple Music TTML**. If your source uses another TTML variant, convert its lyric content to one of these two forms before returning it with `format = "TTML"`.
 
@@ -62,12 +62,12 @@ Export both functions from the table returned by the script.
 
 | Function | Input | Return value |
 | --- | --- | --- |
-| `fetch(track)` | `title`, `artist`, `album`, `isrc` and `duration_seconds`. For artist metadata, Airmedy uses the first credited artist when available. | Up to three variants for one matched song, at most one per format. Use the ISRC, title, artist and duration to choose the recording before returning its variants. |
+| `fetch(track)` | `title`, `artist`, `album`, `isrc` and `duration_seconds`. For artist metadata, Airmedy uses the first credited artist when available. | Up to nine variants on macOS for one matched song, at most one per format. Use the ISRC, title, artist and duration to choose the recording before returning its variants. |
 | `search(query)` | `title` and `artist` from Find Lyrics, plus `isrc` and `duration_seconds` from the selected track. | Up to 50 candidates. Multiple recordings and formats can appear so the user can choose. |
 
 `title`, `artist`, `album` and `isrc` are strings when supplied. Handle empty metadata strings. `duration_seconds` is an integer in seconds. The input strings together are capped at 8 KiB.
 
-Both functions return a Lua array indexed consecutively from 1. Return `{}` for a clean miss. A Lua error or invalid row fails the entire call. Each row uses the following fields.
+Both functions return a Lua array indexed consecutively from 1. Return `{}` for a clean miss. A Lua error or invalid row structure fails the entire call. Both functions skip individual timed variants when the content does not match its declared format or contains no playable timed text. For example, if a call returns malformed TTML and valid LRC, Airmedy keeps the LRC. Each row uses the following fields.
 
 | Field | Contract |
 | --- | --- |
