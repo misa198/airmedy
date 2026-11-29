@@ -32,21 +32,20 @@ class LyricsPreferencesTest {
     }
 
     @Test
-    fun pluginSettingsPersistFormatOrderAndEnablementIndependently() = runBlocking {
+    fun pluginSettingsPersistFormatOrderAndProviderEnablement() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val key = stringPreferencesKey("lyrics_plugin_preferences")
         val original = context.lyricsDataStore.data.first()[key]
         try {
-            context.lyricsDataStore.edit { it[key] = """{"formats":["LRC","PLAIN_TEXT","TTML"]}""" }
+            context.lyricsDataStore.edit { it[key] = """{"formats":["LRC","PLAIN_TEXT","TTML"],"disabledFormats":["LRC"]}""" }
             val service = createLyricsPluginService(context)
             val legacy = service.preferences()
             val formats = listOf(LyricsFormat.LRC, LyricsFormat.PLAIN_TEXT, LyricsFormat.TTML)
-            assertEquals(formats, legacy.formats)
-            assertTrue(legacy.disabledFormats.isEmpty())
+            assertEquals((formats + LyricsFormat.entries).distinct(), legacy.formats)
             val saved = service.updatePreferences {
                 it.copy(
                     providers = it.providers.reversed().map { provider -> provider.copy(enabled = false) },
-                    disabledFormats = setOf(LyricsFormat.LRC),
+                    formats = it.formats.reversed(),
                 )
             }
             assertEquals(saved, createLyricsPluginService(context).preferences())

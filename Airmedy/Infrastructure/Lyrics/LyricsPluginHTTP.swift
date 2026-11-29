@@ -59,10 +59,18 @@ nonisolated struct LyricsPluginURLPolicy: Sendable {
     }
 }
 
-/// Blocking GET used from a plugin's Lua thread.
+nonisolated enum PluginHTTPMethod: String, CaseIterable, Sendable {
+    case get = "GET"
+    case post = "POST"
+    case put = "PUT"
+    case patch = "PATCH"
+    case delete = "DELETE"
+}
+
+/// Blocking HTTP used from a plugin's Lua thread.
 nonisolated protocol LyricsPluginHTTP: Sendable {
-    func get(_ url: URL, headers: [String: String], policy: LyricsPluginURLPolicy,
-             control: LuaCallControl) throws -> (status: Int, body: Data)
+    func request(_ method: PluginHTTPMethod, _ url: URL, body: Data?, headers: [String: String],
+                 policy: LyricsPluginURLPolicy, control: LuaCallControl) throws -> (status: Int, body: Data)
 }
 
 /// Plugin transport: 10-second total timeout, at most four redirects that each pass the policy,
@@ -70,6 +78,7 @@ nonisolated protocol LyricsPluginHTTP: Sendable {
 /// Transport Security; plain HTTP to a declared host uses `PlainHTTPPluginClient`, so ATS stays
 /// on for the rest of the app. Redirects are followed here so either hop may change scheme.
 nonisolated struct URLSessionLyricsPluginHTTP: LyricsPluginHTTP {
+    static let maxRequestBytes = 1 << 20
     static let maxResponseBytes = 1 << 20
     static let maxRedirects = 4
     static let redirectStatuses: Set<Int> = [301, 302, 303, 307, 308]
@@ -77,8 +86,8 @@ nonisolated struct URLSessionLyricsPluginHTTP: LyricsPluginHTTP {
     var timeout: TimeInterval = 10
     var plainHTTP = PlainHTTPPluginClient()
 
-    func get(_ url: URL, headers: [String: String], policy: LyricsPluginURLPolicy,
-             control: LuaCallControl) throws -> (status: Int, body: Data) {
+    func request(_ method: PluginHTTPMethod, _ url: URL, body: Data?, headers: [String: String],
+                 policy: LyricsPluginURLPolicy, control: LuaCallControl) throws -> (status: Int, body: Data) {
         let deadline = min(control.deadline, ContinuousClock.now + .milliseconds(Int(timeout * 1000)))
         var current = url
         var redirects = 0
@@ -86,9 +95,12 @@ nonisolated struct URLSessionLyricsPluginHTTP: LyricsPluginHTTP {
             let host = try policy.check(current)
             if control.isCancelled { throw CancellationError() }
             let response = current.scheme == "http"
-                ? try plainHTTP.get(current, headers: headers, deadline: deadline, limit: Self.maxResponseBytes, control: control)
-                : try secureGet(current, host: host, headers: headers, policy: policy, deadline: deadline, control: control)
-            guard Self.redirectStatuses.contains(response.status), let location = response.location else {
+                ? try plainHTTP.send(method, current, body: body, headers: headers, deadline: deadline,
+                                     limit: Self.maxResponseBytes, control: control)
+                : try secureRequest(method, current, host: host, body: body, headers: headers, policy: policy,
+                                    deadline: deadline, control: control)
+            // Return redirects for writes so they cannot replay a mutation or forward its body.
+            guard method == .get, Self.redirectStatuses.contains(response.status), let location = response.location else {
                 return (response.status, response.body)
             }
             // Desktop CheckRedirect refuses once five requests were made.
@@ -101,9 +113,9 @@ nonisolated struct URLSessionLyricsPluginHTTP: LyricsPluginHTTP {
         }
     }
 
-    /// One HTTPS request; redirects are returned to `get` instead of being followed.
-    private func secureGet(_ url: URL, host: String, headers: [String: String], policy: LyricsPluginURLPolicy,
-                           deadline: ContinuousClock.Instant, control: LuaCallControl) throws -> PlainHTTPPluginClient.Response {
+    private func secureRequest(_ method: PluginHTTPMethod, _ url: URL, host: String, body: Data?,
+                               headers: [String: String], policy: LyricsPluginURLPolicy,
+                               deadline: ContinuousClock.Instant, control: LuaCallControl) throws -> PlainHTTPPluginClient.Response {
         let seconds = Self.secondsUntil(deadline)
         guard seconds > 0 else { throw LyricsPluginError("HTTP request timed out") }
         let configuration = URLSessionConfiguration.ephemeral
@@ -117,7 +129,8 @@ nonisolated struct URLSessionLyricsPluginHTTP: LyricsPluginHTTP {
         let session = URLSession(configuration: configuration, delegate: delegate, delegateQueue: nil)
         defer { session.invalidateAndCancel() }
         var request = URLRequest(url: url)
-        request.httpMethod = "GET"
+        request.httpMethod = method.rawValue
+        request.httpBody = body
         request.setValue("Airmedy/1.0", forHTTPHeaderField: "User-Agent")
         for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
         let task = session.dataTask(with: request)
@@ -171,7 +184,7 @@ nonisolated struct URLSessionLyricsPluginHTTP: LyricsPluginHTTP {
             task.cancel()
         }
 
-        /// Hands the redirect response back so `get` can check and follow it across schemes.
+        /// Hands the redirect response back to the shared redirect policy.
         func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                         newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
             completionHandler(nil)

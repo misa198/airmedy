@@ -57,7 +57,7 @@ that can be uninstalled again.
 
 ## Lua API v1
 
-`plugin.json` declares the provider identity and its permitted GET destinations.
+`plugin.json` declares the provider identity and its permitted Lua HTTP destinations. The optional `version` field is a nonblank release string displayed after the provider type in Settings. Omission or `null` leaves the version hidden. Optional `homepage` displays an external link in Settings for HTTP(S) URLs with a host and no credentials; invalid URLs leave the plugin usable. This link does not grant Lua network access.
 
 ```json
 {
@@ -65,6 +65,7 @@ that can be uninstalled again.
   "type": "artist_artwork_provider",
   "id": "example",
   "name": "Example Artwork",
+  "version": "1.0.0",
   "entry": "main.lua",
   "allowed_hosts": ["example.com"],
   "requires_musicbrainz": false,
@@ -79,7 +80,7 @@ that can be uninstalled again.
 request starts to `example.com` by at least one second for this plugin,
 including across concurrent searches, fresh Lua states, and redirect hops.
 Each plugin and host has its own limit. The state lives in memory for the
-app session. Waits count toward the GET and Lua deadlines, and cancellation
+app session. Waits count toward the HTTP request and Lua deadlines, and cancellation
 interrupts a wait. For example, if a plugin requests a 60-second interval
 and searches again after one second, its GET fails before sending when the
 next permitted start exceeds its deadline. Unlisted hosts have no
@@ -106,7 +107,7 @@ can identify artists with the same name.
 
 This offline example returns one result for `{artist_name = "Example Artist"}`
 and a clean miss for other queries. The image can live on a separate host,
-since the returned URL is data and the plugin host policy applies to GETs.
+since the returned URL is data and the plugin host policy applies to Lua requests.
 
 ```lua
 return {
@@ -136,10 +137,9 @@ data directory or the lyrics plugin root has its own UUID. For example, a
 provider can include the UUID in its own request header. Offline validation
 uses the placeholder UUID.
 
-Inside `search`, `host.get(url, headers?)` accepts HTTPS and checks
-the exact declared host on each redirect. It uses the
-[shared HTTP transport and response limits](../lyrics-plugins/README.md#lua-host-and-network-access).
-Cancellation also stops an active GET.
+Inside `search`, `host.request(method, url, body?, headers?)` requires HTTPS.
+The adapter checks the exact declared host for every request and GET redirect.
+Cancellation also stops an active request. [Shared HTTP contract and limits](../lyrics-plugins/README.md#lua-host-and-network-access)
 
 ## Wikimedia
 

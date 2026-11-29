@@ -1,6 +1,131 @@
 import XCTest
 @testable import Airmedy
 
+final class LyricifySyllableParserTests: XCTestCase {
+    func testSyllableTimingAndVocalProperties() {
+        let result = LyricifySyllableParser.parse("""
+        [5]Hello(1000,400) world(1500,500)
+        [8]（echo(1100,400) back）(1600,300)
+        [4](Main)(2100,200)
+        [0](Echo)(2200,200)
+        [0]Overflow(\(Int.max),1)
+        [0]Untimed
+        """)
+        XCTAssertEqual(result.lines.map(\.isBG), [false, true, false, true])
+        XCTAssertEqual(result.lines.map(\.isDuet), [true, true, false, false])
+        XCTAssertEqual(result.lines.map(\.startTime), [1_000, 1_100, 2_100, 2_200])
+        XCTAssertEqual(result.lines.map(\.endTime), [2_000, 1_900, 2_300, 2_400])
+        XCTAssertEqual(result.lines.map { $0.words.map(\.word) }, [
+            ["Hello", " world"], ["echo", " back"], ["(Main)"], ["Echo"]
+        ])
+    }
+
+    func testQuickExportMatchesSparseAndRepeatedAuxiliaryTimestamps() {
+        let result = LyricifySyllableParser.parseQuickExport("""
+        [Lyricify Quick Export]
+        [version:1.0]
+        [lyrics: format@Lyricify Syllable]
+        [4]A(1000,500)
+        [8]B(1000,500)
+        [4]C(2000,500)
+        [translation: format@LRC]
+        [00:00.500]Unmatched
+        [00:02.000]Third
+        [00:01.000]First
+        [00:01.000]Second
+        [pronunciation: format@LRC, language@romaji]
+        [00:02.000]See
+        [notes: example]
+        [00:01.000]Ignored
+        """)
+        XCTAssertEqual(result.lines.map(\.translatedLyric), ["First", "Second", "Third"])
+        XCTAssertEqual(result.lines.map(\.romanLyric), ["", "", "See"])
+        XCTAssertEqual(result.lines[0].translations, [LyricAuxiliaryText(language: nil, text: "First")])
+        XCTAssertEqual(result.lines[2].romanizations, [LyricAuxiliaryText(language: nil, text: "See")])
+    }
+}
+
+final class LyricifyLinesParserTests: XCTestCase {
+    func testAbsoluteEndTimesAndBackgroundVocals() {
+        let result = LyricifyLinesParser.parse(
+            "[type:LyricifyLines]\r\n[1000,3000] Hello world \r\n"
+            + "[1500,2000]（ oh yeah ）\n[3000,3000]Empty span\n[3000,2000]Reversed span\n"
+            + "[3000,4000]  \n[3000,4000]( )\n[3000,99999999999999999999]Overflow"
+        )
+        XCTAssertEqual(result.lines, [
+            LyricLine(words: [LyricWord(startTime: 1_000, endTime: 3_000, word: "Hello world")],
+                      startTime: 1_000, endTime: 3_000),
+            LyricLine(words: [LyricWord(startTime: 1_500, endTime: 2_000, word: "oh yeah")],
+                      isBG: true, startTime: 1_500, endTime: 2_000)
+        ])
+    }
+}
+
+final class YRCLyricsParserTests: XCTestCase {
+    func testAbsoluteTimestampsAndBackgroundVocals() {
+        let result = DurationLyricsParser.parse(
+            "{\"t\":0,\"c\":[]}\r\n[1000,1200](1100,350,0)Hi (1500,500,0)there(x)\r\n"
+            + "[1500,500](1500,200,0)（oh (1700,300,0)yeah）",
+            format: .yrc
+        )
+        XCTAssertEqual(result.lines, [
+            LyricLine(words: [
+                LyricWord(startTime: 1_100, endTime: 1_450, word: "Hi "),
+                LyricWord(startTime: 1_500, endTime: 2_000, word: "there(x)")
+            ], startTime: 1_000, endTime: 2_200),
+            LyricLine(words: [
+                LyricWord(startTime: 1_500, endTime: 1_700, word: "oh "),
+                LyricWord(startTime: 1_700, endTime: 2_000, word: "yeah")
+            ], isBG: true, startTime: 1_500, endTime: 2_000)
+        ])
+    }
+
+    func testSkipsUntimedLinesAndOverflowingTimestamps() {
+        let result = DurationLyricsParser.parse("""
+        [0,10]No word timestamps
+        [0,10](0,10,1)Unsupported timestamp
+        [0,10](0,10,0)
+        [-1,10](0,10,0)Invalid start
+        [\(Int.max),1](0,10,0)Overflowing line end
+        [0,10](\(Int.max),1,0)Overflowing word end
+        [0,10](0,10,0)Valid
+        """, format: .yrc)
+        XCTAssertEqual(result.lines.map(\.words), [[LyricWord(startTime: 0, endTime: 10, word: "Valid")]])
+    }
+}
+
+final class QRCLyricsParserTests: XCTestCase {
+    func testSuffixTimestampsPreserveSpacesAndParentheses() {
+        let result = DurationLyricsParser.parse(
+            "[ti:Song]\r\n[1000,1200]  A(x)B(1100,350) C(1500,500)\r\n"
+            + "[1500,500]（oh(1500,200) yeah）(1700,300)",
+            format: .qrc
+        )
+        XCTAssertEqual(result.lines, [
+            LyricLine(words: [
+                LyricWord(startTime: 1_100, endTime: 1_450, word: "A(x)B"),
+                LyricWord(startTime: 1_500, endTime: 2_000, word: " C")
+            ], startTime: 1_000, endTime: 2_200),
+            LyricLine(words: [
+                LyricWord(startTime: 1_500, endTime: 1_700, word: "oh"),
+                LyricWord(startTime: 1_700, endTime: 2_000, word: " yeah")
+            ], isBG: true, startTime: 1_500, endTime: 2_000)
+        ])
+    }
+
+    func testSkipsUntimedLinesAndOverflowingTimestamps() {
+        let result = DurationLyricsParser.parse("""
+        [0,10]No word timestamps
+        [0,10]YRC stamp(0,10,0)
+        [0,10](0,10)
+        [\(Int.max),1]Overflowing line end(0,10)
+        [0,10]Overflowing word end(\(Int.max),1)
+        [0,10]Valid(0,10)
+        """, format: .qrc)
+        XCTAssertEqual(result.lines.map(\.words), [[LyricWord(startTime: 0, endTime: 10, word: "Valid")]])
+    }
+}
+
 final class LrcLyricsParserTests: XCTestCase {
     func testWordSyncLinesMetadataAndComments() {
         let result = LrcLyricsParser.parse("""

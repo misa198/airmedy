@@ -12,7 +12,7 @@ import kotlinx.coroutines.launch
 
 internal data class LyricsPluginSettingsState(
     val preferences: LyricsPluginPreferences? = null,
-    val providerNames: Map<String, String> = emptyMap(),
+    val providers: Map<String, LyricsPluginInfo> = emptyMap(),
     val busy: Boolean = false,
     val failure: LyricsPluginSettingsFailure? = null,
 )
@@ -23,7 +23,6 @@ internal sealed interface LyricsPluginSettingsAction {
     data object Reload : LyricsPluginSettingsAction
     data object DismissInstallError : LyricsPluginSettingsAction
     data class ToggleProvider(val id: String, val enabled: Boolean) : LyricsPluginSettingsAction
-    data class ToggleFormat(val format: LyricsFormat, val enabled: Boolean) : LyricsPluginSettingsAction
     data class MoveProvider(val id: String, val to: Int) : LyricsPluginSettingsAction
     data class MoveFormat(val format: LyricsFormat, val to: Int) : LyricsPluginSettingsAction
     data class RemoveProvider(val id: String) : LyricsPluginSettingsAction
@@ -83,8 +82,8 @@ internal class LyricsPluginSettingsViewModel(private val service: LyricsPluginSe
 
     private suspend fun load(previous: LyricsPluginSettingsState) =
         recover(previous, LyricsPluginSettingsFailure.Load) {
-            val names = service.list().associate { it.id to it.name }
-            LyricsPluginSettingsState(service.preferences(), names)
+            val providers = service.list().associateBy { it.id }
+            LyricsPluginSettingsState(service.preferences(), providers)
         }
 
     private suspend fun recover(
@@ -112,9 +111,6 @@ private fun LyricsPluginPreferences.applying(action: LyricsPluginSettingsAction)
         is LyricsPluginSettingsAction.RemoveProvider -> this
         is LyricsPluginSettingsAction.ToggleProvider -> copy(
             providers = providers.map { if (it.id == action.id) it.copy(enabled = action.enabled) else it },
-        )
-        is LyricsPluginSettingsAction.ToggleFormat -> copy(
-            disabledFormats = if (action.enabled) disabledFormats - action.format else disabledFormats + action.format,
         )
         is LyricsPluginSettingsAction.MoveProvider -> copy(
             providers = providers.moved(providers.indexOfFirst { it.id == action.id }, action.to),

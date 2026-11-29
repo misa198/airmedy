@@ -1,11 +1,15 @@
 package me.misa198.airmedy.lyrics
 
+import com.sun.net.httpserver.HttpServer
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
+import java.net.InetSocketAddress
+import java.net.URI
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.file.Files
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.zip.CRC32
 import java.util.zip.ZipEntry
@@ -16,6 +20,7 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -32,7 +37,10 @@ class AndroidLyricsPluginsTest {
         val root = temporary.root.toPath().resolve("plugins")
         val store = AndroidLyricsPluginStore(root, { throw IOException("No assets") }, metadataOnly)
         assertEquals("custom", store.install(zip()))
-        assertEquals(LyricsPluginStatus.Ready, store.inspect("custom").info.status)
+        val info = store.inspect("custom").info
+        assertEquals(LyricsPluginStatus.Ready, info.status)
+        assertEquals("2.3.4-beta.1", info.version)
+        assertEquals("https://example.com/project", info.homepage)
         assertThrows(IllegalArgumentException::class.java) { runBlocking { store.install(zip()) } }
         assertThrows(IllegalArgumentException::class.java) { runBlocking { store.install(zip(manifest("lrclib"))) } }
         assertThrows(IllegalArgumentException::class.java) { runBlocking { store.remove("lrclib") } }
@@ -43,6 +51,16 @@ class AndroidLyricsPluginsTest {
         assertEquals(LyricsPluginStatus.Invalid, store.inspect("custom").info.status)
         store.remove("custom")
         assertFalse(Files.exists(root.resolve("custom")))
+    }
+
+    @Test
+    fun homepageAcceptsOnlyWebUrlsWithoutCredentials() {
+        assertEquals("https://example.com/path", validPluginHomepage("https://example.com/path"))
+        assertEquals("http://example.com", validPluginHomepage("http://example.com"))
+        for (value in listOf("", "file:///tmp/file", "https://", "https://user@example.com", "https://bad host")) {
+            assertEquals(null, validPluginHomepage(value))
+        }
+        assertEquals(null, validPluginHomepage(null))
     }
 
     @Test
@@ -145,6 +163,18 @@ class AndroidLyricsPluginsTest {
     }
 
     @Test
+    fun readsOptionalPluginVersionAsNonblankText() {
+        val legacy = manifest().decodeToString().replace(""""version":"2.3.4-beta.1",""", "")
+        assertEquals(null, LyricsPluginManifest.read(legacy.encodeToByteArray()).version)
+        for (invalid in listOf("123", "true", "\" \"", "{}")) {
+            val json = legacy.replace(""""entry":""", """"version":$invalid,"entry":""")
+            assertThrows(IllegalArgumentException::class.java) {
+                LyricsPluginManifest.read(json.encodeToByteArray())
+            }
+        }
+    }
+
+    @Test
     fun validatesManifestVersionAndHttpPolicy() {
         assertThrows(IllegalArgumentException::class.java) {
             LyricsPluginManifest.read(manifest().decodeToString().replace("\"api_version\":1", "\"api_version\":2").encodeToByteArray())
@@ -154,12 +184,72 @@ class AndroidLyricsPluginsTest {
             "https://example.com:", "file:///tmp", "https://EXAMPLE.com")) {
             assertThrows(url, IllegalArgumentException::class.java) { checkPluginUri(url, setOf("example.com")) }
         }
-        val host = LuaPluginHost(setOf("example.com"), PluginHttp { _, _, _, _ ->
+        val host = LuaPluginHost(setOf("example.com"), PluginHttp { _, _, _, _, _, _ ->
             error("Invalid request must not reach transport")
         }, PluginCallControl(10_000))
-        assertEquals(0.toByte(), host.get("https://evil.test".encodeToByteArray(), emptyArray()).first())
-        assertEquals(0.toByte(), host.get("https://example.com".encodeToByteArray(),
+        val get = "GET".encodeToByteArray()
+        assertEquals(0.toByte(), host.request(get, "https://evil.test".encodeToByteArray(), null, emptyArray()).first())
+        assertEquals(0.toByte(), host.request(get, "https://example.com".encodeToByteArray(), null,
             arrayOf("X-Client-ID".encodeToByteArray(), "a\r\nb".encodeToByteArray())).first())
+    }
+
+    @Test
+    fun sendsAllMethodsAndReturnsWriteRedirectsWithoutFollowing() {
+        val requests = ConcurrentLinkedQueue<Triple<String, ByteArray, String?>>()
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/") { exchange ->
+            try {
+                requests.add(Triple(exchange.requestMethod, exchange.requestBody.readBytes(),
+                    exchange.requestHeaders.getFirst("Content-Type")))
+                if (exchange.requestMethod != "GET") exchange.responseHeaders.set("Location", "/other")
+                exchange.sendResponseHeaders(if (exchange.requestMethod == "GET") 200 else 307, -1)
+            } finally {
+                exchange.close()
+            }
+        }
+        server.start()
+        try {
+            val uri = URI("http://127.0.0.1:${server.address.port}/resource")
+            val payload = byteArrayOf(97, 0, 98)
+            for (method in PluginHttpMethod.entries) {
+                val body = if (method == PluginHttpMethod.GET) null else payload
+                val headers = if (body == null) emptyMap() else mapOf("Content-Type" to "application/octet-stream")
+                val response = OkHttpPluginHttp.request(method, uri, body, headers, setOf("127.0.0.1"), PluginCallControl(5_000))
+                assertEquals(if (body == null) 200 else 307, response.status)
+                val (verb, bytes, contentType) = checkNotNull(requests.poll())
+                assertEquals(method.name, verb)
+                assertArrayEquals(body ?: byteArrayOf(), bytes)
+                assertEquals(headers["Content-Type"], contentType)
+            }
+            assertTrue(requests.isEmpty())
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test
+    fun passesPatchBodyThroughJni() = runBlocking {
+        assumeNotNull(System.getProperty("airmedy.lyrics.hostLibrary"))
+        val calls = AtomicInteger()
+        val runtime = LuaPluginRuntime(PluginHttp { method, uri, body, headers, _, _ ->
+            assertEquals(PluginHttpMethod.PATCH, method)
+            assertEquals("/resource", uri.path)
+            assertArrayEquals(byteArrayOf(97, 0, 98), body)
+            assertEquals("application/octet-stream", headers["Content-Type"])
+            calls.incrementAndGet()
+            PluginHttpResponse(202, "accepted".encodeToByteArray())
+        })
+        val script = """
+            return {fetch=function()
+              assert(host.get == nil)
+              local status, body = host.request("PATCH", "https://example.com/resource", "a\0b")
+              assert(status == 202 and body == "accepted")
+              return {}
+            end, search=function() return {} end}
+        """.trimIndent().encodeToByteArray()
+        runtime.lookup(LyricsPluginManifest.read(manifest()), script, "00000000-0000-4000-8000-000000000000",
+            LyricsPluginQuery("Song"), true)
+        assertEquals(1, calls.get())
     }
 
     @Test
@@ -170,7 +260,8 @@ class AndroidLyricsPluginsTest {
             val isrc = "GBAYE9200070"
             val lrc = "[00:01.00]Tiếng Việt &amp; 😀"
             val ids = mutableListOf<String>()
-            val http = PluginHttp { uri, headers, _, _ ->
+            val http = PluginHttp { method, uri, _, headers, _, _ ->
+                check(method == PluginHttpMethod.GET)
                 fun ok(body: String) = PluginHttpResponse(200, body.encodeToByteArray())
                 when (uri.host) {
                     "lrclib.net" -> {
@@ -223,18 +314,50 @@ class AndroidLyricsPluginsTest {
     }
 
     @Test
+    fun validatesDeclaredFormatsForLuaFetchAndSearch() {
+        assumeNotNull(System.getProperty("airmedy.lyrics.hostLibrary"))
+        runBlocking {
+            val runtime = LuaPluginRuntime(PluginHttp { _, _, _, _, _, _ -> error("Unexpected HTTP request") })
+            val pluginManifest = LyricsPluginManifest.read(
+                manifest().decodeToString().replace("""["LRC"]""",
+                    """["LRC","QRC","LYL","TTML"]""").encodeToByteArray(),
+            )
+            val script = """
+                local function lookup()
+                  local qrc = "[1000,1000]Hi (1000,500)there(1500,500)"
+                  return {
+                    {title="Song", artist="Artist", duration_seconds=2, format="LYL", content=qrc},
+                    {title="Song", artist="Artist", duration_seconds=2, format="LRC", content="Untimed"},
+                    {title="Song", artist="Artist", duration_seconds=2, format="TTML", content="<tt><body></tt>"},
+                    {title="Song", artist="Artist", duration_seconds=2, format="QRC", content=qrc}
+                  }
+                end
+                return {fetch=lookup, search=lookup}
+            """.trimIndent().encodeToByteArray()
+            for (fetch in listOf(true, false)) {
+                val result = runtime.lookup(pluginManifest, script, "00000000-0000-4000-8000-000000000000",
+                    LyricsPluginQuery("Song", "Artist"), fetch).single()
+                assertEquals("custom-qrc", result.source)
+                val timed = PrepareLyrics(result.toLyric()) as LyricsPlaybackContent.Timed
+                assertTrue(timed.timeline.hasWordTiming)
+                assertEquals("Hi there", timed.timeline.groups.single().lines.single().text)
+            }
+        }
+    }
+
+    @Test
     fun validatesOfflineAndCancelsAnInfiniteScript() {
         assumeNotNull(System.getProperty("airmedy.lyrics.hostLibrary"))
         runBlocking {
             val started = CompletableDeferred<Unit>()
             val calls = AtomicInteger()
-            val runtime = LuaPluginRuntime(PluginHttp { uri, _, _, _ ->
+            val runtime = LuaPluginRuntime(PluginHttp { _, uri, _, _, _, _ ->
                 check(uri.path == "/start")
                 if (calls.incrementAndGet() == 3) started.complete(Unit)
                 PluginHttpResponse(200, byteArrayOf())
             })
             val store = AndroidLyricsPluginStore(temporary.root.toPath(), { error("Unexpected asset") }, runtime)
-            val topLevelNetwork = """host.get("https://example.com"); return {fetch=function() end,search=function() end}"""
+            val topLevelNetwork = """host.request("GET", "https://example.com"); return {fetch=function() end,search=function() end}"""
             assertThrows(IllegalArgumentException::class.java) {
                 runBlocking { store.install(zip(script = topLevelNetwork.encodeToByteArray())) }
             }
@@ -247,7 +370,7 @@ class AndroidLyricsPluginsTest {
             val script = """
                 return {
                   fetch=function()
-                    host.get("https://example.com/start")
+                    host.request("GET", "https://example.com/start")
                     while true do
                       xpcall(function() while true do end end, function() while true do end end)
                     end
@@ -302,7 +425,7 @@ class AndroidLyricsPluginsTest {
     }.toByteArray()
 
     private fun manifest(id: String = "custom") =
-        """{"api_version":1,"type":"lyrics_provider","id":"$id","name":"Test","entry":"main.lua","allowed_hosts":["example.com"],"formats":["LRC"]}"""
+        """{"api_version":1,"type":"lyrics_provider","id":"$id","name":"Test","version":"2.3.4-beta.1","homepage":"https://example.com/project","entry":"main.lua","allowed_hosts":["example.com"],"formats":["LRC"]}"""
             .encodeToByteArray()
 
     private val metadataOnly = object : LyricsPluginRuntime {

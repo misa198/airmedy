@@ -25,6 +25,11 @@ reimplements PixiJS 7.4.3 blur/color-matrix filters and @pixi/filter-bulge-pinch
 (MIT license, https://github.com/pixijs).
 Upstream license: AGPL-3.0-only (https://www.gnu.org/licenses/agpl-3.0.html).
 
+The macOS and Android lyrics parsers port `parseYrc`, `parseQrc`, `parseLyl`, `parseLys`, and
+`parseLqe` from the same repository at commit
+4d8e0270e95c49cb061599de9d08ecf93c0147eb (`packages/lyric/src/formats`).
+The upstream lyric package declares AGPL-3.0-only.
+
 Lua 5.4.7 — https://www.lua.org/
 Source: https://www.lua.org/ftp/lua-5.4.7.tar.gz
 Fetched by scripts/fetch-lua.sh; attribution: Packages/NativeLua.

@@ -1,11 +1,27 @@
 import Foundation
 
-/// Lyric formats provider plugins return (desktop `domain/lyrics_plugins.go`). Formats are
-/// explicit in results and persistence, never inferred from a provider source string.
+/// Explicit lyric formats for provider results, sidecars, and format priority.
 nonisolated enum LyricsFormat: String, Sendable, CaseIterable, Codable {
     case ttml = "TTML"
+    case lqe = "LQE"
+    case lys = "LYS"
+    case yrc = "YRC"
+    case qrc = "QRC"
+    case spl = "SPL"
     case lrc = "LRC"
+    case lyl = "LYL"
     case plainText = "PLAIN_TEXT"
+
+    var sidecarExtension: String { self == .plainText ? "txt" : rawValue.lowercased() }
+
+    /// SPL shares a parser with LRC on existing mobile clients.
+    var mobileFormat: LyricsFormat? {
+        switch self {
+        case .lrc, .spl: .lrc
+        case .ttml, .plainText: self
+        default: nil
+        }
+    }
 }
 
 nonisolated struct LyricsProviderPreference: Sendable, Equatable, Codable, Identifiable {
@@ -20,18 +36,16 @@ nonisolated struct LyricsPluginPreferences: Sendable, Equatable {
         LyricsProviderPreference(id: "lrc-red", enabled: true),
         LyricsProviderPreference(id: "lrclib", enabled: true),
     ]
-    static let defaultFormats: [LyricsFormat] = [.ttml, .lrc, .plainText]
+    static let defaultFormats = LyricsFormat.allCases
     static let `default` = LyricsPluginPreferences(providers: defaultProviders, formats: defaultFormats)
 
     var providers: [LyricsProviderPreference]
     var formats: [LyricsFormat]
 
-    /// Saved format order with any format it lacks appended in default order, so an order saved
-    /// before a format existed keeps its ranking (desktop: saved orders are preserved).
+    /// Preserves the saved order and appends missing formats in default order.
     static func completing(_ formats: [LyricsFormat]) -> [LyricsFormat] {
         var seen = Set<LyricsFormat>()
-        let saved = formats.filter { seen.insert($0).inserted }
-        return saved + defaultFormats.filter { !seen.contains($0) }
+        return (formats + defaultFormats).filter { seen.insert($0).inserted }
     }
 
     func validate() throws {
@@ -44,8 +58,8 @@ nonisolated struct LyricsPluginPreferences: Sendable, Equatable {
         guard Self.bundledProviderIDs.isSubset(of: seen) else {
             throw LyricsPluginError("bundled lyrics providers are required")
         }
-        guard formats.count == LyricsFormat.allCases.count, Set(formats).count == formats.count else {
-            throw LyricsPluginError("all lyrics formats are required")
+        guard formats == Self.completing(formats) else {
+            throw LyricsPluginError("each lyrics format is required exactly once")
         }
     }
 }
@@ -57,6 +71,8 @@ nonisolated struct LyricsPlugin: Sendable, Equatable, Identifiable {
 
     var id: String
     var name: String
+    var version: String?
+    var homepage: String? = nil
     var bundled: Bool
     var formats: [LyricsFormat] = []
     var status = Status.invalid

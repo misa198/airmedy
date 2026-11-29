@@ -30,6 +30,7 @@ reorderable = "3.1.0"
 vico = "3.2.1"
 markwon = "4.6.2"
 androidsvg = "1.4"
+okhttp = "5.5.1"
 
 [libraries]
 androidx-window = { module = "androidx.window:window", version.ref = "androidx-window" }
@@ -79,6 +80,7 @@ markwon-strikethrough = { module = "io.noties.markwon:ext-strikethrough", versio
 markwon-tables = { module = "io.noties.markwon:ext-tables", version.ref = "markwon" }
 markwon-tasklist = { module = "io.noties.markwon:ext-tasklist", version.ref = "markwon" }
 androidsvg = { module = "com.caverock:androidsvg-aar", version.ref = "androidsvg" }
+okhttp = { module = "com.squareup.okhttp3:okhttp", version.ref = "okhttp" }
 
 [plugins]
 androidApplication = { id = "com.android.application", version.ref = "agp" }

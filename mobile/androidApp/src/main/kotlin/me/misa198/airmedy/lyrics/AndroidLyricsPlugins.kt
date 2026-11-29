@@ -22,6 +22,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
 
 internal fun createLyricsPluginService(context: Context): LyricsPluginService {
     val root = context.filesDir.toPath().resolve("plugins").resolve("lyrics")
@@ -76,7 +77,11 @@ internal data class LyricsPluginManifest(
     val entry: String,
     @SerialName("allowed_hosts") val allowedHosts: List<String>,
     val formats: List<LyricsFormat>,
+    @SerialName("version") private val versionValue: JsonPrimitive? = null,
+    val homepage: String? = null,
 ) {
+    val version: String? get() = versionValue?.content
+
     companion object {
         fun read(bytes: ByteArray, directoryId: String? = null): LyricsPluginManifest {
             require(bytes.size <= FileLimits.getValue(ManifestName)) { "Plugin manifest too large" }
@@ -86,6 +91,9 @@ internal data class LyricsPluginManifest(
                 manifest.name.isNotEmpty() && manifest.allowedHosts.isNotEmpty() && manifest.formats.isNotEmpty() &&
                 manifest.formats.distinct().size == manifest.formats.size
             ) { "Unsupported or invalid lyrics plugin manifest" }
+            require(manifest.versionValue == null || (manifest.versionValue.isString && !manifest.version.isNullOrBlank())) {
+                "Invalid plugin version"
+            }
             require(manifest.allowedHosts.all { host ->
                 host.isNotEmpty() && host.lowercase() == host && host.none { it in "/:@" || it.isWhitespace() }
             }) { "Invalid allowed host" }
@@ -136,7 +144,8 @@ internal class AndroidLyricsPluginStore(
             runtime.validate(manifest, script)
             val installation = installationId()
             LyricsPluginInspection(
-                info.copy(name = manifest.name, status = LyricsPluginStatus.Ready, formats = manifest.formats),
+                info.copy(name = manifest.name, status = LyricsPluginStatus.Ready,
+                    formats = manifest.formats, version = manifest.version, homepage = validPluginHomepage(manifest.homepage)),
             ) { query, fetch -> runtime.lookup(manifest, script, installation, query, fetch) }
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -337,3 +346,9 @@ private fun inflateZipEntry(archive: ByteArray, start: Int, compressedSize: Int,
 private fun safeArchivePath(name: String): Boolean =
     name.isNotEmpty() && !name.startsWith("/") && '\\' !in name && '\u0000' !in name &&
         name.split('/').all { it.isNotEmpty() && it != "." && it != ".." }
+
+internal fun validPluginHomepage(value: String?): String? {
+    if (value == null) return null
+    val uri = runCatching { java.net.URI(value) }.getOrNull() ?: return null
+    return value.takeIf { uri.scheme?.lowercase() in setOf("http", "https") && !uri.host.isNullOrEmpty() && uri.userInfo == null }
+}

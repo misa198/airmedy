@@ -10,6 +10,8 @@ final class FakeHTTP: LyricsPluginHTTP, Sendable {
     struct Call: Sendable {
         var url: URL
         var headers: [String: String]
+        var method: PluginHTTPMethod
+        var body: Data?
     }
 
     private let handler: @Sendable (URL) throws -> (Int, String)
@@ -19,16 +21,16 @@ final class FakeHTTP: LyricsPluginHTTP, Sendable {
 
     var calls: [Call] { log.withLock { $0 } }
 
-    func get(_ url: URL, headers: [String: String], policy: LyricsPluginURLPolicy,
-             control: LuaCallControl) throws -> (status: Int, body: Data) {
-        let start = { self.log.withLock { $0.append(Call(url: url, headers: headers)) } }
+    func request(_ method: PluginHTTPMethod, _ url: URL, body: Data?, headers: [String: String],
+                 policy: LyricsPluginURLPolicy, control: LuaCallControl) throws -> (status: Int, body: Data) {
+        let start = { self.log.withLock { $0.append(Call(url: url, headers: headers, method: method, body: body)) } }
         if let limit = policy.startHTTPSRequest {
             try limit(policy.check(url), control.deadline, control, start)
         } else {
             start()
         }
-        let (status, body) = try handler(url)
-        return (status, Data(body.utf8))
+        let (status, response) = try handler(url)
+        return (status, Data(response.utf8))
     }
 }
 
@@ -86,11 +88,27 @@ func assertThrows<T>(_ work: () async throws -> T, contains text: String? = nil,
 final class LyricsPluginTests: XCTestCase {
     // MARK: Lua provider
 
+    func testLegacyManifestWithoutVersionStillLoads() async throws {
+        let provider = try await plugin(validScript)
+        XCTAssertNil(provider.manifest.version)
+        XCTAssertNil(provider.manifest.homepage)
+    }
+
+    func testPluginHomepageLinks() async throws {
+        let provider = try await plugin(validScript) { $0["homepage"] = "https://example.com/project" }
+        XCTAssertEqual(provider.manifest.homepage, "https://example.com/project")
+        XCTAssertNotNil(pluginHomepageURL(provider.manifest.homepage))
+        for value in ["", "file:///tmp/file", "https://", "https://user@example.com"] {
+            XCTAssertNil(pluginHomepageURL(value))
+        }
+    }
+
     func testLoaderRejectsInvalidManifestsAndScripts() async throws {
         let edits: [(inout [String: Any]) -> Void] = [
             { $0["api_version"] = 2 }, { $0["type"] = "artwork_provider" }, { $0["id"] = "../bad" },
             { $0["allowed_hosts"] = ["example.com:80"] }, { $0["formats"] = ["LRC", "LRC"] },
             { $0["entry"] = "other.lua" }, { $0["formats"] = ["XML"] },
+            { $0["version"] = "   " }, { $0["version"] = 123 },
         ]
         for edit in edits {
             await assertThrows { try await plugin(validScript, edit: edit) }
@@ -100,7 +118,7 @@ final class LyricsPluginTests: XCTestCase {
         // Bytecode chunks are refused; only text is loaded.
         await assertThrows({ try await plugin("\u{1B}Lua") }, contains: "plugin load")
         // Validation is offline and bounded to one second.
-        await assertThrows({ try await plugin("host.get('https://example.com/'); " + validScript) }, contains: "network unavailable")
+        await assertThrows({ try await plugin("host.request(\"GET\", 'https://example.com/'); " + validScript) }, contains: "network unavailable")
         await assertThrows({ try await plugin("while true do end") }, contains: "timed out")
     }
 
@@ -145,9 +163,10 @@ final class LyricsPluginTests: XCTestCase {
     }
 
     func testTTMLVariantsAreReturnedWithExplicitFormat() async throws {
+        let ttml = #"<tt xmlns="http://www.w3.org/ns/ttml"><body><div><p begin="1s" end="2s">Hi</p></div></body></tt>"#
         let script = #"""
         local function result() return {
-          {title="Song",artist="Artist",duration_seconds=1,format="TTML",content="<tt/>"},
+          {title="Song",artist="Artist",duration_seconds=1,format="TTML",content=[=[\#(ttml)]=]},
           {title="Song",artist="Artist",duration_seconds=239.6,format="LRC",content="[00:01.00]Hi",id="c1"},
         } end
         return {fetch=result,search=result}
@@ -156,7 +175,7 @@ final class LyricsPluginTests: XCTestCase {
         let fetched = try await provider.fetch(LyricsTrackQuery())
         XCTAssertEqual(fetched, [
             LyricsSearchResult(format: .ttml, provider: "test", trackName: "Song", artistName: "Artist", duration: 1,
-                               content: "<tt/>", source: "test-ttml"),
+                               content: ttml, source: "test-ttml"),
             LyricsSearchResult(format: .lrc, provider: "test", id: "c1", trackName: "Song", artistName: "Artist",
                                duration: 239, content: "[00:01.00]Hi", source: "test-synced"),
         ])
@@ -166,6 +185,34 @@ final class LyricsPluginTests: XCTestCase {
         await assertThrows({ try await duplicateTTML.fetch(LyricsTrackQuery()) }, contains: "duplicate lyric format")
         let undeclared = try await plugin(#"local function r() return {{title="x",artist="y",duration_seconds=1,format="TTML",content="<tt/>"}} end; return {fetch=r,search=r}"#, formats: ["LRC"])
         await assertThrows({ try await undeclared.fetch(LyricsTrackQuery()) }, contains: "undeclared")
+    }
+
+    func testFetchAndSearchDropContentThatDoesNotMatchItsFormat() async throws {
+        let script = #"""
+        local function lyric(format, content)
+          return {title="Song",artist="Artist",duration_seconds=2,format=format,content=content}
+        end
+        local invalid = {
+          lyric("TTML", "<tt>"),
+          lyric("LYL", "[1000,2000]Hi(1000,500)"),
+          lyric("YRC", "[1000,1000](1000,500,0)"),
+          lyric("LYS", "[lyrics: format@Lyricify Syllable]\n[4]Hi(1000,500)"),
+        }
+        local function results()
+          return {invalid[1], invalid[2], invalid[3], invalid[4], lyric("LRC", "[00:01.00]Hi")}
+        end
+        return {fetch=results,search=function(query)
+          if query.title == "invalid only" then return invalid end
+          return results()
+        end}
+        """#
+        let provider = try await plugin(script, formats: ["TTML", "LYL", "YRC", "LYS", "LRC"])
+        let fetched = try await provider.fetch(LyricsTrackQuery())
+        let searched = try await provider.search(title: "Song", artist: "Artist", duration: 2, isrc: "")
+        let rejected = try await provider.search(title: "invalid only", artist: "Artist", duration: 2, isrc: "")
+        XCTAssertEqual(fetched.map(\.format), [.lrc])
+        XCTAssertEqual(searched, fetched)
+        XCTAssertTrue(rejected.isEmpty)
     }
 
     func testPluginReceivesISRCAndInputLimits() async throws {
@@ -200,7 +247,7 @@ final class LyricsPluginTests: XCTestCase {
           assert(input.title == "  Song  " and input.artist == "Artist & Co")
           assert(input.isrc == "gbaye9200070" and input.duration_seconds == 239)
           assert(input.album == nil or input.album == "  Album  ")
-          local status, content = host.get("https://example.com/lyrics?q=Song", {["User-Agent"]="Plugin/Test"})
+          local status, content = host.request("GET", "https://example.com/lyrics?q=Song", nil, {["User-Agent"]="Plugin/Test"})
           assert(status == 200)
           return {{title=input.title,artist=input.artist,duration_seconds=input.duration_seconds,
                    format="PLAIN_TEXT",content=content}}
@@ -225,7 +272,7 @@ final class LyricsPluginTests: XCTestCase {
         XCTAssertTrue(log.contains("response[0]="))
         XCTAssertTrue(log.contains("content: \(body.debugDescription)"))
 
-        let failing = try await plugin(#"return {fetch=function() local s,b=host.get('https://example.com/fail'); error(b) end,search=function() return {} end}"#,
+        let failing = try await plugin(#"return {fetch=function() local s,b=host.request("GET", 'https://example.com/fail'); error(b) end,search=function() return {} end}"#,
                                        http: FakeHTTP { _ in throw LyricsPluginError("network unavailable") },
                                        trace: { message in messages.withLock { $0.append(message) } })
         await assertThrows({ try await failing.fetch(LyricsTrackQuery()) }, contains: "network unavailable")
@@ -298,25 +345,58 @@ final class LyricsPluginTests: XCTestCase {
 
     // MARK: HTTP guards
 
+    func testHTTPMethodsBodiesAndGuards() async throws {
+        let http = FakeHTTP { _ in (422, "response") }
+        let provider = try await plugin(#"""
+            return {fetch=function()
+              assert(host.get == nil)
+              local url = "https://example.com/resource"
+              for _, method in ipairs({"GET", "POST", "PUT", "PATCH", "DELETE"}) do
+                local body = method ~= "GET" and method ~= "DELETE" and "a\0b" or nil
+                local status, response = host.request(method, url, body, {["content-type"]="application/json"})
+                assert(status == 422 and response == "response")
+              end
+              assert(not pcall(host.request, "TRACE", url))
+              assert(not pcall(host.request, "GET", url, ""))
+              assert(not pcall(host.request, "POST", url, {}))
+              assert(not pcall(host.request, "POST", url, string.rep("x", 1048577)))
+              assert(not pcall(host.request, "POST", "https://forbidden.example/", "data"))
+              return {}
+            end, search=function() return {} end}
+            """#, http: http)
+        _ = try await provider.fetch(LyricsTrackQuery())
+        XCTAssertEqual(http.calls.map(\.method), [.get, .post, .put, .patch, .delete])
+        let payload = Data([97, 0, 98])
+        XCTAssertEqual(http.calls.map(\.body), [nil, payload, payload, payload, nil])
+        XCTAssertTrue(http.calls.allSatisfy { $0.headers["Content-Type"] == "application/json" })
+
+        let invalid = #"""
+            host.request("POST", "https://example.com/", "data")
+            return { fetch=function() return {} end, search=function() return {} end }
+            """#
+        await assertThrows({ try await plugin(invalid, http: http) }, contains: "network unavailable during validation")
+        XCTAssertEqual(http.calls.count, 5)
+    }
+
     func testHTTPHeaders() async throws {
-        let cases: [(headers: String, userAgent: String?, clientID: String?, invalid: Bool)] = [
+        let cases: [(arguments: String, userAgent: String?, clientID: String?, invalid: Bool)] = [
             ("", nil, nil, false),
-            (#", {["x-client-id"]="App (https://example.com; contact@example.com)"}"#, nil, "App (https://example.com; contact@example.com)", false),
-            (#", {["User-Agent"]="Custom/1.0"}"#, "Custom/1.0", nil, false),
-            (#", {Host="other.example"}"#, nil, nil, true),
-            (#", {Authorization="secret"}"#, nil, nil, true),
-            (#", {["X-Client-ID"]="app\r\nInjected: yes"}"#, nil, nil, true),
-            (#", {["X-Client-ID"]=42}"#, nil, nil, true),
-            (#", "headers""#, nil, nil, true),
-            (#", {["X-Client-ID"]=""}"#, nil, nil, true),
-            (#", {["X-Client-ID"]=string.rep("x", 1025)}"#, nil, nil, true),
+            (#", nil, {["x-client-id"]="App (https://example.com; contact@example.com)"}"#, nil, "App (https://example.com; contact@example.com)", false),
+            (#", nil, {["User-Agent"]="Custom/1.0"}"#, "Custom/1.0", nil, false),
+            (#", nil, {Host="other.example"}"#, nil, nil, true),
+            (#", nil, {Authorization="secret"}"#, nil, nil, true),
+            (#", nil, {["X-Client-ID"]="app\r\nInjected: yes"}"#, nil, nil, true),
+            (#", nil, {["X-Client-ID"]=42}"#, nil, nil, true),
+            (#", nil, "headers""#, nil, nil, true),
+            (#", nil, {["X-Client-ID"]=""}"#, nil, nil, true),
+            (#", nil, {["X-Client-ID"]=string.rep("x", 1025)}"#, nil, nil, true),
         ]
         for item in cases {
             let http = FakeHTTP { _ in (200, "ok") }
-            let provider = try await plugin(#"return {fetch=function() host.get("https://example.com/""# + item.headers + "); return {} end,search=function() return {} end}", http: http)
+            let provider = try await plugin(#"return {fetch=function() host.request("GET", "https://example.com/""# + item.arguments + "); return {} end,search=function() return {} end}", http: http)
             if item.invalid {
                 await assertThrows { try await provider.fetch(LyricsTrackQuery()) }
-                XCTAssertTrue(http.calls.isEmpty, item.headers)
+                XCTAssertTrue(http.calls.isEmpty, item.arguments)
             } else {
                 _ = try await provider.fetch(LyricsTrackQuery())
                 XCTAssertEqual(http.calls.count, 1)
@@ -335,10 +415,10 @@ final class LyricsPluginTests: XCTestCase {
             XCTAssertThrowsError(try policy.check(URL(string: url)!), url)
         }
         let http = FakeHTTP { _ in (200, "ok") }
-        let provider = try await plugin(#"return {fetch=function() host.get("https://forbidden.example/a"); return {} end,search=function() return {} end}"#, http: http)
+        let provider = try await plugin(#"return {fetch=function() host.request("GET", "https://forbidden.example/a"); return {} end,search=function() return {} end}"#, http: http)
         await assertThrows({ try await provider.fetch(LyricsTrackQuery()) }, contains: "forbidden")
         XCTAssertTrue(http.calls.isEmpty)
-        let failing = try await plugin(#"return {fetch=function() host.get("https://example.com/a"); return {} end,search=function() return {} end}"#,
+        let failing = try await plugin(#"return {fetch=function() host.request("GET", "https://example.com/a"); return {} end,search=function() return {} end}"#,
                                        http: FakeHTTP { _ in throw LyricsPluginError("HTTP response too large") })
         await assertThrows({ try await failing.fetch(LyricsTrackQuery()) }, contains: "HTTP: HTTP response too large")
     }
@@ -583,7 +663,7 @@ final class LyricsPluginTests: XCTestCase {
     /// `plugin.json` gets the manifest, `main.lua` the script, folders nothing, others their path.
     private func zip(id: String, script: String, names: [String] = ["plugin.json", "main.lua"]) throws -> URL {
         let manifest = try JSONSerialization.data(withJSONObject: [
-            "api_version": 1, "type": "lyrics_provider", "id": id, "name": "Test", "entry": "main.lua",
+            "api_version": 1, "type": "lyrics_provider", "id": id, "name": "Test", "version": "2.3.4-beta.1", "entry": "main.lua",
             "allowed_hosts": ["example.com"], "formats": ["LRC"],
         ] as [String: Any])
         var local = Data(), central = Data()
@@ -626,6 +706,7 @@ final class LyricsPluginTests: XCTestCase {
         var inspection = await store.inspect(id: id)
         XCTAssertEqual(inspection.plugin.status, .ready)
         XCTAssertEqual(inspection.plugin.formats, [.lrc])
+        XCTAssertEqual(inspection.plugin.version, "2.3.4-beta.1")
         XCTAssertFalse(inspection.plugin.bundled)
         XCTAssertNotNil(inspection.provider)
         await assertThrows({ try await store.install(archive: archive) }, contains: "already installed")
@@ -680,7 +761,7 @@ final class LyricsPluginTests: XCTestCase {
             ("lrc-red", validScript, ["plugin.json", "main.lua"]),
             ("test", "return {", ["plugin.json", "main.lua"]),
             ("test", "return {}", ["plugin.json", "main.lua"]),
-            ("test", #"host.get("https://example.com/"); "# + validScript, ["plugin.json", "main.lua"]),
+            ("test", #"host.request("GET", "https://example.com/"); "# + validScript, ["plugin.json", "main.lua"]),
             ("test", String(repeating: " ", count: LuaLyricsProvider.maxScriptBytes + 1), ["plugin.json", "main.lua"]),
         ]
         for item in cases {
@@ -742,7 +823,7 @@ final class LyricsPluginTests: XCTestCase {
         var ids: [String] = []
         for (id, name, formats) in [("lrc-red", "lrc.red", [LyricsFormat.lrc, .ttml, .plainText]), ("lrclib", "LRCLIB", [.plainText, .lrc])] {
             let inspection = await store.inspect(id: id)
-            XCTAssertEqual(inspection.plugin, LyricsPlugin(id: id, name: name, bundled: true, formats: formats, status: .ready))
+            XCTAssertEqual(inspection.plugin, LyricsPlugin(id: id, name: name, version: "1.0.0", homepage: "https://github.com/misa198/airmedy", bundled: true, formats: formats, status: .ready))
             ids.append(try XCTUnwrap(inspection.provider as? LuaLyricsProvider).installationID)
             await assertThrows { try await store.remove(id: id) }
         }
@@ -761,9 +842,7 @@ final class LyricsPluginTests: XCTestCase {
 
     func testPreferencesValidationAndPersistence() async throws {
         XCTAssertEqual(LyricsPluginPreferences.default.providers.map(\.id), ["lrc-red", "lrclib"])
-        XCTAssertEqual(LyricsPluginPreferences.default.formats, [.ttml, .lrc, .plainText])
-        XCTAssertEqual(LyricsPluginPreferences.completing([.plainText, .lrc]), [.plainText, .lrc, .ttml])
-        XCTAssertEqual(LyricsPluginPreferences.completing([.lrc, .lrc]), [.lrc, .ttml, .plainText])
+        XCTAssertEqual(LyricsPluginPreferences.default.formats, [.ttml, .lqe, .lys, .yrc, .qrc, .spl, .lrc, .lyl, .plainText])
         let invalid = [
             LyricsPluginPreferences(providers: Array(LyricsPluginPreferences.defaultProviders.prefix(1)), formats: LyricsPluginPreferences.defaultFormats),
             LyricsPluginPreferences(providers: LyricsPluginPreferences.defaultProviders + [.init(id: "lrclib", enabled: true)], formats: LyricsPluginPreferences.defaultFormats),
@@ -781,7 +860,7 @@ final class LyricsPluginTests: XCTestCase {
         XCTAssertEqual(loaded, .default)
         let changed = LyricsPluginPreferences(providers: [.init(id: "custom", enabled: true), .init(id: "lrclib", enabled: false),
                                                          .init(id: "lrc-red", enabled: true)],
-                                              formats: [.plainText, .lrc, .ttml])
+                                              formats: [.plainText, .lrc, .qrc, .ttml, .lqe, .yrc, .lys, .spl, .lyl])
         try await store.saveLyricsPluginPreferences(changed)
         for value in invalid {
             do { try await store.saveLyricsPluginPreferences(value); XCTFail("saved invalid preferences") } catch {}
@@ -791,10 +870,10 @@ final class LyricsPluginTests: XCTestCase {
         try await reopened.open(url: url)
         let persisted = try await reopened.lyricsPluginPreferences()
         XCTAssertEqual(persisted, changed)
-        // An order saved before TTML existed keeps its ranking and gains TTML last.
-        try SQLiteConnection(url: url).run(#"UPDATE app_settings SET lyrics_format_order='["PLAIN_TEXT","LRC"]' WHERE id=1"#)
+        // An older saved order keeps its priorities while missing formats are appended.
+        try SQLiteConnection(url: url).run(#"UPDATE app_settings SET lyrics_format_order='["PLAIN_TEXT","LRC","LRC"]' WHERE id=1"#)
         let completed = try await reopened.lyricsPluginPreferences()
-        XCTAssertEqual(completed.formats, [.plainText, .lrc, .ttml])
+        XCTAssertEqual(completed.formats, [.plainText, .lrc, .ttml, .lqe, .lys, .yrc, .qrc, .spl, .lyl])
         await reopened.close()
     }
 
@@ -876,20 +955,28 @@ final class LyricsPluginTests: XCTestCase {
         XCTAssertEqual(searched.map(\.provider), ["second", "first"])
         let lrcFirst = try await lookup([FakeProvider("first", .ttml), FakeProvider("second", .lrc)],
                                         formats: [.lrc, .plainText, .ttml]).fetch(LyricsTrackQuery())
-        XCTAssertEqual(lrcFirst.first?.provider, "second")
+        XCTAssertEqual(lrcFirst.first?.format, .lrc)
     }
 
-    func testSearchUsesSavedFormatOrderWhenResultsArrive() async throws {
+    func testNewProviderFormatsUseGlobalPriority() async throws {
+        let formats: [LyricsFormat] = [.lrc, .qrc, .lqe, .ttml, .lys, .yrc, .spl, .lyl, .plainText]
+        let results = try await lookup([FakeProvider("line", .lrc), FakeProvider("yrc", .yrc),
+                                        FakeProvider("qrc", .qrc), FakeProvider("quick", .lqe)], formats: formats)
+            .search(title: "song", artist: "artist", duration: 1, isrc: "")
+        XCTAssertEqual(results.map(\.format), [.lrc, .qrc, .lqe, .yrc])
+    }
+
+    func testSearchUsesSavedProviderOrderWhenResultsArrive() async throws {
         let started = AsyncStream<Void>.makeStream()
         let release = AsyncStream<Void>.makeStream()
         defer { release.continuation.finish() }
-        var ttml = FakeProvider("lrclib", .ttml)
-        ttml.beforeLookup = {
+        var lrclib = FakeProvider("lrclib", .lrc)
+        lrclib.beforeLookup = {
             started.continuation.yield(())
             var gate = release.stream.makeAsyncIterator()
             _ = await gate.next()
         }
-        let plugins = LookupStore(providers: [ttml, FakeProvider("lrc-red", .lrc)])
+        let plugins = LookupStore(providers: [lrclib, FakeProvider("lrc-red", .lrc)])
         let database = SQLiteStore()
         try await database.open(url: temporaryDirectory().appendingPathComponent("airmedy.sqlite"))
         let settings = LyricsPluginService(store: plugins, settings: database)
@@ -903,13 +990,13 @@ final class LyricsPluginTests: XCTestCase {
         XCTAssertTrue(providerStarted)
 
         var preferences = LyricsPluginPreferences.default
-        preferences.formats = [.lrc, .plainText, .ttml]
+        preferences.providers.reverse()
         try await settings.update(preferences)
         release.continuation.finish()
 
         let results = try await search.value
-        XCTAssertEqual(results.map(\.format), [.lrc, .ttml])
-        XCTAssertEqual(results.map(\.provider), ["lrc-red", "lrclib"])
+        XCTAssertEqual(results.map(\.format), [.lrc, .lrc])
+        XCTAssertEqual(results.map(\.provider), ["lrclib", "lrc-red"])
         await database.close()
     }
 
@@ -1082,6 +1169,67 @@ private struct LookupStore: LyricsPluginStore {
 
 // Desktop local_test.go, subfolder_test.go and lyrics_service_test.go resolution cases.
 final class LyricsPlaybackTests: XCTestCase {
+    func testNewLuaFormatsRenderPersistAndExportWithTheirDeclaredFormat() async throws {
+        let samples: [(LyricsFormat, String)] = [
+            (.spl, "[00:01.00]<00:01.00>Hi <00:01.50>there<00:02.00>"),
+            (.yrc, "[1000,1000](1000,500,0)Hi (1500,500,0)there"),
+            (.qrc, "[1000,1000]Hi (1000,500)there(1500,500)"),
+            (.lyl, "[1000,2000]Hi there"),
+            (.lys, "[4]Hi (1000,500)there(1500,500)"),
+            (.lqe, "[lyrics: format@Lyricify Syllable]\n[4]Hi (1000,500)there(1500,500)\n[translation: format@LRC]\n[00:01.000]Xin chào")
+        ]
+        let rows = samples.map { format, content in
+            #"{title="Song",artist="Artist",duration_seconds=2,format="\#(format.rawValue)",content=[=[\#(content)]=]}"#
+        }.joined(separator: ",")
+        let lua = try await plugin("local function results() return {\(rows)} end; return {fetch=results,search=results}",
+                                   formats: samples.map { $0.0.rawValue })
+        let fetched = try await lua.fetch(LyricsTrackQuery())
+        let searched = try await lua.search(title: "Song", artist: "Artist", duration: 2, isrc: "")
+        XCTAssertEqual(fetched.map(\.format), samples.map { $0.0 })
+        XCTAssertEqual(searched, fetched)
+
+        let root = try temporaryDirectory()
+        let files = NativeLibraryFiles()
+        let library = try await files.select(root)
+        let audio = root.appendingPathComponent("Song.flac")
+        try Data([1]).write(to: audio)
+        let track = Track(id: "song", path: audio.path, title: "Song")
+        let database = root.appendingPathComponent("library.sqlite")
+        let store = SQLiteStore()
+        try await store.open(url: database)
+        try insert(track, into: try SQLiteConnection(url: database))
+        let subject = service(store, provider: FakeProvider("test", nil))
+
+        for result in fetched {
+            guard case .rendered(let lines) = try await subject.preview(result, rendered: true),
+                  let line = lines.first else { return XCTFail("Expected a rendered \(result.format) preview") }
+            XCTAssertEqual(line.words.map(\.word).joined(), "Hi there")
+            let saved = try await subject.save(result, trackID: track.id)
+            let cached = try await store.lyrics(for: track.id)
+            XCTAssertEqual(cached.provider, saved)
+            XCTAssertEqual(saved.format, result.format)
+            guard case .timed(let timeline) = try await subject.playbackContent(XCTUnwrap(cached.provider)) else {
+                return XCTFail("Expected timed \(result.format) playback")
+            }
+            XCTAssertEqual(timeline.hasWordTiming, result.format != .lyl)
+            try await subject.export(result, track: track, libraryFolder: library)
+            let export = root.appendingPathComponent("Song").appendingPathExtension(result.format.sidecarExtension)
+            XCTAssertEqual(try String(contentsOf: export, encoding: .utf8), result.content)
+        }
+        let synced = try await subject.storedLyric(track, libraryFolder: library,
+                                                   settings: LocalLyricsSettings(preferLocal: false),
+                                                   formats: LyricsPluginPreferences.defaultFormats)
+        XCTAssertEqual(synced?.source, "local-spl")
+        XCTAssertEqual(synced.flatMap { LyricsService.mobileSyncFormat($0) }, .lrc)
+        XCTAssertEqual(synced.flatMap { LyricsService.mobileSyncFormat($0, supportsExtendedLyrics: true) }, .spl)
+        let extended = try await subject.storedLyric(track, libraryFolder: library,
+                                                     settings: LocalLyricsSettings(preferLocal: false),
+                                                     formats: LyricsPluginPreferences.defaultFormats,
+                                                     supportsExtendedLyrics: true)
+        XCTAssertEqual(extended?.format, .lqe)
+        await store.close()
+    }
+
     func testPlaybackContentTrimsLineEdgesAndKeepsWordSpacingAndTiming() async throws {
         let subject = service(SQLiteStore(), provider: FakeProvider("test", .ttml))
         let text = "[00:01.00] Hình như anh đang say\n[00:01.00] Vietnamese lyric\n"
@@ -1089,6 +1237,7 @@ final class LyricsPlaybackTests: XCTestCase {
         guard case .timed(let timeline) = try await subject.playbackContent(Lyric(content: text, source: "test", format: .lrc)) else {
             return XCTFail("Expected timed lyrics")
         }
+        XCTAssertFalse(timeline.hasWordTiming)
         XCTAssertEqual(timeline.groups[0].lines[0].words.map(\.word), ["Hình như anh đang say"])
         XCTAssertEqual(timeline.groups[0].lines[0].translatedLyric, "Vietnamese lyric")
         XCTAssertEqual(timeline.groups[1].lines[0].words, [
@@ -1132,6 +1281,49 @@ final class LyricsPlaybackTests: XCTestCase {
             return XCTFail("Expected line-timed TTML")
         }
         XCTAssertFalse(lineTimeline.hasWordTiming)
+    }
+
+    func testPlaybackContentDetectsHeaderlessEmbeddedLyricifyLines() async throws {
+        let subject = service(SQLiteStore(), provider: FakeProvider("test", .ttml))
+        let text = "[1000,2000]Hello\n[3000,4000]World"
+        guard case .timed(let timeline) = try await subject.playbackContent(Lyric(content: text, source: "embedded")) else {
+            return XCTFail("Expected timed Lyricify Lines from metadata")
+        }
+        XCTAssertFalse(timeline.hasWordTiming)
+        XCTAssertEqual(timeline.groups.flatMap(\.lines).flatMap(\.words), [
+            LyricWord(startTime: 1_000, endTime: 2_000, word: "Hello"),
+            LyricWord(startTime: 3_000, endTime: 4_000, word: "World")
+        ])
+        XCTAssertTrue(timeline.frame(at: 2_000).playing.isEmpty)
+        XCTAssertEqual(timeline.frame(at: 3_000).playing, [1])
+
+        let invalid = "[2000,1000]Invalid"
+        guard case .plain(let plain) = try await subject.playbackContent(Lyric(content: invalid, source: "embedded")) else {
+            return XCTFail("Expected plain fallback for an invalid time range")
+        }
+        XCTAssertEqual(plain, invalid)
+    }
+
+    func testPlaybackContentDetectsEmbeddedWordTimedFormats() async throws {
+        let subject = service(SQLiteStore(), provider: FakeProvider("test", .ttml))
+        let cases = [
+            "[0,20]\n[1000,1000](1000,500,0)Hello (1500,500,0)world",
+            "[1000,1000]Hello (1000,500)world(1500,500)",
+            "[5]Hello (1000,500)world(1500,500)",
+            "[lyrics: format@Lyricify Syllable]\n[5]Hello (1000,500)world(1500,500)\n[translation: format@LRC]\n[00:01.000]Bonjour",
+            "[00:01.000]<00:01.000>Hello <00:01.500>world<00:02.000>"
+        ]
+        for (index, content) in cases.enumerated() {
+            guard case .timed(let timeline) = try await subject.playbackContent(Lyric(content: content, source: "embedded")) else {
+                return XCTFail("Expected word timing for \(content)")
+            }
+            XCTAssertTrue(timeline.hasWordTiming)
+            XCTAssertEqual(timeline.groups.first?.lines.first?.words, [
+                LyricWord(startTime: 1_000, endTime: 1_500, word: "Hello "),
+                LyricWord(startTime: 1_500, endTime: 2_000, word: "world")
+            ])
+            if index == 3 { XCTAssertEqual(timeline.groups.first?.lines.first?.translatedLyric, "Bonjour") }
+        }
     }
 
     func testPlaybackContentRejectsMalformedOrUntimedExplicitLyrics() async {
@@ -1380,6 +1572,148 @@ final class LyricsPlaybackTests: XCTestCase {
         XCTAssertEqual(lyric?.source, "local-lrc")
     }
 
+    func testSPLSidecarOutranksLRCAndEnablesWordTiming() async throws {
+        let root = try temporaryDirectory()
+        let files = NativeLibraryFiles()
+        let library = try await files.select(root)
+        let reader = FileLocalLyricsStore(files: files)
+        let path = root.appendingPathComponent("Song.flac").path
+        let lrc = root.appendingPathComponent("Song.lrc")
+        let spl = root.appendingPathComponent("Song.spl")
+        try Data("[00:01]Existing LRC".utf8).write(to: lrc)
+        try Data("Plain text".utf8).write(to: root.appendingPathComponent("Song.txt"))
+        try Data("""
+        [ti:Song]
+        // SPL can mix square and angle timestamps.
+        [00:01.00]One [00:02.00]two <00:03.00>three[00:04.00]
+        [00:01.00]Một hai ba
+        """.utf8).write(to: spl)
+
+        let settings = LocalLyricsSettings()
+        let formats = LyricsPluginPreferences.defaultFormats
+        let resolved = try await reader.read(path: path, libraryFolder: library, settings: settings, formats: formats)
+        let lyric = try XCTUnwrap(resolved)
+        XCTAssertEqual(lyric.source, "local-spl")
+        XCTAssertEqual(lyric.format, .spl)
+        XCTAssertEqual(LyricsService.mobileSyncFormat(lyric), .lrc)
+        let subject = service(SQLiteStore(), provider: FakeProvider("test", .ttml))
+        guard case .timed(let timeline) = try await subject.playbackContent(lyric) else {
+            return XCTFail("Expected timed SPL lyrics")
+        }
+        XCTAssertTrue(timeline.hasWordTiming)
+        let line = try XCTUnwrap(timeline.groups.first?.lines.first)
+        XCTAssertEqual(line.words, [
+            LyricWord(startTime: 1_000, endTime: 2_000, word: "One "),
+            LyricWord(startTime: 2_000, endTime: 3_000, word: "two "),
+            LyricWord(startTime: 3_000, endTime: 4_000, word: "three")
+        ])
+        XCTAssertEqual(line.translatedLyric, "Một hai ba")
+
+        try Data("[00:01]Line timed".utf8).write(to: spl)
+        let lineOnly = try await reader.read(path: path, libraryFolder: library, settings: settings, formats: formats)
+        guard case .timed(let lineTimeline) = try await subject.playbackContent(XCTUnwrap(lineOnly)) else {
+            return XCTFail("Expected line-timed SPL lyrics")
+        }
+        XCTAssertFalse(lineTimeline.hasWordTiming)
+    }
+
+    func testMacSidecarPriorityAndMobileSyncUsesCompatibleSidecar() async throws {
+        let root = try temporaryDirectory()
+        let files = NativeLibraryFiles()
+        let library = try await files.select(root)
+        let track = Track(id: "song", path: root.appendingPathComponent("Song.flac").path, title: "Song")
+        let database = root.appendingPathComponent("library.sqlite")
+        let store = SQLiteStore()
+        try await store.open(url: database)
+        try insert(track, into: try SQLiteConnection(url: database))
+        let subject = service(store, provider: FakeProvider("test", .ttml))
+        let spl = root.appendingPathComponent("Song.spl")
+        let yrc = root.appendingPathComponent("Song.yrc")
+        let qrc = root.appendingPathComponent("Song.qrc")
+        let lyl = root.appendingPathComponent("Song.lyl")
+        let lqe = root.appendingPathComponent("Song.lqe")
+        let lys = root.appendingPathComponent("Song.lys")
+        try Data("[00:01]SPL".utf8).write(to: spl)
+        try Data("[1000,1000](1000,500,0)Hello (1500,500,0)world".utf8)
+            .write(to: yrc)
+        try Data("[1000,1000]Hello (1000,500)world(1500,500)".utf8).write(to: qrc)
+        try Data("[type:LyricifyLines]\n[1000,2000]Hello world".utf8).write(to: lyl)
+        try Data("[5]Hello (1000,500)world(1500,500)".utf8).write(to: lys)
+        try Data("""
+        [Lyricify Quick Export]
+        [lyrics: format@Lyricify Syllable]
+        [5]Hello (1000,500)world(1500,500)
+        [translation: format@LRC]
+        [00:01.000]Xin chào
+        [pronunciation: format@LRC, language@romaji]
+        [00:01.000]Herro
+        """.utf8).write(to: lqe)
+        try Data("Plain text".utf8).write(to: root.appendingPathComponent("Song.txt"))
+
+        let synced = try await subject.storedLyric(track, libraryFolder: library, settings: LocalLyricsSettings(),
+                                                   formats: LyricsPluginPreferences.defaultFormats)
+        XCTAssertEqual(synced?.source, "local-spl")
+
+        let quickExport = try await subject.resolve(track, libraryFolder: library)
+        let quickExportLyric = try XCTUnwrap(quickExport)
+        XCTAssertEqual(quickExportLyric.source, "local-lqe")
+        guard case .timed(let quickExportTimeline) = try await subject.playbackContent(quickExportLyric) else {
+            return XCTFail("Expected timed Lyricify Quick Export")
+        }
+        XCTAssertTrue(quickExportTimeline.hasWordTiming)
+        let tracks = try LyricsAuxiliaryTracks(timeline: quickExportTimeline)
+        let choices = LyricsAuxiliaryChoices(romanization: .untagged(1), translation: .untagged(1))
+        XCTAssertEqual(tracks.lines.first?.first?.translation(for: choices), "Xin chào")
+        XCTAssertEqual(tracks.lines.first?.first?.romanization(for: choices)?.text, "Herro")
+        try FileManager.default.removeItem(at: lqe)
+
+        let syllable = try await subject.resolve(track, libraryFolder: library)
+        let syllableLyric = try XCTUnwrap(syllable)
+        XCTAssertEqual(syllableLyric.source, "local-lys")
+        guard case .timed(let syllableTimeline) = try await subject.playbackContent(syllableLyric) else {
+            return XCTFail("Expected timed Lyricify Syllable")
+        }
+        XCTAssertTrue(syllableTimeline.hasWordTiming)
+        XCTAssertEqual(syllableTimeline.groups.first?.lines.first?.isDuet, true)
+
+        try FileManager.default.removeItem(at: lys)
+
+        for (source, file) in [("local-yrc", yrc), ("local-qrc", qrc)] {
+            let resolved = try await subject.resolve(track, libraryFolder: library)
+            let lyric = try XCTUnwrap(resolved)
+            XCTAssertEqual(lyric.source, source)
+            guard case .timed(let timeline) = try await subject.playbackContent(lyric) else {
+                return XCTFail("Expected timed lyrics for \(source)")
+            }
+            XCTAssertTrue(timeline.hasWordTiming)
+            XCTAssertEqual(timeline.groups.first?.lines.first?.words, [
+                LyricWord(startTime: 1_000, endTime: 1_500, word: "Hello "),
+                LyricWord(startTime: 1_500, endTime: 2_000, word: "world")
+            ])
+            try FileManager.default.removeItem(at: file)
+        }
+
+        let existing = try await subject.resolve(track, libraryFolder: library)
+        XCTAssertEqual(existing?.source, "local-spl")
+        try FileManager.default.removeItem(at: spl)
+
+        let resolved = try await subject.resolve(track, libraryFolder: library)
+        let lyric = try XCTUnwrap(resolved)
+        XCTAssertEqual(lyric.source, "local-lyl")
+        guard case .timed(let timeline) = try await subject.playbackContent(lyric) else {
+            return XCTFail("Expected timed Lyricify Lines")
+        }
+        XCTAssertFalse(timeline.hasWordTiming)
+        XCTAssertEqual(timeline.groups.first?.lines.first?.words, [
+            LyricWord(startTime: 1_000, endTime: 2_000, word: "Hello world")
+        ])
+        XCTAssertEqual(timeline.frame(at: 1_999).playing, [0])
+        XCTAssertTrue(timeline.frame(at: 2_000).playing.isEmpty)
+        try FileManager.default.removeItem(at: lyl)
+
+        await store.close()
+    }
+
     func testLocalSidecarsFollowSavedFormatOrderWithinEachLocation() async throws {
         let root = try temporaryDirectory()
         let dedicated = try directory("Dedicated", inside: root)
@@ -1404,13 +1738,14 @@ final class LyricsPlaybackTests: XCTestCase {
                           providers: LyricsProviderLookup(store: LookupStore(providers: [provider]), preferences: preferences),
                           parser: NativeLyricsContentParser(), report: report)
         }
-        let lrcFirst = MemorySettings(LyricsPluginPreferences(providers: [.init(id: provider.id, enabled: true)],
-                                                              formats: [.lrc, .ttml, .plainText]))
-        let ordered = lyrics(lrcFirst.lyricsPluginPreferences)
+        let reorderedLines: [LyricsFormat] = [.lyl, .lrc, .ttml, .lqe, .lys, .yrc, .qrc, .spl, .plainText]
+        let preferences = MemorySettings(LyricsPluginPreferences(providers: [.init(id: provider.id, enabled: true)],
+                                                                  formats: reorderedLines))
+        let ordered = lyrics(preferences.lyricsPluginPreferences)
         let resolved = try await ordered.resolve(track, libraryFolder: library)
         XCTAssertEqual(resolved?.source, "local-lrc")
         let formats = await ordered.localFormatOrder()
-        XCTAssertEqual(formats, [.lrc, .ttml, .plainText])
+        XCTAssertEqual(formats, reorderedLines)
         let synced = try await ordered.storedLyric(track, libraryFolder: library, settings: LocalLyricsSettings(),
                                                    formats: formats)
         XCTAssertEqual(synced?.source, "local-lrc")
@@ -1429,6 +1764,13 @@ final class LyricsPlaybackTests: XCTestCase {
         let fallback = try await broken.resolve(track, libraryFolder: library)
         XCTAssertEqual(fallback?.source, "local-ttml")
         XCTAssertEqual(reports.withLock { $0 }, ["lyrics settings load failed operation=local"])
+
+        try Data("[1000,2000]lyl".utf8).write(to: root.appendingPathComponent("Song.lyl"))
+        let lineTimed = try await ordered.resolve(track, libraryFolder: library)
+        XCTAssertEqual(lineTimed?.source, "local-lyl")
+        let mobileLineTimed = try await ordered.storedLyric(track, libraryFolder: library, settings: settings,
+                                                            formats: formats)
+        XCTAssertEqual(mobileLineTimed?.source, "local-lrc")
         await store.close()
     }
 
@@ -1595,6 +1937,10 @@ private nonisolated struct DelayedTrackLyricsParser: LyricsContentParser {
     func parse(_ content: String, format: LyricsFormat) throws -> LyricParseResult {
         if content.hasSuffix("Old track") { onOldTrack() }
         return try NativeLyricsContentParser().parse(content, format: format)
+    }
+
+    func detectAdditionalFormat(_ content: String) throws -> LyricsFormat? {
+        try NativeLyricsContentParser().detectAdditionalFormat(content)
     }
 
     func indentTTML(_ content: String) throws -> String {

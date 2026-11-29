@@ -3,6 +3,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct ArtistArtworkPluginsSettingsSection: View {
+    @Environment(\.locale) private var locale
     @Environment(\.themePalette) private var palette
     @State private var model: ArtistArtworkPluginsSettingsModel
     @State private var importing = false
@@ -102,17 +103,28 @@ struct ArtistArtworkPluginsSettingsSection: View {
     }
 
     private func pluginRow(_ plugin: ArtistArtworkPlugin, index: Int, ids: [String]) -> some View {
-        PluginReorderRow(id: plugin.id, name: plugin.name, index: index, ids: ids, disabled: model.busy,
-                         drag: $drag, move: { model.move($0, to: $1) },
-                         accessibilityPrefix: "settings.artistArtworkPlugins") {
+        let kind = String(localized: plugin.bundled ? "settings.integrations.lyrics_plugins.bundled"
+                          : "settings.integrations.lyrics_plugins.installed", locale: locale)
+        return PluginReorderRow(id: plugin.id, name: plugin.name, index: index, ids: ids, disabled: model.busy,
+                                drag: $drag, move: { model.move($0, to: $1) },
+                                accessibilityPrefix: "settings.artistArtworkPlugins") {
             VStack(alignment: .leading, spacing: 4) {
                 Text(verbatim: plugin.name).font(.system(size: 14)).lineLimit(1)
-                Text(plugin.bundled && plugin.status == .ready
-                     ? "settings.integrations.lyrics_plugins.bundled"
-                     : LocalizedStringKey("settings.integrations.lyrics_plugins." + plugin.status.rawValue))
-                    .font(.system(size: 12))
-                    .foregroundStyle(palette.muted)
-                    .help(plugin.error ?? "")
+                HStack(spacing: 4) {
+                    Text(verbatim: [kind, plugin.version].compactMap { $0 }.joined(separator: " · "))
+                    if plugin.status != .ready {
+                        Text(verbatim: "·")
+                        Text(LocalizedStringKey("settings.integrations.lyrics_plugins." + plugin.status.rawValue))
+                    }
+                    if let url = pluginHomepageURL(plugin.homepage) {
+                        Text(verbatim: "·")
+                        PluginHomepageLink(url: url)
+                    }
+                }
+                .font(.system(size: 12))
+                .foregroundStyle(palette.muted)
+                .lineLimit(1)
+                .help(plugin.error ?? "")
             }
         } trailing: {
             if !plugin.bundled {

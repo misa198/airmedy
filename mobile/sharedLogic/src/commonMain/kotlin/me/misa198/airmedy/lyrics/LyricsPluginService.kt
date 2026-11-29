@@ -14,7 +14,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 
 @Serializable
-enum class LyricsFormat { TTML, LRC, PLAIN_TEXT }
+enum class LyricsFormat { TTML, LQE, LYS, YRC, QRC, SPL, LRC, LYL, PLAIN_TEXT }
 
 @Serializable
 data class LyricsProviderPreference(val id: String, val enabled: Boolean)
@@ -23,7 +23,6 @@ data class LyricsProviderPreference(val id: String, val enabled: Boolean)
 data class LyricsPluginPreferences(
     val providers: List<LyricsProviderPreference> = bundledIds.map { LyricsProviderPreference(it, true) },
     val formats: List<LyricsFormat> = LyricsFormat.entries,
-    val disabledFormats: Set<LyricsFormat> = emptySet(),
 ) {
     fun validate() {
         val ids = providers.map { it.id }
@@ -53,6 +52,8 @@ data class LyricsPluginInfo(
     val status: LyricsPluginStatus,
     val formats: List<LyricsFormat> = emptyList(),
     val error: String? = null,
+    val version: String? = null,
+    val homepage: String? = null,
 )
 
 data class LyricsPluginQuery(
@@ -78,6 +79,7 @@ data class RawPluginLyric(
         LyricsFormat.TTML -> "-ttml"
         LyricsFormat.LRC -> "-synced"
         LyricsFormat.PLAIN_TEXT -> "-plain"
+        else -> "-${format.name.lowercase()}"
     }
 }
 
@@ -176,14 +178,13 @@ class LyricsPluginService(
         val finished = withTimeoutOrNull(budgetMillis) {
             val saved = preferences()
             preferences = saved
-            if (saved.disabledFormats.containsAll(LyricsFormat.entries)) return@withTimeoutOrNull true
             val jobs = saved.providers.filter { it.enabled }.mapNotNull { preference ->
                 val inspection = store.inspect(preference.id)
                 val provider = inspection.provider
                 if (provider == null) {
                     failures += "${preference.id}: ${inspection.info.error ?: "Plugin unavailable"}"
                     null
-                } else if (inspection.info.formats.any { it !in saved.disabledFormats }) {
+                } else if (inspection.info.formats.isNotEmpty()) {
                     Job(inspection.info, provider)
                 } else {
                     null
@@ -246,7 +247,6 @@ class LyricsPluginService(
                 val info = jobs[response.index].info
                 response.failure?.let { failures += "${info.id}: ${it.message}" }
                 for (variant in response.lyrics) {
-                    if (variant.format in preferences.disabledFormats) continue
                     val lyric = variant.copy(provider = info.id, providerName = if (fetch) null else info.name)
                     if (accepts(lyric)) results += lyric
                 }
@@ -257,8 +257,7 @@ class LyricsPluginService(
                     val canImprove = (running.keys.asSequence() + (next until jobs.size).asSequence()).any { index ->
                         jobs[index].info.formats.any { format ->
                             val rank = preferences.formats.indexOf(format)
-                            format !in preferences.disabledFormats &&
-                                (rank < bestFormat || (rank == bestFormat && index < bestProvider))
+                            rank < bestFormat || (rank == bestFormat && index < bestProvider)
                         }
                     }
                     if (!canImprove) break

@@ -14,6 +14,8 @@ nonisolated struct ArtistArtworkPluginManifest: Decodable, Sendable {
     let type: String
     let id: String
     let name: String
+    let version: String?
+    let homepage: String?
     let entry: String
     let allowedHosts: [String]
     let imageHosts: [String]?
@@ -21,7 +23,7 @@ nonisolated struct ArtistArtworkPluginManifest: Decodable, Sendable {
     let rateLimits: [String: HostRateLimit]?
 
     private enum CodingKeys: String, CodingKey {
-        case apiVersion = "api_version", type, id, name, entry, allowedHosts = "allowed_hosts"
+        case apiVersion = "api_version", type, id, name, version, homepage, entry, allowedHosts = "allowed_hosts"
         case requiresMusicBrainz = "requires_musicbrainz"
         case rateLimits = "rate_limits"
         case imageHosts = "image_hosts"
@@ -32,7 +34,8 @@ nonisolated struct ArtistArtworkPluginManifest: Decodable, Sendable {
             throw ArtistArtworkPluginError("Plugin manifest is too large")
         }
         let manifest = try JSONDecoder().decode(Self.self, from: data)
-        guard manifest.apiVersion == 1, manifest.type == "artist_artwork_provider", manifest.entry == "main.lua",
+        guard manifest.version?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty != true,
+              manifest.apiVersion == 1, manifest.type == "artist_artwork_provider", manifest.entry == "main.lua",
               LuaPluginID.isValid(manifest.id), !manifest.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               !manifest.allowedHosts.isEmpty,
               (manifest.allowedHosts + (manifest.imageHosts ?? [])).allSatisfy({

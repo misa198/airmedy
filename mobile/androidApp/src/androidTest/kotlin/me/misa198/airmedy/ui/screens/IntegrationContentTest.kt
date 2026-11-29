@@ -25,10 +25,12 @@ import java.io.File
 import me.misa198.airmedy.R
 import me.misa198.airmedy.lastfm.LastFmStatus
 import me.misa198.airmedy.lyrics.LyricsFormat
+import me.misa198.airmedy.lyrics.LyricsPluginInfo
 import me.misa198.airmedy.lyrics.LyricsPluginPreferences
 import me.misa198.airmedy.lyrics.LyricsPluginSettingsAction
 import me.misa198.airmedy.lyrics.LyricsPluginSettingsFailure
 import me.misa198.airmedy.lyrics.LyricsPluginSettingsState
+import me.misa198.airmedy.lyrics.LyricsPluginStatus
 import me.misa198.airmedy.lyrics.LyricsProviderPreference
 import me.misa198.airmedy.lyrics.LyricsSource
 import me.misa198.airmedy.settings.ThemeMode
@@ -107,11 +109,13 @@ class IntegrationContentTest {
     }
 
     @Test
-    fun pluginCardsExposeSeparateProviderAndFormatSwitches() {
+    fun pluginCardsOnlyExposeSwitchesForProviders() {
         var installRequested = false
         val actions = showPluginCards(onInstall = { installRequested = true })
 
         composeTestRule.onNodeWithText("Providers").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Built-in · 2.3.4").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Built-in").assertIsDisplayed()
         val formats = composeTestRule.onNodeWithText("Formats").assertIsDisplayed()
         val install = composeTestRule.onNodeWithText("Install plugin")
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
@@ -121,15 +125,14 @@ class IntegrationContentTest {
         assertTrue(installBounds.bottom < formats.fetchSemanticsNode().boundsInRoot.top)
         install.performClick()
         provider.performClick()
-        composeTestRule.onNodeWithContentDescription("TTML").assertIsOn().performClick()
+        composeTestRule.onNodeWithContentDescription("TTML").assertDoesNotExist()
+        composeTestRule.onNodeWithContentDescription("Reorder TTML (.ttml)").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Lyricify Quick Export (.lqe)").assertIsDisplayed()
 
         composeTestRule.runOnIdle {
             assertTrue(installRequested)
             assertEquals(
-                listOf(
-                    LyricsPluginSettingsAction.ToggleProvider("lrclib", false),
-                    LyricsPluginSettingsAction.ToggleFormat(LyricsFormat.TTML, false),
-                ),
+                listOf(LyricsPluginSettingsAction.ToggleProvider("lrclib", false)),
                 actions,
             )
         }
@@ -138,9 +141,9 @@ class IntegrationContentTest {
     @Test
     fun formatDragLocksHorizontalMovementAndStaysInFormatCard() {
         val actions = showPluginCards()
-        val handle = composeTestRule.onNodeWithContentDescription("Reorder TTML")
+        val handle = composeTestRule.onNodeWithContentDescription("Reorder TTML (.ttml)")
         val initial = handle.fetchSemanticsNode().boundsInRoot
-        val finalSlot = composeTestRule.onNodeWithContentDescription("Reorder Plain text").fetchSemanticsNode().boundsInRoot
+        val finalSlot = composeTestRule.onNodeWithContentDescription("Reorder Lyricify Syllable (.lys)").fetchSemanticsNode().boundsInRoot
         val provider = composeTestRule.onNodeWithContentDescription("Reorder LRCLIB")
         val providerBounds = provider.fetchSemanticsNode().boundsInRoot
         val moveDown = finalSlot.center.y - initial.center.y
@@ -195,6 +198,7 @@ class IntegrationContentTest {
     @Test
     fun swipingOnlyAnInstalledProviderRevealsDelete() {
         val actions = showPluginCards(includeCustom = true)
+        composeTestRule.onNodeWithText("Installed · 3.4.5").assertIsDisplayed()
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val delete = composeTestRule.onNodeWithText(context.getString(R.string.equalizer_profile_delete))
         val bundled = composeTestRule.onNodeWithContentDescription("Reorder LRCLIB")
@@ -269,7 +273,11 @@ class IntegrationContentTest {
                                 if (includeCustom) defaults.copy(providers = defaults.providers + LyricsProviderPreference("custom", true))
                                 else defaults
                             },
-                            providerNames = mapOf("lrc-red" to "lrc.red", "lrclib" to "LRCLIB", "custom" to "Custom provider"),
+                            providers = listOf(
+                                LyricsPluginInfo("lrc-red", "lrc.red", true, LyricsPluginStatus.Ready),
+                                LyricsPluginInfo("lrclib", "LRCLIB", true, LyricsPluginStatus.Ready, version = "2.3.4"),
+                                LyricsPluginInfo("custom", "Custom provider", false, LyricsPluginStatus.Ready, version = "3.4.5"),
+                            ).associateBy { it.id },
                             busy = busy,
                             failure = failure,
                         ),

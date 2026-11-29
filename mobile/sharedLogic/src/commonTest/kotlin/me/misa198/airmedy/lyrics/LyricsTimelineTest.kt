@@ -68,7 +68,7 @@ class LyricsTimelineTest {
     }
 
     @Test
-    fun ttmlBackgroundStaysWithItsLeadAndOnlyTtmlHasWordTiming() {
+    fun ttmlBackgroundStaysWithItsLead() {
         val lead = line(1_000, 2_000).copy(words = listOf(LyricWord(1_000, 1_300, "First "), LyricWord(1_500, 2_000, "second")))
         val background = line(900, 1_950).copy(isBG = true)
         val ttml = LyricsTimeline(listOf(lead, background), LyricsFormat.TTML, hasWordTiming = true)
@@ -77,7 +77,7 @@ class LyricsTimelineTest {
         assertEquals(setOf(0), ttml.frame(900.0).playing)
         assertTrue(ttml.hasWordTiming)
 
-        val lrc = LyricsTimeline(listOf(lead), LyricsFormat.LRC, hasWordTiming = true)
+        val lrc = LyricsTimeline(listOf(lead), LyricsFormat.LRC)
         assertEquals(setOf(0), lrc.frame(1_000.0).highlighted)
         assertFalse(lrc.hasWordTiming)
     }

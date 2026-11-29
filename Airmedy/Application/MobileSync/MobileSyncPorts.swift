@@ -47,6 +47,7 @@ nonisolated protocol SyncBroker: Sendable {
                onConnection: @escaping @Sendable (_ deviceID: String, _ event: SyncConnectionEvent) -> Void) async throws -> Int
     func stop() async
     func isRunning() async -> Bool
+    func supportsExtendedLyrics(deviceID: String) async -> Bool
     /// Force-closes the trusted sync session of `deviceID`, if any.
     func disconnect(deviceID: String) async
     /// Closes sessions accepted on a local IPv4 address this Mac no longer has. A peer on a vanished

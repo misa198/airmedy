@@ -297,7 +297,7 @@ final class MobileSyncTests: XCTestCase {
         let folder = try temporaryDirectory()
         let audio = folder.appendingPathComponent("song.flac")
         try Data("audio bytes".utf8).write(to: audio)
-        try Data("[00:01.00]Hello".utf8).write(to: folder.appendingPathComponent("song.lrc"))
+        try Data("[1000,500](1000,500,0)Hello".utf8).write(to: folder.appendingPathComponent("song.yrc"))
         let files = NativeLibraryFiles()
         try await store.addFolder(try await files.select(folder), replacing: [])
         var track = Track(id: "track-1", path: audio.path, title: "Song", sortTitle: "Song", releaseDate: "2024-05",
@@ -315,7 +315,7 @@ final class MobileSyncTests: XCTestCase {
         let mobile = Curve25519.Signing.PrivateKey()
         try await pair(store, key: mobile.publicKey.rawRepresentation)
 
-        let broker = FakeBroker()
+        let broker = FakeBroker(extendedLyrics: true)
         let server = FakeServer()
         let service = MobileLibrarySyncService(
             repository: store, pairing: store, keys: keys, crypto: crypto, broker: broker, server: server,
@@ -367,7 +367,9 @@ final class MobileSyncTests: XCTestCase {
         XCTAssertEqual(document.objects("artists")?.first?.string("name"), "Artist")
         XCTAssertNotNil(ISO8601DateFormatter.fractional.date(from: document.string("created_at") ?? ""))
         let lyric = try XCTUnwrap(manifest.object("lyrics")?.object("track-1"))
-        XCTAssertEqual(lyric.string("content"), "[00:01.00]Hello")
+        XCTAssertEqual(lyric.string("content"), "[1000,500](1000,500,0)Hello")
+        XCTAssertEqual(lyric.string("format"), "YRC")
+        XCTAssertEqual(lyric.string("source"), "local-yrc")
         XCTAssertNotNil(lyric.object("meta"))
         XCTAssertFalse(lyric.has("meta_source"))
         XCTAssertEqual(manifest.objects("playlists")?.first?.object("playlist")?.string("id"), Playlist.favoritesID)
@@ -564,9 +566,13 @@ final class MobileSyncTests: XCTestCase {
         }
         let client = try await RawMQTTClient(port: port)
         let requestTopic = MobileSyncProtocol.requestTopic(desktopID: desktopID, mobileID: mobileID)
+        var peer = Self.mobilePeer
+        peer.supportsExtendedLyrics = true
         try await client.send(RawMQTTClient.connect(clientID: MobilePairingPolicy.syncClientID(desktopID: desktopID, mobileID: mobileID),
-                                                    userName: MobileSyncHello.encode(Self.mobilePeer)))
+                                                    userName: MobileSyncHello.encode(peer)))
         try await expectRead(client, 4, Data([0x20, 0x02, 0x00, 0x00]))
+        let extendedLyrics = await broker.supportsExtendedLyrics(deviceID: mobileID)
+        XCTAssertTrue(extendedLyrics)
         try await client.send(RawMQTTClient.subscribe(id: 7, topics: [requestTopic, "airmedy/library-sync/v1/\(desktopID)/other/request"]))
         try await expectRead(client, 6, Data([0x90, 0x04, 0x00, 0x07, 0x01, 0x80]))
         // A client may read only its own preparation-abort notices.
@@ -592,7 +598,9 @@ final class MobileSyncTests: XCTestCase {
         await broker.disconnect(deviceID: mobileID)
         try await Task.sleep(for: .milliseconds(100))
         let events = await connections.entries
-        XCTAssertEqual(events.map(\.1), [.connected(Self.mobilePeer), .disconnected])
+        XCTAssertEqual(events.map(\.1), [.connected(peer), .disconnected])
+        let disconnectedExtendedLyrics = await broker.supportsExtendedLyrics(deviceID: mobileID)
+        XCTAssertFalse(disconnectedExtendedLyrics)
         XCTAssertEqual(Set(events.map(\.0)), [mobileID])
         client.cancel()
         await broker.stop()
@@ -646,6 +654,11 @@ final class MobileSyncTests: XCTestCase {
 
     func testSyncHelloRoundTripsAndDecidesWhichSideMustUpdate() {
         XCTAssertEqual(MobileSyncHello.decode(MobileSyncHello.encode(Self.mobilePeer)), Self.mobilePeer)
+        var extended = Self.mobilePeer
+        extended.supportsExtendedLyrics = true
+        XCTAssertEqual(MobileSyncHello.decode(MobileSyncHello.encode(extended)), extended)
+        XCTAssertEqual(MobileSyncHello.decode("airmedy-sync;build=13;sync=1-1;min_peer_build=0;app=1.3.0;lyrics=extended"),
+                       extended)
         XCTAssertEqual(MobileSyncHello.decode("airmedy-sync;app=1.3.0;sync=1-2;build=13;future=x"),
                        MobileSyncPeerVersion(appVersion: "1.3.0", build: 13, syncProtocols: 1...2, minimumPeerBuild: 0))
         for invalid in [nil, "", "mqtt;build=1;sync=1-1", "airmedy-sync;sync=1-1", "airmedy-sync;build=1",
@@ -974,6 +987,12 @@ private extension ISO8601DateFormatter {
 }
 
 private actor FakeBroker: SyncBroker {
+    let extendedLyrics: Bool
+
+    init(extendedLyrics: Bool = false) { self.extendedLyrics = extendedLyrics }
+
+    func supportsExtendedLyrics(deviceID: String) -> Bool { extendedLyrics }
+
     private(set) var published: [(String, Data)] = []
     private var onPublish: (@Sendable (String, Data) async -> Void)?
     private var running = false

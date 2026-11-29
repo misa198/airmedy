@@ -87,7 +87,7 @@ nonisolated struct LyricsProviderLookup: Sendable {
             jobs.append(Job(plugin: inspection.plugin, provider: provider))
         }
 
-        var formats = preferences.formats
+        var formats = LyricsPluginPreferences.completing(preferences.formats)
         var rank = Dictionary(jobs.enumerated().map { ($0.element.plugin.id, $0.offset) },
                               uniquingKeysWith: { _, last in last })
         func formatRank(_ format: LyricsFormat) -> Int { formats.firstIndex(of: format) ?? formats.count }
@@ -140,7 +140,7 @@ nonisolated struct LyricsProviderLookup: Sendable {
                 // Settings can change while manual search waits for providers.
                 do {
                     let latest = try await readPreferences()
-                    formats = latest.formats
+                    formats = LyricsPluginPreferences.completing(latest.formats)
                     rank = Dictionary(latest.providers.enumerated().map { ($0.element.id, $0.offset) },
                                       uniquingKeysWith: { _, last in last })
                 } catch {
