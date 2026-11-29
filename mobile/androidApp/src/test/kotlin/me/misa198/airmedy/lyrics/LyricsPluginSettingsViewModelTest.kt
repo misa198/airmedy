@@ -63,7 +63,8 @@ class LyricsPluginSettingsViewModelTest {
             loadGate.complete(Unit)
             runCurrent()
             assertEquals(LyricsProviderPreference("custom", true), settings.saved.providers.last())
-            assertEquals("Custom provider", model.uiState.value.providerNames["custom"])
+            assertEquals("Custom provider", model.uiState.value.providers["custom"]?.name)
+            assertEquals("2.3.4", model.uiState.value.providers["custom"]?.version)
             assertEquals(settings.saved, model.uiState.value.preferences)
             assertFalse(model.uiState.value.busy)
 
@@ -104,7 +105,7 @@ class LyricsPluginSettingsViewModelTest {
             assertTrue(model.uiState.value.busy)
             runCurrent()
             assertEquals(LyricsPluginSettingsFailure.Save, model.uiState.value.failure)
-            assertEquals("Custom provider", model.uiState.value.providerNames["custom"])
+            assertEquals("Custom provider", model.uiState.value.providers["custom"]?.name)
 
             store.failRemoval = false
             model.dispatch(LyricsPluginSettingsAction.RemoveProvider("custom"))
@@ -112,7 +113,7 @@ class LyricsPluginSettingsViewModelTest {
             assertEquals(listOf("custom"), store.removed)
             assertEquals(LyricsPluginPreferences(), settings.saved)
             assertEquals(settings.saved, model.uiState.value.preferences)
-            assertNull(model.uiState.value.providerNames["custom"])
+            assertNull(model.uiState.value.providers["custom"]?.name)
             assertNull(model.uiState.value.failure)
             assertFalse(model.uiState.value.busy)
         } finally {
@@ -146,6 +147,7 @@ class LyricsPluginSettingsViewModelTest {
                     if (id == "custom") "Custom provider" else id,
                     id in LyricsPluginPreferences.bundledIds,
                     LyricsPluginStatus.Ready,
+                    version = if (id == "custom") "2.3.4" else null,
                 ),
             )
 

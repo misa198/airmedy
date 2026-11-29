@@ -430,6 +430,8 @@
     <string name="lyrics_preferred_source">Предпочтительный источник</string>
     <string name="lyrics_glow">Свечение текста песни</string>
     <string name="lyrics_plugin_providers">Поставщики</string>
+    <string name="lyrics_plugin_bundled">Встроенный</string>
+    <string name="lyrics_plugin_installed">Установлен</string>
     <string name="lyrics_plugin_formats">Форматы</string>
     <string name="lyrics_format_plain_text">Обычный текст</string>
     <string name="lyrics_plugin_reorder">Переместить %1$s</string>

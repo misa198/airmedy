@@ -1945,6 +1945,26 @@ final class AirmedyUITests: XCTestCase {
         XCTAssertLessThan(lys.frame.midY, ttml.frame.midY)
     }
 
+    func testIntegrationSettingsShowVersionAfterBuiltInPluginType() {
+        let app = XCUIApplication()
+        app.launchEnvironment["AIRMEDY_UI_TEST_PREFERENCES"] = "Airmedy.PluginVersions.\(UUID().uuidString)"
+        app.launchArguments = ["-AppleLanguages", "(en)", "-ApplePersistenceIgnoreState", "YES"]
+        app.launch()
+        defer { app.terminate() }
+
+        let settings = app.buttons["sidebar.settings"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 5))
+        settings.click()
+        app.buttons["settings.category.integrations"].click()
+
+        let versions = app.staticTexts.matching(identifier: "Built-in · 1.0.0")
+        XCTAssertTrue(versions.firstMatch.waitForExistence(timeout: 5))
+        let threeBundledProviders = XCTNSPredicateExpectation(
+            predicate: NSPredicate { _, _ in versions.count == 3 }, object: nil
+        )
+        XCTAssertEqual(XCTWaiter.wait(for: [threeBundledProviders], timeout: 5), .completed)
+    }
+
     func testLyricsPluginUninstallRequiresConfirmationAndCanBeCancelled() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let plugin = directory.appendingPathComponent("example")

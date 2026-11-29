@@ -406,6 +406,8 @@
     <string name="lyrics_preferred_source">Nguồn ưu tiên</string>
     <string name="lyrics_glow">Hiệu ứng sáng lời bài hát</string>
     <string name="lyrics_plugin_providers">Nhà cung cấp</string>
+    <string name="lyrics_plugin_bundled">Tích hợp sẵn</string>
+    <string name="lyrics_plugin_installed">Đã cài đặt</string>
     <string name="lyrics_plugin_formats">Định dạng</string>
     <string name="lyrics_format_plain_text">Văn bản thuần</string>
     <string name="lyrics_plugin_reorder">Đổi thứ tự %1$s</string>

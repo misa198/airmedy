@@ -414,6 +414,8 @@
     <string name="lyrics_preferred_source">Source privilégiée</string>
     <string name="lyrics_glow">Lueur des paroles</string>
     <string name="lyrics_plugin_providers">Fournisseurs</string>
+    <string name="lyrics_plugin_bundled">Intégré</string>
+    <string name="lyrics_plugin_installed">Installé</string>
     <string name="lyrics_plugin_formats">Formats</string>
     <string name="lyrics_format_plain_text">Texte brut</string>
     <string name="lyrics_plugin_reorder">Déplacer %1$s</string>

@@ -118,8 +118,10 @@ struct LyricsPluginsSettingsSection: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(verbatim: name).font(.system(size: 14)).lineLimit(1)
                 if let plugin {
+                    let kind = String(localized: plugin.bundled ? "settings.integrations.lyrics_plugins.bundled"
+                                      : "settings.integrations.lyrics_plugins.installed", locale: locale)
                     HStack(spacing: 4) {
-                        Text(LocalizedStringKey(Self.key + (plugin.bundled ? "bundled" : "installed")))
+                        Text(verbatim: [kind, plugin.version].compactMap { $0 }.joined(separator: " · "))
                         Text(verbatim: "·")
                         Text(LocalizedStringKey(Self.key + plugin.status.rawValue))
                     }

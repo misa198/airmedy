@@ -1,7 +1,7 @@
 local headers = {["User-Agent"] = "Airmedy-Wikimedia/1.0 (https://github.com/misa198/airmedy)"}
 
 local function get_json(url, missing_code)
-    local status, body = host.get(url, headers)
+    local status, body = host.request("GET", url, nil, headers)
     if status == 404 then return nil end
     if status ~= 200 then error("Wikimedia HTTP " .. status) end
 

@@ -10,6 +10,8 @@ final class FakeHTTP: LyricsPluginHTTP, Sendable {
     struct Call: Sendable {
         var url: URL
         var headers: [String: String]
+        var method: PluginHTTPMethod
+        var body: Data?
     }
 
     private let handler: @Sendable (URL) throws -> (Int, String)
@@ -19,16 +21,16 @@ final class FakeHTTP: LyricsPluginHTTP, Sendable {
 
     var calls: [Call] { log.withLock { $0 } }
 
-    func get(_ url: URL, headers: [String: String], policy: LyricsPluginURLPolicy,
-             control: LuaCallControl) throws -> (status: Int, body: Data) {
-        let start = { self.log.withLock { $0.append(Call(url: url, headers: headers)) } }
+    func request(_ method: PluginHTTPMethod, _ url: URL, body: Data?, headers: [String: String],
+                 policy: LyricsPluginURLPolicy, control: LuaCallControl) throws -> (status: Int, body: Data) {
+        let start = { self.log.withLock { $0.append(Call(url: url, headers: headers, method: method, body: body)) } }
         if let limit = policy.startHTTPSRequest {
             try limit(policy.check(url), control.deadline, control, start)
         } else {
             start()
         }
-        let (status, body) = try handler(url)
-        return (status, Data(body.utf8))
+        let (status, response) = try handler(url)
+        return (status, Data(response.utf8))
     }
 }
 
@@ -86,11 +88,17 @@ func assertThrows<T>(_ work: () async throws -> T, contains text: String? = nil,
 final class LyricsPluginTests: XCTestCase {
     // MARK: Lua provider
 
+    func testLegacyManifestWithoutVersionStillLoads() async throws {
+        let provider = try await plugin(validScript)
+        XCTAssertNil(provider.manifest.version)
+    }
+
     func testLoaderRejectsInvalidManifestsAndScripts() async throws {
         let edits: [(inout [String: Any]) -> Void] = [
             { $0["api_version"] = 2 }, { $0["type"] = "artwork_provider" }, { $0["id"] = "../bad" },
             { $0["allowed_hosts"] = ["example.com:80"] }, { $0["formats"] = ["LRC", "LRC"] },
             { $0["entry"] = "other.lua" }, { $0["formats"] = ["XML"] },
+            { $0["version"] = "   " }, { $0["version"] = 123 },
         ]
         for edit in edits {
             await assertThrows { try await plugin(validScript, edit: edit) }
@@ -100,7 +108,7 @@ final class LyricsPluginTests: XCTestCase {
         // Bytecode chunks are refused; only text is loaded.
         await assertThrows({ try await plugin("\u{1B}Lua") }, contains: "plugin load")
         // Validation is offline and bounded to one second.
-        await assertThrows({ try await plugin("host.get('https://example.com/'); " + validScript) }, contains: "network unavailable")
+        await assertThrows({ try await plugin("host.request(\"GET\", 'https://example.com/'); " + validScript) }, contains: "network unavailable")
         await assertThrows({ try await plugin("while true do end") }, contains: "timed out")
     }
 
@@ -229,7 +237,7 @@ final class LyricsPluginTests: XCTestCase {
           assert(input.title == "  Song  " and input.artist == "Artist & Co")
           assert(input.isrc == "gbaye9200070" and input.duration_seconds == 239)
           assert(input.album == nil or input.album == "  Album  ")
-          local status, content = host.get("https://example.com/lyrics?q=Song", {["User-Agent"]="Plugin/Test"})
+          local status, content = host.request("GET", "https://example.com/lyrics?q=Song", nil, {["User-Agent"]="Plugin/Test"})
           assert(status == 200)
           return {{title=input.title,artist=input.artist,duration_seconds=input.duration_seconds,
                    format="PLAIN_TEXT",content=content}}
@@ -254,7 +262,7 @@ final class LyricsPluginTests: XCTestCase {
         XCTAssertTrue(log.contains("response[0]="))
         XCTAssertTrue(log.contains("content: \(body.debugDescription)"))
 
-        let failing = try await plugin(#"return {fetch=function() local s,b=host.get('https://example.com/fail'); error(b) end,search=function() return {} end}"#,
+        let failing = try await plugin(#"return {fetch=function() local s,b=host.request("GET", 'https://example.com/fail'); error(b) end,search=function() return {} end}"#,
                                        http: FakeHTTP { _ in throw LyricsPluginError("network unavailable") },
                                        trace: { message in messages.withLock { $0.append(message) } })
         await assertThrows({ try await failing.fetch(LyricsTrackQuery()) }, contains: "network unavailable")
@@ -327,25 +335,58 @@ final class LyricsPluginTests: XCTestCase {
 
     // MARK: HTTP guards
 
+    func testHTTPMethodsBodiesAndGuards() async throws {
+        let http = FakeHTTP { _ in (422, "response") }
+        let provider = try await plugin(#"""
+            return {fetch=function()
+              assert(host.get == nil)
+              local url = "https://example.com/resource"
+              for _, method in ipairs({"GET", "POST", "PUT", "PATCH", "DELETE"}) do
+                local body = method ~= "GET" and method ~= "DELETE" and "a\0b" or nil
+                local status, response = host.request(method, url, body, {["content-type"]="application/json"})
+                assert(status == 422 and response == "response")
+              end
+              assert(not pcall(host.request, "TRACE", url))
+              assert(not pcall(host.request, "GET", url, ""))
+              assert(not pcall(host.request, "POST", url, {}))
+              assert(not pcall(host.request, "POST", url, string.rep("x", 1048577)))
+              assert(not pcall(host.request, "POST", "https://forbidden.example/", "data"))
+              return {}
+            end, search=function() return {} end}
+            """#, http: http)
+        _ = try await provider.fetch(LyricsTrackQuery())
+        XCTAssertEqual(http.calls.map(\.method), [.get, .post, .put, .patch, .delete])
+        let payload = Data([97, 0, 98])
+        XCTAssertEqual(http.calls.map(\.body), [nil, payload, payload, payload, nil])
+        XCTAssertTrue(http.calls.allSatisfy { $0.headers["Content-Type"] == "application/json" })
+
+        let invalid = #"""
+            host.request("POST", "https://example.com/", "data")
+            return { fetch=function() return {} end, search=function() return {} end }
+            """#
+        await assertThrows({ try await plugin(invalid, http: http) }, contains: "network unavailable during validation")
+        XCTAssertEqual(http.calls.count, 5)
+    }
+
     func testHTTPHeaders() async throws {
-        let cases: [(headers: String, userAgent: String?, clientID: String?, invalid: Bool)] = [
+        let cases: [(arguments: String, userAgent: String?, clientID: String?, invalid: Bool)] = [
             ("", nil, nil, false),
-            (#", {["x-client-id"]="App (https://example.com; contact@example.com)"}"#, nil, "App (https://example.com; contact@example.com)", false),
-            (#", {["User-Agent"]="Custom/1.0"}"#, "Custom/1.0", nil, false),
-            (#", {Host="other.example"}"#, nil, nil, true),
-            (#", {Authorization="secret"}"#, nil, nil, true),
-            (#", {["X-Client-ID"]="app\r\nInjected: yes"}"#, nil, nil, true),
-            (#", {["X-Client-ID"]=42}"#, nil, nil, true),
-            (#", "headers""#, nil, nil, true),
-            (#", {["X-Client-ID"]=""}"#, nil, nil, true),
-            (#", {["X-Client-ID"]=string.rep("x", 1025)}"#, nil, nil, true),
+            (#", nil, {["x-client-id"]="App (https://example.com; contact@example.com)"}"#, nil, "App (https://example.com; contact@example.com)", false),
+            (#", nil, {["User-Agent"]="Custom/1.0"}"#, "Custom/1.0", nil, false),
+            (#", nil, {Host="other.example"}"#, nil, nil, true),
+            (#", nil, {Authorization="secret"}"#, nil, nil, true),
+            (#", nil, {["X-Client-ID"]="app\r\nInjected: yes"}"#, nil, nil, true),
+            (#", nil, {["X-Client-ID"]=42}"#, nil, nil, true),
+            (#", nil, "headers""#, nil, nil, true),
+            (#", nil, {["X-Client-ID"]=""}"#, nil, nil, true),
+            (#", nil, {["X-Client-ID"]=string.rep("x", 1025)}"#, nil, nil, true),
         ]
         for item in cases {
             let http = FakeHTTP { _ in (200, "ok") }
-            let provider = try await plugin(#"return {fetch=function() host.get("https://example.com/""# + item.headers + "); return {} end,search=function() return {} end}", http: http)
+            let provider = try await plugin(#"return {fetch=function() host.request("GET", "https://example.com/""# + item.arguments + "); return {} end,search=function() return {} end}", http: http)
             if item.invalid {
                 await assertThrows { try await provider.fetch(LyricsTrackQuery()) }
-                XCTAssertTrue(http.calls.isEmpty, item.headers)
+                XCTAssertTrue(http.calls.isEmpty, item.arguments)
             } else {
                 _ = try await provider.fetch(LyricsTrackQuery())
                 XCTAssertEqual(http.calls.count, 1)
@@ -364,10 +405,10 @@ final class LyricsPluginTests: XCTestCase {
             XCTAssertThrowsError(try policy.check(URL(string: url)!), url)
         }
         let http = FakeHTTP { _ in (200, "ok") }
-        let provider = try await plugin(#"return {fetch=function() host.get("https://forbidden.example/a"); return {} end,search=function() return {} end}"#, http: http)
+        let provider = try await plugin(#"return {fetch=function() host.request("GET", "https://forbidden.example/a"); return {} end,search=function() return {} end}"#, http: http)
         await assertThrows({ try await provider.fetch(LyricsTrackQuery()) }, contains: "forbidden")
         XCTAssertTrue(http.calls.isEmpty)
-        let failing = try await plugin(#"return {fetch=function() host.get("https://example.com/a"); return {} end,search=function() return {} end}"#,
+        let failing = try await plugin(#"return {fetch=function() host.request("GET", "https://example.com/a"); return {} end,search=function() return {} end}"#,
                                        http: FakeHTTP { _ in throw LyricsPluginError("HTTP response too large") })
         await assertThrows({ try await failing.fetch(LyricsTrackQuery()) }, contains: "HTTP: HTTP response too large")
     }
@@ -612,7 +653,7 @@ final class LyricsPluginTests: XCTestCase {
     /// `plugin.json` gets the manifest, `main.lua` the script, folders nothing, others their path.
     private func zip(id: String, script: String, names: [String] = ["plugin.json", "main.lua"]) throws -> URL {
         let manifest = try JSONSerialization.data(withJSONObject: [
-            "api_version": 1, "type": "lyrics_provider", "id": id, "name": "Test", "entry": "main.lua",
+            "api_version": 1, "type": "lyrics_provider", "id": id, "name": "Test", "version": "2.3.4-beta.1", "entry": "main.lua",
             "allowed_hosts": ["example.com"], "formats": ["LRC"],
         ] as [String: Any])
         var local = Data(), central = Data()
@@ -655,6 +696,7 @@ final class LyricsPluginTests: XCTestCase {
         var inspection = await store.inspect(id: id)
         XCTAssertEqual(inspection.plugin.status, .ready)
         XCTAssertEqual(inspection.plugin.formats, [.lrc])
+        XCTAssertEqual(inspection.plugin.version, "2.3.4-beta.1")
         XCTAssertFalse(inspection.plugin.bundled)
         XCTAssertNotNil(inspection.provider)
         await assertThrows({ try await store.install(archive: archive) }, contains: "already installed")
@@ -709,7 +751,7 @@ final class LyricsPluginTests: XCTestCase {
             ("lrc-red", validScript, ["plugin.json", "main.lua"]),
             ("test", "return {", ["plugin.json", "main.lua"]),
             ("test", "return {}", ["plugin.json", "main.lua"]),
-            ("test", #"host.get("https://example.com/"); "# + validScript, ["plugin.json", "main.lua"]),
+            ("test", #"host.request("GET", "https://example.com/"); "# + validScript, ["plugin.json", "main.lua"]),
             ("test", String(repeating: " ", count: LuaLyricsProvider.maxScriptBytes + 1), ["plugin.json", "main.lua"]),
         ]
         for item in cases {
@@ -771,7 +813,7 @@ final class LyricsPluginTests: XCTestCase {
         var ids: [String] = []
         for (id, name, formats) in [("lrc-red", "lrc.red", [LyricsFormat.lrc, .ttml, .plainText]), ("lrclib", "LRCLIB", [.plainText, .lrc])] {
             let inspection = await store.inspect(id: id)
-            XCTAssertEqual(inspection.plugin, LyricsPlugin(id: id, name: name, bundled: true, formats: formats, status: .ready))
+            XCTAssertEqual(inspection.plugin, LyricsPlugin(id: id, name: name, version: "1.0.0", bundled: true, formats: formats, status: .ready))
             ids.append(try XCTUnwrap(inspection.provider as? LuaLyricsProvider).installationID)
             await assertThrows { try await store.remove(id: id) }
         }

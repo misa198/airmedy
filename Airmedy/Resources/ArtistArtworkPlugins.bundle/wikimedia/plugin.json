@@ -3,6 +3,7 @@
   "type": "artist_artwork_provider",
   "id": "wikimedia",
   "name": "Wikimedia",
+  "version": "1.0.0",
   "entry": "main.lua",
   "allowed_hosts": ["www.wikidata.org", "commons.wikimedia.org"],
   "image_hosts": ["upload.wikimedia.org", "thumb.wikimedia.org"],

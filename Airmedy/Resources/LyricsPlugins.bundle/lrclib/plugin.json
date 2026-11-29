@@ -3,6 +3,7 @@
   "type": "lyrics_provider",
   "id": "lrclib",
   "name": "LRCLIB",
+  "version": "1.0.0",
   "entry": "main.lua",
   "allowed_hosts": ["lrclib.net"],
   "formats": ["PLAIN_TEXT", "LRC"]
