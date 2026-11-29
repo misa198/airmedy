@@ -42,8 +42,8 @@ final class RecentlyAddedGridCellTests: XCTestCase {
         window.isReleasedWhenClosed = false
         defer { window.close() }
         let host = NSHostingView(rootView: VirtualGrid(
-            artworkItems: Array(0..<12), configuration: false,
-            configureCell: { (_: RecentlyAddedGridCell, _: Int) in }
+            artworkItems: (0..<12).map { Album(id: String($0)) }, configuration: false,
+            configureCell: { (_: RecentlyAddedGridCell, _) in }
         ))
         window.contentView = host
         window.orderBack(nil)
@@ -89,8 +89,8 @@ final class RecentlyAddedGridCellTests: XCTestCase {
         window.isReleasedWhenClosed = false
         defer { window.close() }
         let host = NSHostingView(rootView: VirtualGrid(
-            artworkItems: Array(0..<12), configuration: false,
-            configureCell: { (_: RecentlyAddedGridCell, _: Int) in }
+            artworkItems: (0..<12).map { Album(id: String($0)) }, configuration: false,
+            configureCell: { (_: RecentlyAddedGridCell, _) in }
         ))
         window.contentView = host
         host.layoutSubtreeIfNeeded()
@@ -265,8 +265,8 @@ private struct NativeGridDrawerTestView: View {
     let state: NativeGridDrawerTestState
 
     var body: some View {
-        VirtualGrid(artworkItems: Array(0..<50), configuration: false,
-                    configureCell: { (_: RecentlyAddedGridCell, _: Int) in })
+        VirtualGrid(artworkItems: (0..<50).map { Album(id: String($0)) }, configuration: false,
+                    configureCell: { (_: RecentlyAddedGridCell, _) in })
             .modifier(DrawerContentInset(width: state.inset, interpolatesLayout: false))
     }
 }

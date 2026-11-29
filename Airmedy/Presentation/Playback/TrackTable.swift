@@ -47,6 +47,7 @@ struct TrackTable: View {
     var orderRevision = 0
     var move: ((Track, Track?, Track?) async -> Bool)?
     var listeningMetrics: [String: ListeningInsights.RankedTrack]?
+    var scrollPosition: LibraryScrollPosition<Track.ID>?
     let open: (SidebarDestination) -> Void
 
     private var currentID: String? { model.tablePlayback.id }
@@ -78,7 +79,7 @@ struct TrackTable: View {
                                        gripOpacity: isQueue ? 0.55 : 0.7,
                                        orderRevision: orderRevision, move: move,
                                        revealsCurrent: isQueue && active, revealRequest: locateRequest,
-                                       listeningMetrics: listeningMetrics)
+                                       listeningMetrics: listeningMetrics, scrollPosition: scrollPosition)
                 }
             }
         }

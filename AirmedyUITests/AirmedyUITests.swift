@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 
 @MainActor
@@ -533,6 +534,42 @@ final class AirmedyUITests: XCTestCase {
         add(screenshot)
     }
 
+    func testDirectArtistDetailsScrollsToSelectionAndRowClickKeepsPosition() {
+        let app = XCUIApplication()
+        app.launchEnvironment["AIRMEDY_UI_TEST_PREFERENCES"] = "Airmedy.EntityScrollUITests.\(UUID().uuidString)"
+        app.launchEnvironment["AIRMEDY_UI_TEST_TRACK_INFO_FIXTURE"] = "entity-scroll"
+        app.launchArguments = ["-AppleLanguages", "(en)", "-ApplePersistenceIgnoreState", "YES"]
+        app.launch()
+        defer { app.terminate() }
+
+        let artists = app.buttons["sidebar.artists"]
+        XCTAssertTrue(artists.waitForExistence(timeout: 5))
+        artists.click()
+        let firstArtist = app.buttons["library.entity.Early Artist 10"]
+        let target = app.buttons["library.entity.track-info-fixture-artist"]
+        XCTAssertTrue(firstArtist.waitForExistence(timeout: 5))
+        XCTAssertFalse(target.isHittable)
+
+        app.buttons["sidebar.tracks"].click()
+        let track = app.staticTexts["Drawer Fixture"].firstMatch
+        XCTAssertTrue(track.waitForExistence(timeout: 5))
+        track.rightClick()
+        let goToArtist = app.buttons["Go to Artist"].firstMatch
+        XCTAssertTrue(goToArtist.waitForExistence(timeout: 5))
+        goToArtist.click()
+        XCTAssertTrue(NSPredicate { _, _ in target.isHittable && target.isSelected }.evaluateEventually(timeout: 5))
+        XCTAssertFalse(firstArtist.isHittable)
+
+        let neighbor = app.buttons["library.entity.Early Artist 48"]
+        XCTAssertTrue(neighbor.isHittable)
+        let originalY = neighbor.frame.minY
+        neighbor.click()
+        XCTAssertTrue(NSPredicate { _, _ in neighbor.isSelected }.evaluateEventually(timeout: 5))
+        let tracks = app.scrollViews["groupedAlbumTracks"].firstMatch
+        XCTAssertTrue(tracks.staticTexts["Entity Scroll Fixture"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertEqual(neighbor.frame.minY, originalY, accuracy: 1)
+    }
+
     func testGenreAndComposerHeroesOmitArtworkAndKeepArtistHeroHeight() throws {
         let app = XCUIApplication()
         app.launchEnvironment["AIRMEDY_UI_TEST_PREFERENCES"] = "Airmedy.EntityDetailsUITests.\(UUID().uuidString)"
@@ -580,6 +617,48 @@ final class AirmedyUITests: XCTestCase {
                 artistTableTop = tracks.frame.minY
             }
         }
+    }
+
+    func testTracksAndAlbumsRestoreScrollPositionAfterSidebarNavigation() {
+        let app = XCUIApplication()
+        app.launchEnvironment["AIRMEDY_UI_TEST_PREFERENCES"] = "Airmedy.LibraryScroll.\(UUID().uuidString)"
+        app.launchEnvironment["AIRMEDY_UI_TEST_LIBRARY_SCROLL_FIXTURE"] = "1"
+        app.launchArguments = ["-AppleLanguages", "(en)", "-ApplePersistenceIgnoreState", "YES"]
+        app.launch()
+        defer { app.terminate() }
+
+        let home = app.buttons["sidebar.home"]
+        let tracks = app.buttons["sidebar.tracks"]
+        let albums = app.buttons["sidebar.albums"]
+        XCTAssertTrue(tracks.waitForExistence(timeout: 5))
+
+        func assertRestores(_ destination: XCUIElement, first: XCUIElement, last: XCUIElement,
+                            delta: CGFloat, file: StaticString = #filePath, line: UInt = #line) {
+            XCTAssertTrue(first.waitForExistence(timeout: 5), file: file, line: line)
+            XCTAssertFalse(last.isHittable, file: file, line: line)
+            first.scroll(byDeltaX: 0, deltaY: delta)
+            XCTAssertTrue(last.wait(for: \.isHittable, toEqual: true, timeout: 5), file: file, line: line)
+            let y = last.frame.minY
+            home.click()
+            destination.click()
+            XCTAssertTrue(last.wait(for: \.isHittable, toEqual: true, timeout: 5), file: file, line: line)
+            XCTAssertEqual(last.frame.minY, y, accuracy: 2, file: file, line: line)
+            XCTAssertFalse(first.isHittable, file: file, line: line)
+        }
+
+        tracks.click()
+        assertRestores(tracks, first: app.staticTexts["Scroll Track 10"].firstMatch,
+                       last: app.staticTexts["Scroll Track 59"].firstMatch, delta: -3_000)
+
+        albums.click()
+        let firstAlbum = app.staticTexts["Scroll Album 10"].firstMatch
+        let lastAlbum = app.staticTexts["Scroll Album 59"].firstMatch
+        assertRestores(albums, first: firstAlbum, last: lastAlbum, delta: -18_000)
+
+        app.buttons["albums.options"].click()
+        app.buttons["Layout"].click()
+        app.buttons["List"].click()
+        assertRestores(albums, first: firstAlbum, last: lastAlbum, delta: -3_000)
     }
 
     func testAlbumsDestinationShowsSearchAndEmptyLibrary() {
@@ -1314,6 +1393,32 @@ final class AirmedyUITests: XCTestCase {
                 (setting.value as? NSNumber)?.boolValue == false || setting.value as? String == "0"
             }.evaluateEventually(timeout: 5), title)
         }
+    }
+
+    func testLastFmCallbackKeepsEqualizerClosed() async throws {
+        let app = XCUIApplication()
+        let suite = "Airmedy.LastFmCallback.\(UUID().uuidString)"
+        app.launchEnvironment["AIRMEDY_UI_TEST_PREFERENCES"] = suite
+        app.launchArguments = ["-AppleLanguages", "(en)", "-ApplePersistenceIgnoreState", "YES"]
+        app.launch()
+        defer { app.terminate() }
+
+        XCTAssertTrue(app.buttons["sidebar.settings"].waitForExistence(timeout: 5))
+        let equalizer = app.windows["Equalizer"]
+        XCTAssertFalse(equalizer.exists)
+
+        let appURL = Bundle.main.bundleURL.deletingLastPathComponent().appendingPathComponent("Airmedy.app")
+        let callback = try XCTUnwrap(URL(string: "airmedy://auth"))
+        _ = try await NSWorkspace.shared.open([callback], withApplicationAt: appURL, configuration: .init())
+
+        let log = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AirmedyUITests-\(suite)", isDirectory: true)
+            .appendingPathComponent("logs/airmedy.log")
+        XCTAssertTrue(NSPredicate { _, _ in
+            (try? String(contentsOf: log, encoding: .utf8))?.contains("Rejected Last.fm callback") == true
+        }.evaluateEventually(timeout: 5))
+        XCTAssertFalse(equalizer.waitForExistence(timeout: 2))
+        XCTAssertTrue(app.windows["Airmedy"].exists)
     }
 
     func testEqualizerPreampCanBeDragged() throws {

@@ -55,6 +55,8 @@ struct EntityExplorerView<Detail: View>: View {
     @State private var items: [Item] = []
     @State private var query = ""
     @State private var hoveredID: String?
+    @State private var clickedID: String?
+    @State private var pendingScrollID: String?
     @FocusState private var searchFocused: Bool
     @State private var loading = true
     @State private var error: String?
@@ -75,6 +77,7 @@ struct EntityExplorerView<Detail: View>: View {
     }
 
     var body: some View {
+        let rows = filteredItems
         HStack(spacing: 0) {
             VStack(spacing: 0) {
                 if loading && items.isEmpty {
@@ -86,30 +89,11 @@ struct EntityExplorerView<Detail: View>: View {
                     Text(error).foregroundStyle(palette.muted).padding()
                     Button("storage.retry") { Task { await reload() } }
                     Spacer()
-                } else if filteredItems.isEmpty {
+                } else if rows.isEmpty {
                     EmptyPlaceholder(systemImage: kind.symbol, message: "library.no_results")
                         .frame(maxHeight: .infinity)
                 } else {
-                    ScrollView {
-                        LazyVStack(spacing: 8) {
-                            ForEach(filteredItems) { item in
-                                EntityExplorerRow(id: item.id, name: item.name, symbol: kind.symbol,
-                                                  selected: selectedID == item.id, hovered: hoveredID == item.id,
-                                                  library: kind == .artists ? library : nil,
-                                                  artworkRevision: artworkRevision) {
-                                    searchFocused = false
-                                    select(item.id, item.name)
-                                }
-                                .onHover { hovering in
-                                    hoveredID = hovering ? item.id : (hoveredID == item.id ? nil : hoveredID)
-                                }
-                            }
-                        }
-                        .padding(.horizontal, 12)
-                    }
-                    .scrollClipDisabled()
-                    .scrollEdgeEffectStyle(.soft, for: .top)
-                    .simultaneousGesture(TapGesture().onEnded { searchFocused = false })
+                    list(rows)
                 }
             }
             .safeAreaBar(edge: .top, spacing: 0) {
@@ -144,6 +128,15 @@ struct EntityExplorerView<Detail: View>: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(palette.background)
         }
+        .onChange(of: selectedID, initial: true) { _, id in
+            pendingScrollID = id == clickedID ? nil : id
+            clickedID = nil
+        }
+        .onChange(of: pendingScrollID.flatMap { id in items.contains { $0.id == id } ? id : nil }) { _, id in
+            if let id, !rows.contains(where: { $0.id == id }) {
+                query = ""
+            }
+        }
         .task {
             await reload()
             guard let library else { return }
@@ -153,6 +146,39 @@ struct EntityExplorerView<Detail: View>: View {
                     if kind == .artists { artworkRevision = state.revision }
                     await reload()
                 }
+            }
+        }
+    }
+
+    private func list(_ rows: [Item]) -> some View {
+        let scrollID = pendingScrollID.flatMap { id in rows.contains { $0.id == id } ? id : nil }
+        return ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(spacing: 8) {
+                    ForEach(rows) { item in
+                        EntityExplorerRow(id: item.id, name: item.name, symbol: kind.symbol,
+                                          selected: selectedID == item.id, hovered: hoveredID == item.id,
+                                          library: kind == .artists ? library : nil,
+                                          artworkRevision: artworkRevision) {
+                            searchFocused = false
+                            pendingScrollID = nil
+                            clickedID = selectedID == item.id ? nil : item.id
+                            select(item.id, item.name)
+                        }
+                        .onHover { hovering in
+                            hoveredID = hovering ? item.id : (hoveredID == item.id ? nil : hoveredID)
+                        }
+                    }
+                }
+                .padding(.horizontal, 12)
+            }
+            .scrollClipDisabled()
+            .scrollEdgeEffectStyle(.soft, for: .top)
+            .simultaneousGesture(TapGesture().onEnded { searchFocused = false })
+            .onChange(of: scrollID, initial: true) { _, id in
+                guard let id, id == pendingScrollID, id == selectedID else { return }
+                proxy.scrollTo(id, anchor: .center)
+                pendingScrollID = nil
             }
         }
     }
