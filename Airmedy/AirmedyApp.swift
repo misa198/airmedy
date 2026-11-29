@@ -116,6 +116,7 @@ struct AirmedyApp: App {
         .windowResizability(.contentSize)
         .defaultLaunchBehavior(.suppressed)
         .restorationBehavior(.disabled)
+        .handlesExternalEvents(matching: [])
         .commandsRemoved()
     }
 

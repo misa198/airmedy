@@ -31,6 +31,7 @@ struct TrackTableViewport: View {
     var revealsCurrent = false
     var revealRequest = 0
     var listeningMetrics: [String: ListeningInsights.RankedTrack]?
+    var scrollPosition: LibraryScrollPosition<Track.ID>?
 
     @State private var artwork: NSCache<NSString, CGImage> = {
         let cache = NSCache<NSString, CGImage>()
@@ -76,6 +77,7 @@ struct TrackTableViewport: View {
                      selectsOnClick: showTransientContextMenu == nil,
                      currentItemID: revealsCurrent ? currentID : nil, revealRequest: revealRequest,
                      followsCurrentItem: revealsCurrent,
+                     scrollPosition: scrollPosition,
                      moveBackground: NSColor(palette.background), orderRevision: orderRevision,
                      move: move, reorderGrip: \.reorderGrip,
                      makeCell: { _ in TrackNativeRow() }, layoutCell: { $0.positionPinnedColumns(self) }) { cell, track, index in

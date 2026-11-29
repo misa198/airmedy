@@ -28,6 +28,9 @@ struct ContentView: View {
     // Like the desktop search store, the query and results survive navigating away.
     @State private var searchModel = SearchModel()
     @State private var playlistBrowser = PlaylistBrowserModel()
+    @State private var trackScrollPosition = LibraryScrollPosition<Track.ID>()
+    @State private var albumGridScrollPosition = LibraryScrollPosition<Album.ID>()
+    @State private var albumListScrollPosition = LibraryScrollPosition<Album.ID>()
     @State private var playlistDeleteError: String?
     @AppStorage("playlists.favoritesPinned") private var favoritesPinned = true
     @AppStorage("albums.viewMode") private var albumsViewMode = "grid"
@@ -88,7 +91,8 @@ struct ContentView: View {
                     if layout.keepsAlbumsBrowser, let library, let player {
                         let active = layout.destination == .albums
                         AlbumsView(library: library, player: player, playlists: playlists,
-                                   destination: $layout.destination, active: active)
+                                   destination: $layout.destination, active: active,
+                                   gridScrollPosition: albumGridScrollPosition, listScrollPosition: albumListScrollPosition)
                             .defaultAppStorage(preferences)
                             .opacity(active ? 1 : 0)
                             .allowsHitTesting(active)
@@ -372,7 +376,8 @@ struct ContentView: View {
             SearchView(model: searchModel, search: search, library: library, player: player,
                        playlists: playlists, open: { layout.destination = $0 })
         } else if layout.destination == .tracks, let player {
-            PlaybackTrackList(destination: $layout.destination, model: player, library: library, playlists: playlists)
+            PlaybackTrackList(destination: $layout.destination, model: player, library: library, playlists: playlists,
+                              scrollPosition: trackScrollPosition)
         } else if layout.destination == .recentlyAdded, let player {
             RecentlyAddedView(destination: $layout.destination, model: player, library: library, playlists: playlists)
         } else if layout.destination == .albums, library != nil, player != nil {
