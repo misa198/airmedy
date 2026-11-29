@@ -673,7 +673,8 @@ Bottom sheets may use `AirmedyBottomSheetStack`: only its top entry renders;
 popping removes that entry while the entry below retains its data. Find Lyrics
 uses it for a full-height, prefilled search sheet with leading input icons and
 placeholders (not separate labels). Results show provider and format in
-configured priority order. A lookup error and a clean miss have distinct
+configured priority order and retain their scroll position after closing a preview.
+A lookup error and a clean miss have distinct
 messages. The compact Editor and Preview selector sits below the preview
 header, aligned to the trailing edge. Its selected background slides between
 the two labels. The controls have no tap ripple and show a focus outline for
