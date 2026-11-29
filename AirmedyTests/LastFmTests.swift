@@ -52,6 +52,27 @@ private struct TestCatalog: LastFmTrackCatalog {
 }
 
 final class LastFmTests: XCTestCase {
+    func testSystemKeychainSessionRoundTrip() async throws {
+        let store = KeychainLastFmSessionStore(service: "misa198.Airmedy.lastfm.cli.test.\(UUID())")
+        addTeardownBlock { try await store.delete() }
+
+        let missing = try await store.load()
+        XCTAssertNil(missing)
+        let first = LastFmSession(username: "listener", key: "test-key-1")
+        try await store.save(first)
+        let saved = try await store.load()
+        XCTAssertEqual(saved, first)
+
+        let replacement = LastFmSession(username: "thính giả", key: "test-key-2")
+        try await store.save(replacement)
+        let updated = try await store.load()
+        XCTAssertEqual(updated, replacement)
+
+        try await store.delete()
+        let deleted = try await store.load()
+        XCTAssertNil(deleted)
+    }
+
     private let builder = LastFmRequestBuilder(credentials: LastFmCredentials(apiKey: "key", apiSecret: "secret"))
     private let callback = URL(string: "airmedy://auth?token=abc123DEF-_x.y~")!
 
