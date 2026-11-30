@@ -39,15 +39,27 @@ export default function Home() {
           <div className="feature-copy">
             <p className="eyebrow">Playback</p>
             <h3>Album art that comes to life.</h3>
-            <p>With <strong>Living Artwork</strong> on Mac, colors from the album cover flow behind the player as an animated gradient. Sing along with timed lyrics, with translations in multiple languages and romanization when available.</p>
+            <p>Choose a square cover or a spinning vinyl record in the Fullscreen Player on Mac. With <strong>Living Artwork</strong>, colors from the album cover flow behind timed lyrics, translations, and romanization when available.</p>
           </div>
           <div className="feature-gallery player-gallery">
-            <figure>
-              <img src="/images/fullscreen-player.webp" alt="Fullscreen player on Mac showing timed Korean lyrics, romanization, and English translation over a gradient drawn from the album artwork" width="1794" height="1162" loading="lazy" />
+            <fieldset className="fullscreen-artwork-options">
+              <legend className="sr-only">Fullscreen artwork preview</legend>
+              <label>
+                <input className="sr-only" type="radio" name="fullscreen-artwork" value="vinyl" defaultChecked />
+                Vinyl Record
+              </label>
+              <label>
+                <input className="sr-only" type="radio" name="fullscreen-artwork" value="square" />
+                Square Cover
+              </label>
+            </fieldset>
+            <figure className="fullscreen-preview">
+              <img data-artwork="vinyl" src="/images/vinyl-artwork-fullscreen-player.webp" alt="Fullscreen player on Mac with a vinyl record, tonearm, and synchronized Korean lyrics with romanization and English translation" width="3248" height="2008" loading="lazy" />
+              <img data-artwork="square" src="/images/square-artwork-fullscreen-player.webp" alt="Fullscreen player on Mac showing square album artwork and timed Korean lyrics with romanization and English translation" width="3248" height="2008" loading="lazy" />
               <figcaption>Fullscreen Player on Mac</figcaption>
             </figure>
             <figure className="mini-player-preview">
-              <img src="/images/mini-player.webp" alt="Mini Player with album artwork and timed lyrics" width="432" height="898" loading="lazy" />
+              <img src="/images/mini-player-v2.webp" alt="Mini Player with album artwork and timed lyrics" width="900" height="1806" loading="lazy" />
               <figcaption>Mini Player</figcaption>
             </figure>
             <figure>
