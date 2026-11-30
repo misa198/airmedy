@@ -22,6 +22,7 @@ struct MiniPlayerPanelControls: View {
 
     let player: PlaybackModel
     let panel: MiniPlayerLayout.Panel?
+    let mode: MiniPlayerLayout.Mode
     let lyricsLanguageMenu: LyricsAuxiliaryMenu?
     let selectPanel: (MiniPlayerLayout.Panel) -> Void
     let controlsVisible: Bool
@@ -56,7 +57,8 @@ struct MiniPlayerPanelControls: View {
                         }
                     }
                 ), options: [.lyrics, .queue], title: { $0.title }, systemImage: { $0.systemImage },
-                   identifier: { "miniPlayer.\($0.rawValue)" }, wrapsInGlass: false)
+                   identifier: { "miniPlayer.\($0.rawValue)" }, wrapsInGlass: false,
+                   usesThemeSelection: mode == .compact)
                     .opacity(volumeExpanded ? 0 : 1)
                     .allowsHitTesting(!volumeExpanded)
                     .accessibilityHidden(volumeExpanded)
