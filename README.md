@@ -126,9 +126,9 @@ To build your own plugin, start with the [plugin development guide](docs/plugins
 | Tool or library              | Version           | Used for                                       |
 | ---------------------------- | ----------------- | ---------------------------------------------- |
 | Xcode and command-line tools | 27.2 in CI        | Building the Swift app with SwiftUI and AppKit |
-| CMake                        | Unpinned          | Preparing TagLib                               |
+| CMake                        | Provided by CI    | Preparing TagLib                               |
 | Python                       | 3                 | Building the audio analysis dependencies       |
-| NASM                         | Unpinned          | FFmpeg assembly optimizations                  |
+| NASM                         | 3.02 in CI        | FFmpeg x86_64 assembly optimizations           |
 | SQLite                       | Provided by macOS | Local library storage                          |
 | TagLib                       | 2.3.2             | Reading and writing audio metadata             |
 | Lua                          | 5.4.7             | Running provider plugins                       |

@@ -15,21 +15,36 @@ runs:
         path: .macos-sfb
         persist-credentials: false
 
+    - name: Install NASM 3.02
+      id: nasm
+      shell: bash
+      env:
+        NASM_SHA256: 50c13244228751bf5311401d36f7c24fa1c04a534f1dce0c0da15795f7d50e3a
+      run: |
+        nasm_dir="$(mktemp -d "$RUNNER_TEMP/airmedy-nasm.XXXXXX")"
+        # Homebrew's public GHCR bottle for the arm64 macOS 27 runner.
+        curl --fail --location --retry 3 -H 'Authorization: Bearer QQ==' \
+          "https://ghcr.io/v2/homebrew/core/nasm/blobs/sha256:$NASM_SHA256" \
+          -o "$nasm_dir/nasm.tar.gz"
+        echo "$NASM_SHA256  $nasm_dir/nasm.tar.gz" | shasum -a 256 -c -
+        tar -xzf "$nasm_dir/nasm.tar.gz" -C "$nasm_dir"
+        "$nasm_dir/nasm/3.02/bin/nasm" -v
+        echo "$nasm_dir/nasm/3.02/bin" >> "$GITHUB_PATH"
+        echo "sha256=$NASM_SHA256" >> "$GITHUB_OUTPUT"
+
     - name: Cache compiled audio dependencies
       uses: actions/cache@v4
       with:
         path: |
           Packages/NativeAnalysis/.build
           .macos-sfb/internal/infra/audio/sfb_libs
-        key: macos-audio-xcode-27.2-${{ hashFiles('scripts/build-*-darwin.sh', 'scripts/build-analysis-deps.sh', '.macos-sfb/scripts/build-sfbaudioengine-darwin.sh') }}
+        key: macos-audio-xcode-27.2-nasm-${{ steps.nasm.outputs.sha256 }}-${{ hashFiles('scripts/build-*-darwin.sh', 'scripts/build-analysis-deps.sh', '.macos-sfb/scripts/build-sfbaudioengine-darwin.sh') }}
 
     - name: Prepare dependencies
       shell: bash
       run: |
         xcodebuild -version
-        if ! command -v nasm >/dev/null; then
-          brew install nasm
-        fi
+        cmake --version
         bash scripts/fetch-taglib.sh
         bash scripts/fetch-lua.sh
         bash scripts/build-analysis-deps.sh

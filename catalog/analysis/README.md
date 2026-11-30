@@ -146,6 +146,9 @@ to the running playback service.
 
 Use the [native setup and verification guide](../../.agents/skills/airmedy-verify/references/VERIFICATION.md)
 to prepare the generated FFmpeg, aubio, and FFTW dependencies for `NativeAnalysis`.
+The [macOS CI setup](../../.github/actions/setup-macos/action.yml) pins the NASM
+bottle used to assemble FFmpeg for x86_64. The bottle checksum is part of the
+audio dependency cache key, so updating NASM triggers a rebuild.
 Run the focused suites using the shared Airmedy scheme when changing the
 pipeline or its consumers.
 
