@@ -211,6 +211,9 @@ namespace stays `me.misa198.airmedy`; it is independent of the application ID.
 
 ### Android versioning
 
+Mobile CI, Mobile Build, and Mobile Release run on GitHub's `ubuntu-26.04` x64
+runner and cross-compile native libraries for `arm64-v8a` Android devices.
+
 Android releases use a three-part `versionName` and a monotonically increasing
 `versionCode`. To bump both values, run this from the repository root:
 
