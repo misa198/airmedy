@@ -4,5 +4,68 @@
     <title>Airmedy Updates</title>
     <link>https://github.com/misa198/airmedy/releases</link>
     <description>Stable updates for Airmedy on macOS</description>
+    <item>
+      <title>Airmedy 2.0.0</title>
+      <pubDate>Mon, 30 Nov 2026 14:15:21 GMT</pubDate>
+      <sparkle:version>26113001</sparkle:version>
+      <sparkle:shortVersionString>2.0.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>26.0.0</sparkle:minimumSystemVersion>
+      <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+      <enclosure url="https://github.com/misa198/airmedy/releases/download/macos-v2.0.0/Airmedy-2.0.0-arm64.dmg" sparkle:edSignature="vHqT9XJa6K5Ut/UfpYoKOa6ilqP1gVKJolLEmI0JBCHkP0Z/HQsgEo5rZRW+aMTh/1zt0jobLudCSAmp8KY6Dw==" length="17235209" type="application/octet-stream"/>
+      <description sparkle:format="markdown">## Airmedy 2.0 for macOS
+
+Airmedy has been rebuilt from Wails 3 as a native Swift app. Version 2 ends desktop support for Windows and Linux and removes web-based playback controls.
+
+### What’s new
+
+- **Lyrics and artist artwork plugins.** Install plugins to add new sources for synchronized lyrics and artist images.
+- **LRC.RED lyrics provider.** Look up synchronized lyrics from LRC.RED.
+- **Expanded lyrics format support.** Airmedy supports TTML (`.ttml`), Lyricify Quick Export (`.lqe`), Lyricify Syllable (`.lys`), NetEase YRC (`.yrc`), plain-text QQ QRC (`.qrc`), SPL (`.spl`), LRC and Enhanced LRC (`.lrc`), Lyricify Lines (`.lyl`), and plain text (`.txt`).
+- **Spring animations for lyrics.** Individual lyric lines move with a spring animation as playback progresses.
+- **Romanized lyrics.** Built-in romanization has been removed because it could produce inaccurate readings. You can still view romanized lyrics when your lyrics source provides them.
+- **Two new Living Artwork effects.** Animate album artwork with lower GPU usage.
+- **A more flexible Mini Player.** Switch to a compact layout or resize the lyrics and queue panels freely beyond the previous 1:1 aspect ratio.
+- **Dedicated equalizer window.** The equalizer now opens in its own window, making it easier to adjust your sound while music plays.
+- **More ways to browse your library.** The Tracks and Albums views offer more fields for sorting and filtering.
+- **Better fullscreen layouts.** The fullscreen player adapts better to portrait, narrow, and high-resolution displays.
+- **More reliable Android sync.** Paired devices can reconnect automatically on the same local network, even when the Mac’s IP address changes.
+
+### Before upgrading
+
+Airmedy 2.0 requires macOS 26 or later. Pairing and sync require Airmedy 2.x on both devices. Data migration from v1 is unavailable.
+
+[Release notes on GitHub](https://github.com/misa198/airmedy/releases/tag/macos-v2.0.0)</description>
+    </item>
+    <item>
+      <title>Airmedy 2.0.0</title>
+      <pubDate>Mon, 30 Nov 2026 14:15:21 GMT</pubDate>
+      <sparkle:version>26113001</sparkle:version>
+      <sparkle:shortVersionString>2.0.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>26.0.0</sparkle:minimumSystemVersion>
+      <enclosure url="https://github.com/misa198/airmedy/releases/download/macos-v2.0.0/Airmedy-2.0.0-x86_64.dmg" sparkle:edSignature="G/5Dv/fcjEDo024SL6Rnl/Mt3pDFrMvxmBLOlbCJlDRR7Kwoog+5ulf2+hWUEhojCLlNIJp4xbgk8PTlUXNIAA==" length="17969096" type="application/octet-stream"/>
+      <description sparkle:format="markdown">## Airmedy 2.0 for macOS
+
+Airmedy has been rebuilt from Wails 3 as a native Swift app. Version 2 ends desktop support for Windows and Linux and removes web-based playback controls.
+
+### What’s new
+
+- **Lyrics and artist artwork plugins.** Install plugins to add new sources for synchronized lyrics and artist images.
+- **LRC.RED lyrics provider.** Look up synchronized lyrics from LRC.RED.
+- **Expanded lyrics format support.** Airmedy supports TTML (`.ttml`), Lyricify Quick Export (`.lqe`), Lyricify Syllable (`.lys`), NetEase YRC (`.yrc`), plain-text QQ QRC (`.qrc`), SPL (`.spl`), LRC and Enhanced LRC (`.lrc`), Lyricify Lines (`.lyl`), and plain text (`.txt`).
+- **Spring animations for lyrics.** Individual lyric lines move with a spring animation as playback progresses.
+- **Romanized lyrics.** Built-in romanization has been removed because it could produce inaccurate readings. You can still view romanized lyrics when your lyrics source provides them.
+- **Two new Living Artwork effects.** Animate album artwork with lower GPU usage.
+- **A more flexible Mini Player.** Switch to a compact layout or resize the lyrics and queue panels freely beyond the previous 1:1 aspect ratio.
+- **Dedicated equalizer window.** The equalizer now opens in its own window, making it easier to adjust your sound while music plays.
+- **More ways to browse your library.** The Tracks and Albums views offer more fields for sorting and filtering.
+- **Better fullscreen layouts.** The fullscreen player adapts better to portrait, narrow, and high-resolution displays.
+- **More reliable Android sync.** Paired devices can reconnect automatically on the same local network, even when the Mac’s IP address changes.
+
+### Before upgrading
+
+Airmedy 2.0 requires macOS 26 or later. Pairing and sync require Airmedy 2.x on both devices. Data migration from v1 is unavailable.
+
+[Release notes on GitHub](https://github.com/misa198/airmedy/releases/tag/macos-v2.0.0)</description>
+    </item>
   </channel>
 </rss>
