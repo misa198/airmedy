@@ -153,7 +153,7 @@ export default function Home() {
           <div className="feature-copy">
             <p className="eyebrow">Plugins</p>
             <h3>Extend Airmedy with plugins.</h3>
-            <p>Add new sources for lyrics and artist artwork with Lua plugins for Mac. Open <strong>Settings → Integrations</strong> and choose <strong>Install ZIP</strong>.</p>
+            <p>Airmedy for Mac includes <strong>LRCLIB</strong> and <strong>lrc.red</strong> for lyrics and <strong>Wikimedia Commons</strong> for artist artwork. To add more sources with Lua plugins, open <strong>Settings → Integrations</strong> and choose <strong>Install ZIP</strong>.</p>
           </div>
           <Link className="button secondary" href="/developer">Build a plugin <span aria-hidden="true">→</span></Link>
         </article>

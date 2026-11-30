@@ -3,14 +3,9 @@ import Synchronization
 import XCTest
 @testable import Airmedy
 
-/// Loopback HTTP server: answers each request with the handler's raw response, or never when it
-/// returns nil. `close: false` leaves the connection open to prove framing ends the read.
+/// Loopback HTTP server: sends the handler's response and lets the client close the connection.
+/// This exercises response framing and keeps the listener's port out of TCP TIME_WAIT.
 private final class LoopbackServer: Sendable {
-    struct Reply: Sendable {
-        var raw: String
-        var close = true
-    }
-
     private let listener: NWListener
     private let queue = DispatchQueue(label: "airmedy.tests.loopback-http")
     private final class Log: Sendable {
@@ -21,7 +16,7 @@ private final class LoopbackServer: Sendable {
     private let log = Log()
     let port: UInt16
 
-    init(_ handler: @escaping @Sendable (String) -> Reply?) throws {
+    init(_ handler: @escaping @Sendable (String) -> String?) throws {
         let parameters = NWParameters.tcp
         parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
         listener = try NWListener(using: parameters)
@@ -34,9 +29,7 @@ private final class LoopbackServer: Sendable {
             Self.read(connection, buffer: Data()) { request in
                 log.requests.withLock { $0.append(request) }
                 guard let reply = handler(request) else { return }
-                connection.send(content: Data(reply.raw.utf8), isComplete: reply.close, completion: .contentProcessed { _ in
-                    if reply.close { connection.cancel() }
-                })
+                connection.send(content: Data(reply.utf8), isComplete: false, completion: .contentProcessed { _ in })
             }
         }
         listener.start(queue: queue)
@@ -50,7 +43,7 @@ private final class LoopbackServer: Sendable {
 
     func stop() {
         listener.cancel()
-        log.connections.withLock { $0.forEach { $0.cancel() } }
+        log.connections.withLock { $0.forEach { $0.forceCancel() } }
     }
 
     private static func read(_ connection: NWConnection, buffer: Data, done: @escaping @Sendable (String) -> Void) {
@@ -78,7 +71,7 @@ private final class LoopbackServer: Sendable {
 final class PlainHTTPPluginClientTests: XCTestCase {
     private let policy = LyricsPluginURLPolicy(allowedHosts: ["127.0.0.1"])
 
-    private func server(_ handler: @escaping @Sendable (String) -> LoopbackServer.Reply?) throws -> LoopbackServer {
+    private func server(_ handler: @escaping @Sendable (String) -> String?) throws -> LoopbackServer {
         let server = try LoopbackServer(handler)
         addTeardownBlock { server.stop() }
         return server
@@ -90,8 +83,8 @@ final class PlainHTTPPluginClientTests: XCTestCase {
 
     private func control() -> LuaCallControl { LuaCallControl(deadline: .now + .seconds(30)) }
 
-    private func ok(_ body: String, extra: String = "") -> LoopbackServer.Reply {
-        .init(raw: "HTTP/1.1 200 OK\r\nContent-Length: \(body.utf8.count)\r\n\(extra)\r\n\(body)", close: false)
+    private func ok(_ body: String, extra: String = "") -> String {
+        "HTTP/1.1 200 OK\r\nContent-Length: \(body.utf8.count)\r\n\(extra)\r\n\(body)"
     }
 
     func testFetchesDeclaredHostOverPlainHTTPAndSendsHeaders() throws {
@@ -110,10 +103,10 @@ final class PlainHTTPPluginClientTests: XCTestCase {
 
     func testFollowsRedirectsThroughPolicyAndLimitsThem() throws {
         let server = try server { request in
-            if request.hasPrefix("GET /start ") { return .init(raw: "HTTP/1.1 302 Found\r\nLocation: /final\r\nContent-Length: 0\r\n\r\n") }
+            if request.hasPrefix("GET /start ") { return "HTTP/1.1 302 Found\r\nLocation: /final\r\nContent-Length: 0\r\n\r\n" }
             if request.hasPrefix("GET /final ") { return self.ok("done") }
-            if request.hasPrefix("GET /away ") { return .init(raw: "HTTP/1.1 301 Moved\r\nLocation: http://forbidden.test/\r\n\r\n") }
-            return .init(raw: "HTTP/1.1 307 Again\r\nLocation: /loop\r\nContent-Length: 0\r\n\r\n")
+            if request.hasPrefix("GET /away ") { return "HTTP/1.1 301 Moved\r\nLocation: http://forbidden.test/\r\nContent-Length: 0\r\n\r\n" }
+            return "HTTP/1.1 307 Again\r\nLocation: /loop\r\nContent-Length: 0\r\n\r\n"
         }
         let http = transport(server)
         let followed = try http.request(.get, URL(string: "http://127.0.0.1/start")!, body: nil, headers: [:], policy: policy, control: control())
@@ -132,7 +125,7 @@ final class PlainHTTPPluginClientTests: XCTestCase {
     func testSendsAllMethodsAndReturnsRedirectsWithoutReplayingWrites() throws {
         let server = try server { request in
             if request.hasPrefix("GET /upload ") { return self.ok("done") }
-            return .init(raw: "HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 307 Temporary Redirect\r\nLocation: /other\r\nContent-Length: 0\r\n\r\n")
+            return "HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 307 Temporary Redirect\r\nLocation: /other\r\nContent-Length: 0\r\n\r\n"
         }
         let http = transport(server)
         let url = try XCTUnwrap(URL(string: "http://127.0.0.1/upload"))

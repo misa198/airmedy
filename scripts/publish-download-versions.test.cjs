@@ -1,13 +1,19 @@
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
-const { readFileSync } = require('node:fs')
-const { join } = require('node:path')
 const publish = require('./publish-download-versions.cjs')
 
 const appcastPath = 'releases/appcast.xml'
 const macosVersion = '2.0.0'
 const macosTag = `macos-v${macosVersion}`
-const seedAppcast = readFileSync(join(__dirname, '..', appcastPath), 'utf8')
+const seedAppcast = `<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
+  <channel>
+    <title>Airmedy Updates</title>
+    <link>https://github.com/misa198/airmedy/releases</link>
+    <description>Stable updates for Airmedy on macOS</description>
+  </channel>
+</rss>
+`
 
 function fixture() {
   const state = {

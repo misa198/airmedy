@@ -113,9 +113,9 @@ The companion app runs on **Android 12 or later**. To take your music with you, 
 
 ## Plugins
 
-Airmedy for macOS supports Lua plugins for lyrics and artist artwork. Lyrics providers supply lyrics during playback and results in **Find Lyrics**. Artist artwork providers supply images for automatic lookup and the artwork editor.
+Airmedy for macOS includes two lyrics providers, **LRCLIB** and **lrc.red**, for lyrics during playback and results in **Find Lyrics**. The built-in **Wikimedia** provider supplies images from Wikimedia Commons for automatic lookup and the artwork editor.
 
-To install a plugin, open **Settings → Integrations**, select **Lyrics** or **Artist Artwork**, and choose **Install ZIP**.
+To add more sources with Lua plugins, open **Settings → Integrations**, select **Lyrics** or **Artist Artwork**, and choose **Install ZIP**.
 
 To build your own plugin, start with the [plugin development guide](docs/plugins/plugin.md) for the Lua API, ZIP packaging, and debugging. Follow the [lyrics provider tutorial](docs/plugins/lyrics-provider.md) or the [artist artwork provider tutorial](docs/plugins/artist-artwork-provider.md) for a complete example.
 
@@ -126,9 +126,9 @@ To build your own plugin, start with the [plugin development guide](docs/plugins
 | Tool or library              | Version           | Used for                                       |
 | ---------------------------- | ----------------- | ---------------------------------------------- |
 | Xcode and command-line tools | 27.2 in CI        | Building the Swift app with SwiftUI and AppKit |
-| CMake                        | Unpinned          | Preparing TagLib                               |
+| CMake                        | Provided by CI    | Preparing TagLib                               |
 | Python                       | 3                 | Building the audio analysis dependencies       |
-| NASM                         | Unpinned          | FFmpeg assembly optimizations                  |
+| NASM                         | 3.02 in CI        | FFmpeg x86_64 assembly optimizations           |
 | SQLite                       | Provided by macOS | Local library storage                          |
 | TagLib                       | 2.3.2             | Reading and writing audio metadata             |
 | Lua                          | 5.4.7             | Running provider plugins                       |
