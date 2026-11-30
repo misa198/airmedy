@@ -196,6 +196,8 @@ final class TrayController: NSObject, NSWindowDelegate {
         if let window = windows.first(where: \.isKeyWindow) ?? windows.first(where: \.isVisible) ?? windows.first {
             if window.isMiniaturized { window.deminiaturize(nil) }
             window.makeKeyAndOrderFront(nil)
+            // The status menu can be used while another app is active.
+            window.orderFrontRegardless()
         } else {
             openMainWindow?()
         }
