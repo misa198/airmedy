@@ -64,6 +64,10 @@ xcuserdata/
 *.dSYM
 *.dSYM.zip
 *.xcresult
+*.profraw
+
+# Python bytecode cache
+__pycache__/
 
 # Local macOS configuration (see README.md)
 /.env
