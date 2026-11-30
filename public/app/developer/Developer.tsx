@@ -1,14 +1,15 @@
-import { Children, isValidElement, useEffect } from 'react'
+import { Children, isValidElement } from 'react'
 import type { ReactNode } from 'react'
-import { NavLink, useLocation, useParams } from 'react-router-dom'
-import overview from '../../docs/plugins/plugin.md?raw'
-import lyrics from '../../docs/plugins/lyrics-provider.md?raw'
-import artwork from '../../docs/plugins/artist-artwork-provider.md?raw'
-import { repository } from './downloads'
-import MarkdownContent from './MarkdownContent'
-import './Developer.css'
+import Link from 'next/link'
+import { notFound } from 'next/navigation'
+import overview from '../../../docs/plugins/plugin.md?raw'
+import lyrics from '../../../docs/plugins/lyrics-provider.md?raw'
+import artwork from '../../../docs/plugins/artist-artwork-provider.md?raw'
+import { repository } from '../downloads'
+import MarkdownContent from '../MarkdownContent'
+import '../Developer.css'
 
-const guides = [
+export const guides = [
   { slug: 'plugin', label: 'Overview', href: '/developer', body: overview },
   { slug: 'lyrics-provider', label: 'Lyrics provider', href: '/developer/lyrics-provider', body: lyrics },
   { slug: 'artist-artwork-provider', label: 'Artist artwork provider', href: '/developer/artist-artwork-provider', body: artwork },
@@ -33,30 +34,32 @@ function headingId(children: ReactNode) {
   return headingText(children).toLowerCase().replace(/[^a-z0-9 -]/g, '').trim().replace(/ +/g, '-')
 }
 
-export default function Developer() {
-  const { slug = 'plugin' } = useParams()
-  const { hash, key } = useLocation()
+export default function Developer({ slug = 'plugin' }: { slug?: string }) {
   const guide = guides.find(entry => entry.slug === slug)
-
-  useEffect(() => {
-    if (hash) document.getElementById(hash.slice(1))?.scrollIntoView()
-  }, [hash, key])
+  if (!guide) notFound()
 
   return (
     <section className="shell developer">
       <nav className="developer-nav flex flex-wrap gap-2" aria-label="Plugin guides">
-        {guides.map(entry => <NavLink end className="nav-download" key={entry.slug} to={entry.href}>{entry.label}</NavLink>)}
+        {guides.map(entry => (
+          <Link
+            key={entry.slug}
+            className={entry === guide ? 'nav-download active' : 'nav-download'}
+            aria-current={entry === guide ? 'page' : undefined}
+            href={entry.href}
+          >
+            {entry.label}
+          </Link>
+        ))}
       </nav>
-      {guide
-        ? <MarkdownContent
-            body={guide.body}
-            resolveLink={resolveGuideLink}
-            components={{
-              h2: ({ children }) => <h2 id={headingId(children)}>{children}</h2>,
-              h3: ({ children }) => <h3 id={headingId(children)}>{children}</h3>,
-            }}
-          />
-        : <h1>Guide not found.</h1>}
+      <MarkdownContent
+        body={guide.body}
+        resolveLink={resolveGuideLink}
+        components={{
+          h2: ({ children }) => <h2 id={headingId(children)}>{children}</h2>,
+          h3: ({ children }) => <h3 id={headingId(children)}>{children}</h3>,
+        }}
+      />
     </section>
   )
 }

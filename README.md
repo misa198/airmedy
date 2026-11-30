@@ -30,17 +30,6 @@
 
 **Airmedy** is built in Swift with SwiftUI and AppKit. Listen in the mini player or full screen, and control playback from the macOS menu bar. The Android companion lets you take your library with you.
 
-<details>
-<summary><strong>Looking for the Linux or Windows version?</strong></summary>
-
-I built Airmedy v1 with Wails 3 for macOS, Linux, and Windows. The UI ran in a WebView, and I kept running into issues that varied by platform, from resource usage to complex animations, blur effects, and font rendering. Wayland on Linux was especially hard to optimize. I couldn't reliably keep the window at a fixed aspect ratio while resizing it.
-
-I only use macOS, and developing and tuning the app for all three platforms was taking a lot of time. So I rewrote Airmedy in Swift as a native macOS app.
-
-You can still find the original cross-platform code on the [v1 branch](https://github.com/misa198/airmedy/tree/v1). I won't be maintaining it anymore.
-
-</details>
-
 ## Get started
 
 Airmedy runs on **macOS 26 or later**. Open **Settings → Library → Add Folder** and choose where you keep your music. Airmedy indexes the files in place so you can browse, search, and play them offline.
@@ -94,6 +83,20 @@ The companion app runs on **Android 12 or later**. To take your music with you, 
 | Monkey's Audio    | `.ape`          |
 | WavPack           | `.wv`           |
 | DSD               | `.dsf`, `.dff`  |
+
+### Supported lyrics formats
+
+| Format                     | Sidecar extension |
+| -------------------------- | ----------------- |
+| TTML (W3C and Apple Music) | `.ttml`           |
+| Lyricify Quick Export      | `.lqe`            |
+| Lyricify Syllable          | `.lys`            |
+| NetEase YRC                | `.yrc`            |
+| QQ QRC (plain-text format) | `.qrc`            |
+| SPL                        | `.spl`            |
+| LRC and Enhanced LRC       | `.lrc`            |
+| Lyricify Lines             | `.lyl`            |
+| Plain text                 | `.txt`            |
 
 ### macOS keyboard shortcuts
 

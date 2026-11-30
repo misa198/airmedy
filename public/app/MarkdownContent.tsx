@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom'
+import Link from 'next/link'
 import Markdown from 'react-markdown'
 import type { Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
@@ -21,7 +21,7 @@ export default function MarkdownContent({ body, resolveLink, components }: Markd
             const destination = href && resolveLink ? resolveLink(href) : href
             const external = /^(https?:)?\/\//i.test(destination ?? '')
             if (destination?.startsWith('/') && !external) {
-              return <Link to={destination} title={title}>{children}</Link>
+              return <Link href={destination} title={title}>{children}</Link>
             }
             return <a href={destination} title={title} target={external ? '_blank' : undefined} rel={external ? 'noopener noreferrer' : undefined}>{children}</a>
           },
