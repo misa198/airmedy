@@ -113,9 +113,9 @@ The companion app runs on **Android 12 or later**. To take your music with you, 
 
 ## Plugins
 
-Airmedy for macOS supports Lua plugins for lyrics and artist artwork. Lyrics providers supply lyrics during playback and results in **Find Lyrics**. Artist artwork providers supply images for automatic lookup and the artwork editor.
+Airmedy for macOS includes two lyrics providers, **LRCLIB** and **lrc.red**, for lyrics during playback and results in **Find Lyrics**. The built-in **Wikimedia** provider supplies images from Wikimedia Commons for automatic lookup and the artwork editor.
 
-To install a plugin, open **Settings → Integrations**, select **Lyrics** or **Artist Artwork**, and choose **Install ZIP**.
+To add more sources with Lua plugins, open **Settings → Integrations**, select **Lyrics** or **Artist Artwork**, and choose **Install ZIP**.
 
 To build your own plugin, start with the [plugin development guide](docs/plugins/plugin.md) for the Lua API, ZIP packaging, and debugging. Follow the [lyrics provider tutorial](docs/plugins/lyrics-provider.md) or the [artist artwork provider tutorial](docs/plugins/artist-artwork-provider.md) for a complete example.
 
