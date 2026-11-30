@@ -219,9 +219,11 @@ task bump-mobile-version VERSION=0.0.2
 ```
 
 The command accepts only `X.Y.Z` versions and increments `versionCode` by one.
-The release workflow accepts Android 2.0.0 and later and creates `android-vX.Y.Z`
-tags, such as `android-v2.0.0`. Published 1.x releases retain their `mobile-vX.Y.Z`
-tags.
+The Mobile Tag workflow accepts Android 2.0.0 and later, commits the version bump
+to `master`, and creates an `android-vX.Y.Z` tag, such as `android-v2.0.0`. It
+dispatches Mobile Release for that tag. The automated bump uses `GITHUB_TOKEN`, so
+it does not trigger a separate Mobile CI run. Published 1.x releases retain their
+`mobile-vX.Y.Z` tags.
 
 ### Android update notices
 
