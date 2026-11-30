@@ -24,6 +24,15 @@ private struct PlaybackPlayerSection: View {
     var body: some View {
         SettingsSection("settings.playback.player", symbol: "play.laptopcomputer") {
             PlaybackSettingCard {
+                PlaybackSettingRow("settings.playback.fullscreen_artwork", detail: { EmptyView() }) {
+                    LiquidGlassSelect("settings.playback.fullscreen_artwork", selection: Binding(
+                        get: { appearance.fullscreenArtwork }, set: { appearance.fullscreenArtwork = $0 }
+                    ), options: FullscreenArtworkMode.allCases, identifier: "playback.fullscreenVinyl") { mode, locale in
+                        String(localized: LocalizedStringResource(mode.title, locale: locale))
+                    }
+                    .frame(width: 200)
+                }
+                PlaybackSettingDivider()
                 PlaybackSettingRow("settings.playback.fullscreen_background", description: "settings.playback.fullscreen_background_desc") {
                     LiquidGlassSelect("settings.playback.fullscreen_background", selection: Binding(
                         get: { appearance.fullscreenBackground }, set: { appearance.fullscreenBackground = $0 }

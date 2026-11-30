@@ -6,6 +6,43 @@ import XCTest
 
 @MainActor
 final class FullscreenPlayerTests: XCTestCase {
+    func testVinylSeeksRetargetArmWithoutRestartingSpin() throws {
+        let disc = VinylDiscView(frame: CGRect(x: 0, y: 0, width: 200, height: 200))
+        let arm = VinylArmView(frame: CGRect(x: 0, y: 0, width: 32, height: 110))
+        disc.setTransport(isPlaying: true, reduceMotion: false)
+        let label = try XCTUnwrap(disc.layer?.sublayers?.first)
+        let needle = try XCTUnwrap(arm.layer?.sublayers?.first)
+        let start = try XCTUnwrap(label.animation(forKey: "spin")).beginTime
+        for degrees in [2.0, 20, 9, 27] {
+            arm.move(to: degrees, playing: true, reduced: false)
+            disc.setTransport(isPlaying: true, reduceMotion: false)
+            XCTAssertEqual(label.animation(forKey: "spin")?.beginTime, start)
+            XCTAssertEqual(try XCTUnwrap(needle.value(forKeyPath: "transform.rotation.z") as? Double),
+                           -degrees * .pi / 180, accuracy: 0.001)
+        }
+        XCTAssertNotNil(needle.animation(forKey: "swing"))
+        arm.move(to: 27, playing: true, reduced: true)
+        XCTAssertNil(needle.animation(forKey: "swing"))
+    }
+
+    func testVinylCoastsAndCanResumeMidStop() {
+        var rotation = VinylRotation()
+        rotation.advance(seconds: 1, playing: true)
+        let playingAngle = rotation.angle
+        rotation.advance(seconds: 0.5, playing: false)
+        XCTAssertGreaterThan(rotation.angle, playingAngle)
+        XCTAssertEqual(rotation.speed, 20, accuracy: 0.001)
+        let coastingAngle = rotation.angle
+        rotation.advance(seconds: 0.1, playing: true)
+        XCTAssertGreaterThan(rotation.angle, coastingAngle)
+        XCTAssertGreaterThan(rotation.speed, 20)
+        rotation.advance(seconds: 2, playing: false)
+        XCTAssertEqual(rotation.speed, 0)
+        let stoppedAngle = rotation.angle
+        rotation.advance(seconds: 10, playing: false)
+        XCTAssertEqual(rotation.angle, stoppedAngle)
+    }
+
     func testOpeningFullscreenLyricsMidSongAlignsSingleAndWrappedActiveLines() throws {
         let suite = "Airmedy.LyricsAnchorTests.\(UUID().uuidString)"
         let preferences = UserDefaults(suiteName: suite)!
