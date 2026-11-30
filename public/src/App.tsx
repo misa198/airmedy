@@ -69,6 +69,16 @@ function Home() {
               <figcaption>Now Playing on Android</figcaption>
             </figure>
           </div>
+          <div className="mt-5 text-center">
+            <h4 id="lyrics-formats-title">Supported lyrics formats</h4>
+            <ul className="formats flex flex-wrap justify-center gap-2" aria-labelledby="lyrics-formats-title">
+              {[
+                'TTML (.ttml)', 'Lyricify Quick Export (.lqe)', 'Lyricify Syllable (.lys)',
+                'NetEase YRC (.yrc)', 'QQ QRC, plain-text format (.qrc)', 'SPL (.spl)',
+                'LRC and Enhanced LRC (.lrc)', 'Lyricify Lines (.lyl)', 'Plain text (.txt)',
+              ].map((format) => <li key={format}>{format}</li>)}
+            </ul>
+          </div>
         </article>
 
         <article className="feature">
