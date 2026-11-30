@@ -102,7 +102,7 @@
         "CODE_SIGN_ENTITLEMENTS": "Airmedy/Airmedy.entitlements",
         "CODE_SIGN_STYLE": "Automatic",
         "COMBINE_HIDPI_IMAGES": "YES",
-        "CURRENT_PROJECT_VERSION": "1",
+        "CURRENT_PROJECT_VERSION": "26113001",
         "DEVELOPMENT_TEAM": "VA47AZW767",
         "ENABLE_APP_SANDBOX": "NO",
         "ENABLE_HARDENED_RUNTIME": "YES",
