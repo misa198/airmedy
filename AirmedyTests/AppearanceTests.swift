@@ -76,6 +76,30 @@ final class AppearanceTests: XCTestCase {
         XCTAssertEqual(AppearanceState(preferences: preferences).primary.hex, "#EA580C")
     }
 
+    func testFullscreenArtworkDefaultsToSquareAndMigratesLegacySelection() {
+        let suite = "Airmedy.FullscreenArtworkTests.\(UUID().uuidString)"
+        let preferences = UserDefaults(suiteName: suite)!
+        defer { preferences.removePersistentDomain(forName: suite) }
+        let key = AppearanceState.fullscreenArtworkKey
+        let legacyKey = "appearance.fullscreenVinyl"
+        XCTAssertEqual(AppearanceState(preferences: preferences).fullscreenArtwork, .square)
+        preferences.set("unknown", forKey: key)
+        XCTAssertEqual(AppearanceState(preferences: preferences).fullscreenArtwork, .square)
+
+        for (showsVinyl, mode) in [(false, FullscreenArtworkMode.square), (true, .vinyl)] {
+            preferences.removeObject(forKey: key)
+            preferences.set(showsVinyl, forKey: legacyKey)
+            let state = AppearanceState(preferences: preferences)
+            XCTAssertEqual(state.fullscreenArtwork, mode)
+            XCTAssertEqual(preferences.string(forKey: key), mode.rawValue)
+
+            let otherMode: FullscreenArtworkMode = showsVinyl ? .square : .vinyl
+            state.fullscreenArtwork = otherMode
+            XCTAssertEqual(preferences.string(forKey: key), otherMode.rawValue)
+            XCTAssertEqual(AppearanceState(preferences: preferences).fullscreenArtwork, otherMode)
+        }
+    }
+
     func testFullscreenBackgroundPersistsAndRejectsUnknownValues() {
         let suite = "Airmedy.FullscreenTests.\(UUID().uuidString)"
         let preferences = UserDefaults(suiteName: suite)!

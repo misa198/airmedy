@@ -248,6 +248,7 @@ struct FullscreenPlayerView: View {
 }
 
 private struct FullscreenPlayerControls: View {
+    @Environment(AppearanceState.self) private var appearance
     @Environment(\.locale) private var locale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let player: PlaybackModel?
@@ -259,6 +260,7 @@ private struct FullscreenPlayerControls: View {
     private var isPlaying: Bool { snapshot.state == .playing }
     private var duration: Double { Double(snapshot.current?.duration ?? 0) }
     private var seekPosition: Double { player?.seekPosition ?? snapshot.position }
+    private var progress: Double { duration > 0 ? min(1, max(0, seekPosition / duration)) : 0 }
     private var title: String {
         guard let track = snapshot.current else { return String(localized: "player.not_playing", locale: locale) }
         return track.title.isEmpty ? URL(fileURLWithPath: track.path).lastPathComponent : track.title
@@ -343,21 +345,32 @@ private struct FullscreenPlayerControls: View {
         }
     }
 
-    private var artwork: some View {
+    private var cover: some View {
         PlaybackArtworkImage(image: player?.artwork, crossfade: snapshot.crossfade, currentID: snapshot.current?.id) {
             Color.white.opacity(0.05)
                 .overlay { Image(systemName: "music.note").font(.system(size: 80)).foregroundStyle(.white.opacity(0.15)) }
         }
         .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
-        .clipShape(RoundedRectangle(cornerRadius: 16))
-        .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(.white.opacity(0.15), lineWidth: 1) }
+    }
+
+    private var artwork: some View {
+        Group {
+            if appearance.fullscreenArtwork == .vinyl {
+                VinylArtwork(isPlaying: isPlaying, progress: progress, image: player?.artwork,
+                             crossfade: snapshot.crossfade, trackID: snapshot.current?.id)
+            } else {
+                cover
+                    .clipShape(RoundedRectangle(cornerRadius: 16))
+                    .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(.white.opacity(0.15), lineWidth: 1) }
+                    .scaleEffect(isPlaying ? 1 : 0.8)
+                    .animation(motion, value: isPlaying)
+            }
+        }
         .shadow(color: .black.opacity(0.6), radius: 30, y: 24)
         .accessibilityElement()
         .accessibilityLabel(Text(title))
         .accessibilityIdentifier("fullscreen.artwork")
         .modifier(artworkMenu)
-        .scaleEffect(isPlaying ? 1 : 0.8)
-        .animation(motion, value: isPlaying)
     }
 
     private var favorite: some View {
@@ -382,7 +395,7 @@ private struct FullscreenPlayerControls: View {
     private var seekBar: some View {
         VStack(spacing: 6) {
             AppSlider(value: Binding(
-                get: { duration > 0 ? min(1, max(0, seekPosition / duration)) : 0 },
+                get: { progress },
                 set: { player?.previewSeek($0 * duration) }
             ), label: "tray.seek", foreground: .white, onEditingChanged: { player?.editSeek($0) })
             .disabled(duration <= 0 || snapshot.current == nil)

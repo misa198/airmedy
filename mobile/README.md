@@ -211,6 +211,9 @@ namespace stays `me.misa198.airmedy`; it is independent of the application ID.
 
 ### Android versioning
 
+Mobile CI, Mobile Build, and Mobile Release run on GitHub's `ubuntu-26.04` x64
+runner and cross-compile native libraries for `arm64-v8a` Android devices.
+
 Android releases use a three-part `versionName` and a monotonically increasing
 `versionCode`. To bump both values, run this from the repository root:
 
@@ -219,9 +222,11 @@ task bump-mobile-version VERSION=0.0.2
 ```
 
 The command accepts only `X.Y.Z` versions and increments `versionCode` by one.
-The release workflow accepts Android 2.0.0 and later and creates `android-vX.Y.Z`
-tags, such as `android-v2.0.0`. Published 1.x releases retain their `mobile-vX.Y.Z`
-tags.
+The Mobile Tag workflow accepts Android 2.0.0 and later, commits the version bump
+to `master`, and creates an `android-vX.Y.Z` tag, such as `android-v2.0.0`. It
+dispatches Mobile Release for that tag. The automated bump uses `GITHUB_TOKEN`, so
+it does not trigger a separate Mobile CI run. Published 1.x releases retain their
+`mobile-vX.Y.Z` tags.
 
 ### Android update notices
 

@@ -48,14 +48,11 @@ The companion app runs on **Android 12 or later**. To take your music with you, 
 
 <p align="center">
   <img src="docs/screenshots/v2-fullscreen-player.webp" alt="Airmedy fullscreen player with synced lyrics on macOS" width="840" /><br />
-  <sub>Fullscreen player with synced lyrics</sub>
+  <sub>Fullscreen player with synced lyrics</sub><br />
+  <a href="https://airmedy.pages.dev/#features">See more on the Airmedy website</a>
 </p>
 
-<p align="center">
-  <img src="docs/screenshots/v2-mini-player.webp" alt="Airmedy mini player on macOS" width="204" align="middle" />
-  <img src="docs/screenshots/v2-mobile.webp" alt="Airmedy on Android" width="154" align="middle" /><br />
-  <sub>Mini Player and Android companion</sub>
-</p>
+
 
 </details>
 

@@ -69,7 +69,7 @@ struct MiniPlayerMainControl: View {
             }
         }
         .overlay(alignment: .topTrailing) {
-            MiniPlayerPanelControls(player: player, panel: panel, lyricsLanguageMenu: lyricsLanguageMenu,
+            MiniPlayerPanelControls(player: player, panel: panel, mode: mode, lyricsLanguageMenu: lyricsLanguageMenu,
                                     selectPanel: selectPanel, controlsVisible: showsOverlay,
                                     volumeExpanded: $volumeExpanded)
                     .environment(\.themePalette, mode == .normal ? ThemePalette(theme: .black) : palette)

@@ -7,6 +7,7 @@ on:
   push:
     tags:
       - 'android-v*'
+  workflow_dispatch:
 
 concurrency:
   group: mobile-release-${{ github.ref }}
@@ -18,7 +19,8 @@ permissions:
 jobs:
   release:
     name: Build and publish signed ARM64 APK
-    runs-on: macos-15
+    if: startsWith(github.ref, 'refs/tags/android-v')
+    runs-on: ubuntu-26.04
     steps:
       - name: Checkout tag
         uses: actions/checkout@v4
@@ -54,7 +56,7 @@ jobs:
           test -n "$MOBILE_KEYSTORE_PASSWORD"
           test -n "$MOBILE_KEY_ALIAS"
           test -n "$MOBILE_KEY_PASSWORD"
-          base64 -D <<< "$MOBILE_KEYSTORE_BASE64" > "$RUNNER_TEMP/mobile-release.jks"
+          base64 --decode <<< "$MOBILE_KEYSTORE_BASE64" > "$RUNNER_TEMP/mobile-release.jks"
           echo "sdk.dir=$ANDROID_HOME" > mobile/local.properties
 
       - name: Restore Android FFmpeg
@@ -109,10 +111,14 @@ jobs:
           shasum -a 256 -- *.apk > SHA256SUMS
           shasum -a 256 -c SHA256SUMS
 
+      - name: Read Android version from tag
+        id: version
+        run: printf 'number=%s\n' "${GITHUB_REF_NAME#android-v}" >> "$GITHUB_OUTPUT"
+
       - name: Publish Mobile Release
         uses: softprops/action-gh-release@v2
         with:
-          name: Mobile Release ${{ github.ref_name }}
+          name: Android ${{ steps.version.outputs.number }}
           prerelease: true
           files: |
             dist/*.apk

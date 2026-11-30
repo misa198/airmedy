@@ -71,6 +71,17 @@ enum AppLanguage: String, CaseIterable, Identifiable {
     }
 }
 
+enum FullscreenArtworkMode: String, CaseIterable {
+    case square, vinyl
+
+    var title: String.LocalizationValue {
+        switch self {
+        case .square: "settings.playback.fullscreen_artwork.square"
+        case .vinyl: "settings.playback.fullscreen_artwork.vinyl"
+        }
+    }
+}
+
 enum ArtworkBackgroundMode: String, CaseIterable, Identifiable {
     case living, solid
     var id: Self { self }
@@ -90,6 +101,7 @@ enum LivingArtworkStyle: String, CaseIterable, Identifiable {
 
 @Observable
 final class AppearanceState {
+    static let fullscreenArtworkKey = "appearance.fullscreenArtwork"
     static let fullscreenBackgroundKey = "appearance.fullscreenBackground"
     static let lyricsBackgroundKey = "appearance.lyricsBackground"
     static let livingArtworkStyleKey = "appearance.livingArtworkStyle"
@@ -101,6 +113,9 @@ final class AppearanceState {
     static let presets = ["#E11D48", "#2563EB", "#7E22CE", "#DB2777", "#EA580C", "#CA8A04", "#15803D"]
     private let preferences: UserDefaults
 
+    var fullscreenArtwork: FullscreenArtworkMode {
+        didSet { preferences.set(fullscreenArtwork.rawValue, forKey: Self.fullscreenArtworkKey) }
+    }
     var fullscreenBackground: ArtworkBackgroundMode {
         didSet { preferences.set(fullscreenBackground.rawValue, forKey: Self.fullscreenBackgroundKey) }
     }
@@ -130,6 +145,16 @@ final class AppearanceState {
         self.preferences = preferences
         fullscreenLyricsGlow = preferences.object(forKey: Self.fullscreenLyricsGlowKey) as? Bool ?? true
         artworkCrossfade = preferences.object(forKey: Self.artworkCrossfadeKey) as? Bool ?? true
+        let legacyKey = "appearance.fullscreenVinyl"
+        if let mode = FullscreenArtworkMode(rawValue: preferences.string(forKey: Self.fullscreenArtworkKey) ?? "") {
+            fullscreenArtwork = mode
+        } else if let showsVinyl = preferences.object(forKey: legacyKey) as? Bool {
+            let mode: FullscreenArtworkMode = showsVinyl ? .vinyl : .square
+            preferences.set(mode.rawValue, forKey: Self.fullscreenArtworkKey)
+            fullscreenArtwork = mode
+        } else {
+            fullscreenArtwork = .square
+        }
         fullscreenBackground = ArtworkBackgroundMode(rawValue: preferences.string(forKey: Self.fullscreenBackgroundKey) ?? "") ?? .living
         lyricsBackground = ArtworkBackgroundMode(rawValue: preferences.string(forKey: Self.lyricsBackgroundKey) ?? "") ?? .living
         livingArtworkStyle = LivingArtworkStyle(rawValue: preferences.string(forKey: Self.livingArtworkStyleKey) ?? "") ?? .mesh

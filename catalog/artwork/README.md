@@ -145,6 +145,18 @@ only the current request. The fullscreen cover uses the medium image and
 shows a music-note placeholder if the read finds no cover. An empty key
 clears both images immediately.
 
+In Settings → Playback → Player, **Fullscreen artwork** offers **Square cover**
+and **Vinyl record**. **Square cover** is the default. `AppearanceState` stores
+the choice as `square` or `vinyl` in `appearance.fullscreenArtwork`. When there
+is no valid mode saved, it migrates the old `appearance.fullscreenVinyl` boolean.
+For example, `true` becomes `vinyl`, which takes precedence on later launches.
+In **Vinyl record** mode the stylus moves from the outer groove toward
+the label as the seek bar advances. At full speed the record completes one turn
+every 12 seconds on its own Core Animation layer. Seek previews retarget
+only the tonearm, which glides from its visible angle even if a drag reverses. On pause or stop it
+returns to rest while the record coasts to a halt. Reduce Motion keeps the
+record still and shows the tonearm in its current position without animation.
+
 The fullscreen player and the mini player's normal controls share the
 **Blend artwork during crossfade** preference. For example, if track B's
 cover arrives while audio is still fading from A to B, the view blends in
