@@ -137,6 +137,47 @@ class FullScreenPlayerTest {
     }
 
     @Test
+    fun pausedArtworkKeepsItsSizeWhenSkippingToTheNextTrack() {
+        var playbackState by mutableStateOf<PlaybackState>(PlaybackState.Paused(item, 0L, 120_000L))
+        val trackIds = listOf(item.trackId, secondItem.trackId)
+        composeTestRule.setContent {
+            AirmedyTheme(themeMode = ThemeMode.Dark) {
+                FullScreenPlayer(
+                    modifier = Modifier.width(400.dp).height(900.dp),
+                    visible = true,
+                    dragProgress = 0f,
+                    isDragging = false,
+                    openingFromMiniPlayerSwipe = false,
+                    playbackState = playbackState,
+                    queue = PlaybackQueueSnapshot(originalTrackIds = trackIds, activeTrackIds = trackIds, currentIndex = 0),
+                    livingArtworkBackground = false,
+                    volume = 0.5f,
+                    onSeek = {}, onVolumeChange = {}, onPrevious = {}, onPlayPause = {},
+                    onNext = { playbackState = PlaybackState.Preparing(secondItem, startPaused = true) },
+                    onOpenMediaOutputSwitcher = {}, onDismiss = {},
+                )
+            }
+        }
+
+        val artwork = composeTestRule.onNodeWithTag(FullScreenPlayerArtworkTestTag)
+        fun artworkWidth() = artwork.fetchSemanticsNode().boundsInRoot.width
+        val pausedWidth = artworkWidth()
+        composeTestRule.mainClock.autoAdvance = false
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.player_next)).performClick()
+        composeTestRule.mainClock.advanceTimeBy(160)
+        assertEquals(pausedWidth, artworkWidth(), 1f)
+
+        composeTestRule.runOnIdle { playbackState = PlaybackState.Paused(secondItem, 0L, 120_000L) }
+        composeTestRule.mainClock.advanceTimeBy(600)
+        assertEquals(pausedWidth, artworkWidth(), 1f)
+
+        composeTestRule.runOnIdle { playbackState = PlaybackState.Playing(secondItem, 0L, 120_000L) }
+        composeTestRule.mainClock.advanceTimeBy(600)
+        assertEquals(pausedWidth, artworkWidth() * 0.75f, 1f)
+    }
+
+    @Test
     fun qualityDialogKeepsPhoneWidthInBothThemes() {
         var theme by mutableStateOf(ThemeMode.Light)
         var density = 1f

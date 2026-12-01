@@ -103,7 +103,7 @@ internal data class ArtworkCrossfadeTransition(
 
 sealed interface PlaybackState {
     data object Idle : PlaybackState
-    data class Preparing(val item: PlaybackItem) : PlaybackState
+    data class Preparing(val item: PlaybackItem, val startPaused: Boolean = false) : PlaybackState
     data class Playing(val item: PlaybackItem, val positionMs: Long, val durationMs: Long) : PlaybackState
     data class Paused(val item: PlaybackItem, val positionMs: Long, val durationMs: Long) : PlaybackState
     data class Failed(val trackId: String?, val reason: String) : PlaybackState

@@ -412,7 +412,7 @@ class PlaybackService : Service() {
         val trackId = queue.snapshot().currentTrackId ?: return stopPlayback()
         Log.d(PlaybackLogTag, "Preparing current queue track id=$trackId")
         val item = AndroidPlaybackRuntime.controller().resolve(trackId) ?: return fail(trackId, "Audio asset is not available")
-        state.value = PlaybackState.Preparing(item)
+        state.value = PlaybackState.Preparing(item, startPaused = startPaused)
         publishNowPlaying(item, AndroidMediaPlaybackState.STATE_BUFFERING, positionMs = 0L, durationMs = 0L)
         // Promote before audio APIs so a user-started session can continue after the UI leaves.
         showForeground(item)
