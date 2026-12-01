@@ -11,7 +11,7 @@ import SharedLogic
 final class IOSLibrarySyncStore: NSObject, SharedLogic.LibrarySyncStore, PlaylistMutationStore,
     PlaylistArtworkStagingStore, ListeningSyncStore, @unchecked Sendable {
     let filesDirectory: URL
-    private let database: SQLiteDatabase
+    let database: SQLiteDatabase
 
     static let schemaVersion = 1
     static let assetsDirectory = "library-sync/assets"

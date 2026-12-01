@@ -3,12 +3,10 @@ import SwiftUI
 /// Root shell: a native Liquid Glass tab bar with one navigation stack per tab
 /// and the mini player hosted as the tab bar's bottom accessory.
 ///
-/// The full screen player opens with a zoom transition whose source is the
-/// mini player, so it grows out of the accessory and can be dismissed
-/// interactively by dragging down, shrinking back into the mini player.
+/// The full screen player opens from the mini player as a full screen cover
+/// and slides down off the screen when dismissed.
 struct AppShellView: View {
     @Bindable var router: AppRouter
-    @Namespace private var playerTransition
 
     var body: some View {
         TabView(selection: router.selectionBinding) {
@@ -23,31 +21,16 @@ struct AppShellView: View {
         }
         .tabBarMinimizeBehavior(.onScrollDown)
         .tabViewBottomAccessory {
-            MiniPlayerView(onExpand: router.presentFullScreenPlayer)
-                .matchedTransitionSource(id: PlayerTransition.sourceID, in: playerTransition)
-        }
-        .overlay {
-            // Fades in behind the cover as the player grows and out once a
-            // dismissal commits. It hides the light shell around the zoom
-            // transition's rounded corners while the transition settles.
-            if router.isFullScreenPlayerPresented {
-                FullScreenPlayerBackdrop()
-                    .ignoresSafeArea()
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-                    .transition(.opacity)
+            MiniPlayerView {
+                var transaction = Transaction()
+                transaction.disablesAnimations = true
+                withTransaction(transaction) { router.presentFullScreenPlayer() }
             }
         }
-        .animation(.easeInOut(duration: 0.35), value: router.isFullScreenPlayerPresented)
         .fullScreenCover(isPresented: $router.isFullScreenPlayerPresented) {
             FullScreenPlayerView()
-                .navigationTransition(.zoom(sourceID: PlayerTransition.sourceID, in: playerTransition))
         }
     }
-}
-
-private enum PlayerTransition {
-    static let sourceID = "nowPlaying"
 }
 
 /// A tab's own `NavigationStack`. Its history lives in `AppRouter`, so it

@@ -1,14 +1,11 @@
 import SwiftUI
 
-/// UI only: every value below is local state until playback preferences are wired up.
+/// Playback options persisted in `PlaybackPreferences`; the player applies them live.
 struct PlaybackSettingsView: View {
-    @State private var showQualityBadge = true
-    @State private var keepScreenOnForLyrics = false
-    @State private var lyricsGlow = true
-    @State private var livingArtworkBackground = true
-    @State private var livingArtworkStyle: LivingArtworkStyleOption = .mesh
+    @Environment(PlaybackPreferences.self) private var preferences
 
     var body: some View {
+        @Bindable var preferences = preferences
         ThemedList {
             Section {
                 NavigationLink(value: SettingsRoute.songTransition) {
@@ -20,19 +17,19 @@ struct PlaybackSettingsView: View {
                 NavigationLink(value: SettingsRoute.equalizer) {
                     Text(SettingsRoute.equalizer.title)
                 }
-                Toggle(isOn: $showQualityBadge) {
+                Toggle(isOn: $preferences.showQualityBadge) {
                     Text("playback_show_quality_badge")
                 }
-                Toggle(isOn: $keepScreenOnForLyrics) {
+                Toggle(isOn: $preferences.keepScreenOnForLyrics) {
                     Text("playback_keep_screen_on_for_lyrics")
                 }
-                Toggle(isOn: $lyricsGlow) {
+                Toggle(isOn: $preferences.lyricsGlow) {
                     Text("lyrics_glow")
                 }
             }
 
             Section {
-                SettingsRadioList(options: [false, true], selection: $livingArtworkBackground) { living in
+                SettingsRadioList(options: [false, true], selection: $preferences.livingArtworkBackground) { living in
                     living ? Text("playback_background_living") : Text("playback_background_solid")
                 }
             } header: {
@@ -47,11 +44,11 @@ struct PlaybackSettingsView: View {
                 )
             }
 
-            if livingArtworkBackground {
+            if preferences.livingArtworkBackground {
                 Section {
                     SettingsRadioList(
                         options: LivingArtworkStyleOption.allCases,
-                        selection: $livingArtworkStyle
+                        selection: $preferences.livingArtworkStyle
                     ) { Text($0.title) }
                 } header: {
                     Text("playback_living_style")
@@ -60,7 +57,7 @@ struct PlaybackSettingsView: View {
                 }
             }
         }
-        .animation(.easeInOut(duration: 0.25), value: livingArtworkBackground)
+        .animation(.easeInOut(duration: 0.25), value: preferences.livingArtworkBackground)
         .settingsPage(.playback)
     }
 }
@@ -82,26 +79,28 @@ enum LivingArtworkStyleOption: String, CaseIterable, Identifiable {
 // MARK: - Song transition
 
 struct SongTransitionSettingsView: View {
-    @State private var crossfadeEnabled = false
-    @State private var crossfadeSeconds = 6.0
-    @State private var blendArtwork = true
+    @Environment(PlaybackPreferences.self) private var preferences
 
     var body: some View {
+        @Bindable var preferences = preferences
+        let duration = Binding(
+            get: { Double(preferences.crossfadeDuration) },
+            set: { preferences.crossfadeDuration = Int($0.rounded()) })
         ThemedList {
             Section {
-                Toggle(isOn: $crossfadeEnabled) {
+                Toggle(isOn: $preferences.crossfadeEnabled) {
                     Text("playback_crossfade")
                 }
             }
 
-            if crossfadeEnabled {
+            if preferences.crossfadeEnabled {
                 Section {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(localizedFormat("playback_crossfade_duration_value", Int(crossfadeSeconds)))
+                        Text(localizedFormat("playback_crossfade_duration_value", preferences.crossfadeDuration))
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                             .monospacedDigit()
-                        Slider(value: $crossfadeSeconds, in: 1...12, step: 1) {
+                        Slider(value: duration, in: 1...Double(PlaybackPreferences.crossfadeMaxSeconds), step: 1) {
                             Text("playback_crossfade")
                         } minimumValueLabel: {
                             Text("playback_crossfade_minimum")
@@ -116,67 +115,51 @@ struct SongTransitionSettingsView: View {
                 }
 
                 Section {
-                    Toggle(isOn: $blendArtwork) {
+                    Toggle(isOn: $preferences.blendArtworkDuringCrossfade) {
                         Text("playback_blend_artwork_during_crossfade")
                     }
                 }
             }
         }
-        .animation(.easeInOut(duration: 0.25), value: crossfadeEnabled)
+        .animation(.easeInOut(duration: 0.25), value: preferences.crossfadeEnabled)
         .settingsPage(.songTransition)
     }
 }
 
 // MARK: - Volume normalization
 
-enum NormalizationModeOption: String, CaseIterable, Identifiable {
-    case track
-    case album
-
-    var id: Self { self }
-
-    var title: LocalizedStringResource {
-        switch self {
-        case .track: "playback_normalization_mode_track"
-        case .album: "playback_normalization_mode_album"
-        }
-    }
-}
-
 struct VolumeNormalizationSettingsView: View {
-    @State private var enabled = false
-    @State private var preventClip = true
-    @State private var mode: NormalizationModeOption = .track
-    @State private var targetLufs = -14.0
+    @Environment(PlaybackPreferences.self) private var preferences
 
     var body: some View {
+        @Bindable var preferences = preferences
         ThemedList {
             Section {
-                Toggle(isOn: $enabled) {
+                Toggle(isOn: $preferences.normalizationEnabled) {
                     Text("playback_volume_normalization")
                 }
-                Toggle(isOn: $preventClip) {
+                Toggle(isOn: $preferences.normalizationPreventClip) {
                     Text("playback_normalization_prevent_clip")
                 }
-                .disabled(!enabled)
+                .disabled(!preferences.normalizationEnabled)
 
-                if enabled {
+                if preferences.normalizationEnabled {
                     SettingsMenuPicker(
                         label: Text("playback_normalization_mode"),
                         options: NormalizationModeOption.allCases,
-                        selection: $mode
+                        selection: $preferences.normalizationMode
                     ) { Text($0.title) }
                 }
             }
 
-            if enabled {
+            if preferences.normalizationEnabled {
                 Section {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(localizedFormat("playback_normalization_target_value", Int(targetLufs)))
+                        Text(localizedFormat("playback_normalization_target_value", Int(preferences.normalizationTargetLufs)))
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                             .monospacedDigit()
-                        Slider(value: $targetLufs, in: -30 ... -5, step: 1) {
+                        Slider(value: $preferences.normalizationTargetLufs, in: -30 ... -5, step: 1) {
                             Text("playback_normalization_target")
                         } minimumValueLabel: {
                             Text("playback_normalization_target_minimum")
@@ -191,7 +174,7 @@ struct VolumeNormalizationSettingsView: View {
                 }
             }
         }
-        .animation(.easeInOut(duration: 0.25), value: enabled)
+        .animation(.easeInOut(duration: 0.25), value: preferences.normalizationEnabled)
         .settingsPage(.volumeNormalization)
     }
 }
@@ -199,37 +182,24 @@ struct VolumeNormalizationSettingsView: View {
 // MARK: - Equalizer
 
 struct EqualizerSettingsView: View {
-    /// Band centers in Hz, matching Android's `EqualizerFrequenciesHz`.
-    private static let frequenciesHz = [32, 64, 125, 250, 500, 1_000, 2_000, 4_000, 8_000, 16_000]
-
-    /// Display names of the desktop preset catalog. Names are not localized.
-    private static let presets = [
-        "Flat", "Classical", "Club", "Dance", "Full Bass", "Full Treble", "Full Bass & Treble",
-        "Headphones", "Large Hall", "Live", "Party", "Pop", "Reggae", "Rock", "Jazz", "Hip-Hop",
-        "Ska", "Soft", "Soft Rock", "Techno", "Bass Booster", "Treble Booster", "Acoustic / Vocal",
-        "Electronic / Dance", "R&B / Soul", "Vocal Booster", "Loudness", "Spoken Word / Podcast",
-        "Harman Target", "Sony Excited", "Sony Mellow",
-    ]
-
-    @State private var enabled = false
-    @State private var preset = presets[0]
-    @State private var gains = Array(repeating: 0.0, count: frequenciesHz.count)
+    @Environment(PlaybackPreferences.self) private var preferences
 
     var body: some View {
+        @Bindable var preferences = preferences
         ThemedList {
             Section {
-                Toggle(isOn: $enabled) {
+                Toggle(isOn: $preferences.equalizerEnabled) {
                     Text("equalizer_enable")
                 }
                 SettingsMenuPicker(
                     label: Text("equalizer_preset"),
-                    options: Self.presets,
-                    selection: $preset
-                ) { Text(verbatim: $0) }
+                    options: EqualizerCatalog.presets.map(\.key),
+                    selection: $preferences.equalizerPresetKey
+                ) { Text(verbatim: EqualizerCatalog.preset($0).name) }
             }
 
             Section {
-                ForEach(Self.frequenciesHz.indices, id: \.self) { index in
+                ForEach(EqualizerCatalog.frequencies.indices, id: \.self) { index in
                     bandRow(index)
                 }
             } header: {
@@ -240,22 +210,25 @@ struct EqualizerSettingsView: View {
     }
 
     private func bandRow(_ index: Int) -> some View {
-        let frequency = Self.frequenciesHz[index]
+        let frequency = EqualizerCatalog.frequencies[index]
         let frequencyLabel = frequency < 1_000
             ? localizedFormat("equalizer_frequency_hz", frequency)
             : localizedFormat("equalizer_frequency_khz", frequency / 1_000)
+        let gain = Binding(
+            get: { preferences.equalizerGains[index] },
+            set: { preferences.setEqualizerBand(index, gain: $0) })
 
         return VStack(spacing: 4) {
             HStack {
                 Text(frequencyLabel)
                 Spacer()
-                Text(localizedFormat("equalizer_gain_value", gains[index]))
+                Text(localizedFormat("equalizer_gain_value", gain.wrappedValue))
                     .monospacedDigit()
             }
             .font(.caption)
             .foregroundStyle(.secondary)
 
-            Slider(value: $gains[index], in: -12...12, step: 0.5) {
+            Slider(value: gain, in: -12...12, step: 0.5) {
                 Text(verbatim: "\(String(localized: "equalizer_enable")) \(frequencyLabel)")
             }
         }
@@ -267,10 +240,12 @@ struct EqualizerSettingsView: View {
         PlaybackSettingsView()
             .navigationDestination(for: SettingsRoute.self) { $0.destination }
     }
+    .environment(PlaybackPreferences(defaults: UserDefaults(suiteName: "preview.playback")!))
 }
 
 #Preview("Equalizer") {
     NavigationStack {
         EqualizerSettingsView()
     }
+    .environment(PlaybackPreferences(defaults: UserDefaults(suiteName: "preview.playback")!))
 }

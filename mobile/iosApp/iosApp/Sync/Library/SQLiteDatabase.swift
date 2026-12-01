@@ -74,6 +74,10 @@ final class SQLiteDatabase: @unchecked Sendable {
     }
 
     func query(_ sql: String, _ arguments: SQLiteValue...) throws -> [Row] {
+        try query(sql, arguments: arguments)
+    }
+
+    func query(_ sql: String, arguments: [SQLiteValue]) throws -> [Row] {
         lock.lock()
         defer { lock.unlock() }
         let statement = try prepare(sql, arguments)

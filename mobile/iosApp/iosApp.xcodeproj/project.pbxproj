@@ -8,11 +8,23 @@
 
 /* Begin PBXBuildFile section */
 		2A3B178C30BF1229003873A5 /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = 2A3B178B30BF1229003873A5 /* AppIcon.icon */; };
+		7A1C0E2A2F1B4C0000A1B2C3 /* SFBAudioEngine in Frameworks */ = {isa = PBXBuildFile; productRef = 7A1C0E2C2F1B4C0000A1B2C3 /* SFBAudioEngine */; };
 /* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		7A1C0E362F1B4C0000A1B2C3 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = B06248B63788CB95DD521D5C /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 5F6650B4B5D6F4E470F8D93A;
+			remoteInfo = iosApp;
+		};
+/* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
 		2A3B178B30BF1229003873A5 /* AppIcon.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = AppIcon.icon; sourceTree = "<group>"; };
 		5A6C8BDD5CFC39FE288C3D1C /* Airmedy.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Airmedy.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		7A1C0E312F1B4C0000A1B2C3 /* iosAppTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = iosAppTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -47,13 +59,30 @@
 			path = iosApp;
 			sourceTree = "<group>";
 		};
+		7A1C0E322F1B4C0000A1B2C3 /* iosAppTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			explicitFileTypes = {
+			};
+			explicitFolders = (
+			);
+			path = iosAppTests;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
+		7A1C0E342F1B4C0000A1B2C3 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		F39D2B40ED249B7C14FE2DB0 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				7A1C0E2A2F1B4C0000A1B2C3 /* SFBAudioEngine in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -65,6 +94,7 @@
 			children = (
 				45C3B43BB36E3E4C12A38481 /* Configuration */,
 				4AF35456A8E1FB0B17773D2E /* iosApp */,
+				7A1C0E322F1B4C0000A1B2C3 /* iosAppTests */,
 				2A3B178B30BF1229003873A5 /* AppIcon.icon */,
 				F98BEDFAE4D444C3B685A35D /* Products */,
 			);
@@ -74,6 +104,7 @@
 			isa = PBXGroup;
 			children = (
 				5A6C8BDD5CFC39FE288C3D1C /* Airmedy.app */,
+				7A1C0E312F1B4C0000A1B2C3 /* iosAppTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -99,10 +130,34 @@
 			);
 			name = iosApp;
 			packageProductDependencies = (
+				7A1C0E2C2F1B4C0000A1B2C3 /* SFBAudioEngine */,
 			);
 			productName = iosApp;
 			productReference = 5A6C8BDD5CFC39FE288C3D1C /* Airmedy.app */;
 			productType = "com.apple.product-type.application";
+		};
+		7A1C0E302F1B4C0000A1B2C3 /* iosAppTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 7A1C0E382F1B4C0000A1B2C3 /* Build configuration list for PBXNativeTarget "iosAppTests" */;
+			buildPhases = (
+				7A1C0E332F1B4C0000A1B2C3 /* Sources */,
+				7A1C0E342F1B4C0000A1B2C3 /* Frameworks */,
+				7A1C0E352F1B4C0000A1B2C3 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				7A1C0E372F1B4C0000A1B2C3 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				7A1C0E322F1B4C0000A1B2C3 /* iosAppTests */,
+			);
+			name = iosAppTests;
+			packageProductDependencies = (
+			);
+			productName = iosAppTests;
+			productReference = 7A1C0E312F1B4C0000A1B2C3 /* iosAppTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
 		};
 /* End PBXNativeTarget section */
 
@@ -117,6 +172,10 @@
 					5F6650B4B5D6F4E470F8D93A = {
 						CreatedOnToolsVersion = 16.2;
 					};
+					7A1C0E302F1B4C0000A1B2C3 = {
+						CreatedOnToolsVersion = 27.2;
+						TestTargetID = 5F6650B4B5D6F4E470F8D93A;
+					};
 				};
 			};
 			buildConfigurationList = BF906A8621A16B748CDDA572 /* Build configuration list for PBXProject "iosApp" */;
@@ -128,12 +187,16 @@
 			);
 			mainGroup = E33B2957C76A48B33382064E;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				7A1C0E2B2F1B4C0000A1B2C3 /* XCRemoteSwiftPackageReference "SFBAudioEngine" */,
+			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = F98BEDFAE4D444C3B685A35D /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
 				5F6650B4B5D6F4E470F8D93A /* iosApp */,
+				7A1C0E302F1B4C0000A1B2C3 /* iosAppTests */,
 			);
 		};
 /* End PBXProject section */
@@ -144,6 +207,13 @@
 			buildActionMask = 2147483647;
 			files = (
 				2A3B178C30BF1229003873A5 /* AppIcon.icon in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		7A1C0E352F1B4C0000A1B2C3 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -167,11 +237,18 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "if [ \"YES\" = \"$OVERRIDE_KOTLIN_BUILD_IDE_SUPPORTED\" ]; then\n  echo \"Skipping Gradle build task invocation due to OVERRIDE_KOTLIN_BUILD_IDE_SUPPORTED environment variable set to \\\"YES\\\"\"\n  exit 0\nfi\ncd \"$SRCROOT/..\"\n./gradlew :sharedLogic:embedAndSignAppleFrameworkForXcode\n";
+			shellScript = "if [ \"YES\" = \"$OVERRIDE_KOTLIN_BUILD_IDE_SUPPORTED\" ]; then\n  echo \"Skipping Gradle build task invocation due to OVERRIDE_KOTLIN_BUILD_IDE_SUPPORTED environment variable set to \\\"YES\\\"\"\n  exit 0\nfi\n# Xcode launched from the Dock does not inherit the shell profile, so JAVA_HOME\n# (sdkman, Homebrew, Android Studio) may be missing. Fall back to known JDKs.\nif [ -z \"$JAVA_HOME\" ] || [ ! -x \"$JAVA_HOME/bin/java\" ]; then\n  for candidate in \"$HOME/.sdkman/candidates/java/current\" \"$(/usr/libexec/java_home 2>/dev/null)\" \"/Applications/Android Studio.app/Contents/jbr/Contents/Home\" /opt/homebrew/opt/openjdk/libexec/openjdk.jdk/Contents/Home; do\n    if [ -n \"$candidate\" ] && [ -x \"$candidate/bin/java\" ]; then\n      export JAVA_HOME=\"$candidate\"\n      break\n    fi\n  done\nfi\nif [ -z \"$JAVA_HOME\" ] || [ ! -x \"$JAVA_HOME/bin/java\" ]; then\n  echo \"error: No JDK found. Install JDK 21 or set JAVA_HOME for Xcode.\"\n  exit 1\nfi\ncd \"$SRCROOT/..\"\n./gradlew :sharedLogic:embedAndSignAppleFrameworkForXcode\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		7A1C0E332F1B4C0000A1B2C3 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		BDD32DD05906239756E74FD4 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -180,6 +257,14 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		7A1C0E372F1B4C0000A1B2C3 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 5F6650B4B5D6F4E470F8D93A /* iosApp */;
+			targetProxy = 7A1C0E362F1B4C0000A1B2C3 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		2518E136E433C8F19893C378 /* Release */ = {
@@ -237,6 +322,44 @@
 				SDKROOT = iphoneos;
 				SWIFT_COMPILATION_MODE = wholemodule;
 				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		7A1C0E392F1B4C0000A1B2C3 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = VA47AZW767;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = me.misa198.airmedy.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Airmedy.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Airmedy";
+			};
+			name = Debug;
+		};
+		7A1C0E3A2F1B4C0000A1B2C3 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = VA47AZW767;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = me.misa198.airmedy.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Airmedy.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Airmedy";
 			};
 			name = Release;
 		};
@@ -379,6 +502,15 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
+		7A1C0E382F1B4C0000A1B2C3 /* Build configuration list for PBXNativeTarget "iosAppTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				7A1C0E392F1B4C0000A1B2C3 /* Debug */,
+				7A1C0E3A2F1B4C0000A1B2C3 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 		BF906A8621A16B748CDDA572 /* Build configuration list for PBXProject "iosApp" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
@@ -389,6 +521,25 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		7A1C0E2B2F1B4C0000A1B2C3 /* XCRemoteSwiftPackageReference "SFBAudioEngine" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/sbooth/SFBAudioEngine";
+			requirement = {
+				kind = exactVersion;
+				version = 0.14.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		7A1C0E2C2F1B4C0000A1B2C3 /* SFBAudioEngine */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 7A1C0E2B2F1B4C0000A1B2C3 /* XCRemoteSwiftPackageReference "SFBAudioEngine" */;
+			productName = SFBAudioEngine;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = B06248B63788CB95DD521D5C /* Project object */;
 }

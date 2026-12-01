@@ -53,6 +53,7 @@ struct LibraryView: View {
 private struct RecentlyAddedGrid: View {
     let tracks: [RecentlyAddedTrack]
     @Environment(\.airmedyColors) private var colors
+    @Environment(PlaybackModel.self) private var playback: PlaybackModel?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -62,8 +63,35 @@ private struct RecentlyAddedGrid: View {
                 .accessibilityAddTraits(.isHeader)
 
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12, alignment: .top)], spacing: 12) {
-                ForEach(tracks) { track in
-                    DiscCard(title: track.title, subtitle: track.artists, artworkURL: track.artworkURL)
+                ForEach(Array(tracks.enumerated()), id: \.element.id) { index, track in
+                    Button {
+                        playback?.play(tracks.map(\.id), startIndex: index)
+                    } label: {
+                        DiscCard(title: track.title, subtitle: track.artists, artworkURL: track.artworkURL)
+                            .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .contextMenu {
+                        Button {
+                            playback?.playNext([track.id])
+                        } label: {
+                            Label {
+                                Text("track_context_play_next")
+                            } icon: {
+                                Image(systemName: "text.line.first.and.arrowtriangle.forward")
+                            }
+                        }
+                        Button {
+                            playback?.append([track.id])
+                        } label: {
+                            Label {
+                                Text("track_context_add_to_queue")
+                            } icon: {
+                                Image(systemName: "text.line.last.and.arrowtriangle.forward")
+                            }
+                        }
+                    }
+                    .accessibilityIdentifier("library.recentlyAdded.\(track.id)")
                 }
             }
         }

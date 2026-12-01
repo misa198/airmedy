@@ -49,6 +49,14 @@ the Library tab's own navigation stack. Recently Added appears below these
 links when the active library snapshot contains tracks. See the [iOS Library
 UI contract](catalog/ios-library/README.md).
 
+iOS plays synced tracks with AVAudioEngine and SFBAudioEngine 0.14.0 (a Swift
+package dependency of the iOS target). It shares the queue, listening and
+normalization rules with Android through `sharedLogic`, and supports gapless
+playback, crossfade, the 10-band equalizer, background audio, remote commands
+and session restore. See the [iOS player contract](catalog/ios-player/README.md).
+Run the iOS unit tests from `iosApp/` with
+`xcodebuild test -project iosApp.xcodeproj -scheme Airmedy -destination 'platform=iOS Simulator,name=iPhone 17'`.
+
 `sharedLogic` must remain UI- and platform-neutral. Android implements its ports
 inside `androidApp`. When iOS work is authorized, it will have native SwiftUI and
 its own adapters while using the same shared business contracts.

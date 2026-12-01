@@ -1,21 +1,27 @@
 import SwiftUI
 
 struct ArtworkCard: View {
-    var image: Image?
+    let url: URL?
+    var maxPixelSize = 512
+    var cornerRadius: CGFloat = 10
+    var placeholderSize: CGFloat = 36
+    var retainsArtworkWhileLoading = false
+    var replacementAnimation: Animation? = nil
+    var onResolved: ((URL) -> Void)? = nil
     @Environment(\.airmedyColors) private var colors
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 10)
+        let shape = RoundedRectangle(cornerRadius: cornerRadius)
 
         shape
             .fill(colors.glassElevated)
             .aspectRatio(1, contentMode: .fit)
             .overlay {
-                if let image {
-                    image.resizable().scaledToFill()
-                } else {
+                LocalArtworkImage(url: url, maxPixelSize: maxPixelSize,
+                                  retainsArtworkWhileLoading: retainsArtworkWhileLoading,
+                                  replacementAnimation: replacementAnimation, onResolved: onResolved) {
                     Image(systemName: "music.note")
-                        .font(.system(size: 36))
+                        .font(.system(size: placeholderSize))
                         .foregroundStyle(colors.textMuted)
                 }
             }
@@ -23,6 +29,5 @@ struct ArtworkCard: View {
             .overlay {
                 shape.strokeBorder(colors.borderGlass, lineWidth: 1)
             }
-            .accessibilityHidden(true)
     }
 }
