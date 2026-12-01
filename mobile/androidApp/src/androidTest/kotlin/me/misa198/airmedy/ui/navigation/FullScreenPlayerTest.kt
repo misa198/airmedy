@@ -303,6 +303,7 @@ class FullScreenPlayerTest {
     @Test
     fun shortScreenCentersAndCapsArtworkByAvailableHeight() {
         var size by mutableStateOf(360.dp to 568.dp)
+        var currentItem by mutableStateOf(item)
         var density = 1f
         composeTestRule.setContent {
             density = LocalDensity.current.density
@@ -312,7 +313,7 @@ class FullScreenPlayerTest {
                     dragProgress = 0f,
                     isDragging = false,
                     openingFromMiniPlayerSwipe = false,
-                    playbackState = PlaybackState.Playing(item, 0L, 120_000L),
+                    playbackState = PlaybackState.Playing(currentItem, 0L, 120_000L),
                     volume = 0.5f,
                     onSeek = {},
                     onVolumeChange = {},
@@ -343,6 +344,16 @@ class FullScreenPlayerTest {
             assertTrue("Artwork must leave at least 24dp above metadata", artwork.bottom <= metadata.top - 24f * density + 1f)
         }
         assertArtworkLeavesRoomForControls()
+        val artworkNode = composeTestRule.onNodeWithTag(FullScreenPlayerArtworkTestTag)
+        val latinArtworkBounds = artworkNode.fetchSemanticsNode().boundsInRoot
+        for ((title, artist) in listOf("夜に駆ける" to "幾田りら", "晴天" to "周杰倫", "밤편지" to "아이유")) {
+            composeTestRule.runOnIdle { currentItem = secondItem.copy(title = title, artist = artist) }
+            composeTestRule.onNodeWithText(title).assertExists()
+            composeTestRule.onNodeWithText(artist).assertExists()
+            assertEquals("Artwork bounds for $title", latinArtworkBounds, artworkNode.fetchSemanticsNode().boundsInRoot)
+        }
+        composeTestRule.runOnIdle { currentItem = item }
+        assertEquals(latinArtworkBounds, artworkNode.fetchSemanticsNode().boundsInRoot)
         composeTestRule.runOnIdle { size = 475.dp to 751.dp }
         assertArtworkLeavesRoomForControls()
         val artwork = composeTestRule.onNodeWithTag(FullScreenPlayerArtworkTestTag).fetchSemanticsNode().boundsInRoot

@@ -37,7 +37,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import dev.chrisbanes.haze.HazeState
@@ -60,6 +62,8 @@ import me.misa198.airmedy.ui.components.TrackInfoValue
 import me.misa198.airmedy.ui.theme.LocalAirmedyColors
 
 internal const val FullScreenPlayerMetadataSwipeTestTag = "full_screen_player_metadata_swipe_target"
+
+private val MetadataLineHeightStyle = LineHeightStyle.Default.copy(trim = LineHeightStyle.Trim.None)
 
 @Composable
 internal fun FullScreenPlayerMetadataTransition(
@@ -128,6 +132,9 @@ private fun FullScreenPlayerMetadata(
     showMore: Boolean = true,
 ) {
     val colors = LocalAirmedyColors.current
+    val typography = MaterialTheme.typography
+    val titleStyle = if (compact) typography.titleMedium else typography.titleLarge
+    val artistStyle = if (compact) typography.bodySmall else typography.bodyMedium
     val hapticFeedback = androidx.compose.ui.platform.LocalHapticFeedback.current
     val favoriteScale = remember(item.trackId) { Animatable(1f) }
     var previousFavorite by remember(item.trackId) { mutableStateOf(isFavorite) }
@@ -143,8 +150,17 @@ private fun FullScreenPlayerMetadata(
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).clipToBounds().graphicsLayer { translationX = displayedHorizontalSwipeOffset }
             .semantics { testTag = FullScreenPlayerMetadataSwipeTestTag }) {
-            AirmedyMarqueeText(item.title, colors.onPrimary, if (compact) MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold) else MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold), fade = true)
-            AirmedyMarqueeText(item.artist, colors.foregroundSubtle, if (compact) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium, fade = true)
+            // Reserve the same line height for Latin and CJK fallback fonts.
+            AirmedyMarqueeText(
+                item.title, colors.onPrimary,
+                titleStyle.copy(fontWeight = FontWeight.Bold, lineHeight = 1.5.em, lineHeightStyle = MetadataLineHeightStyle),
+                fade = true,
+            )
+            AirmedyMarqueeText(
+                item.artist, colors.foregroundSubtle,
+                artistStyle.copy(lineHeight = 1.5.em, lineHeightStyle = MetadataLineHeightStyle),
+                fade = true,
+            )
         }
         Spacer(Modifier.width(4.dp))
         if (!compact) AirmedyIconButton(

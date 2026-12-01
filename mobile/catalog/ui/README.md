@@ -478,8 +478,11 @@ In Phone mode, expanded metadata sits immediately above the seek controls with
 bottom spacing, and artwork is centered horizontally and vertically in the
 remaining area above metadata with a minimum 24dp gap. Opening Lyrics/Queue keeps the compact top header
 and panel layout. The same geometry applies to every window using Phone.
-The short-screen artwork regression in `FullScreenPlayerTest` also covers the
-475×751dp Fold cover profile. `AdaptivePlayerContentTest` covers landscape
+Fullscreen metadata reserves the same line height for Latin and CJK track
+titles and artists so switching tracks keeps the cover in place. The
+short-screen artwork regression in `FullScreenPlayerTest` checks this across
+scripts and also covers the 475×751dp Fold cover profile.
+`AdaptivePlayerContentTest` covers landscape
 selection and minimum dimensions; `AdaptivePlayerTest` covers compact Wide
 artwork/control bounds in both themes and Square fallback. Its fixture sizes
 represent safe space and add system insets to the outer player dimensions.
