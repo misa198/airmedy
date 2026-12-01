@@ -26,6 +26,7 @@ import android.util.Log
 import java.io.File
 import java.util.UUID
 import android.util.LruCache
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -40,6 +41,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -68,7 +70,8 @@ class PlaybackService : Service() {
     private lateinit var equalizerPreferences: EqualizerPreferences
     private lateinit var normalizationPreferences: NormalizationPreferences
     private lateinit var lastFm: LastFmService
-    private lateinit var listeningTracker: ListeningTracker
+    @Volatile private var listeningTracker: ListeningTracker? = null
+    private lateinit var listeningInitialization: Job
     private val listeningWrites = Channel<ListeningWrite>(64)
     private lateinit var listeningWriter: Job
     private var listeningFadeOutgoing: String? = null
@@ -96,14 +99,28 @@ class PlaybackService : Service() {
         super.onCreate()
         AndroidPlaybackRuntime.initialize(applicationContext, AndroidSyncRuntime.syncStore())
         lastFm = AndroidLastFmRuntime.initialize(applicationContext, AndroidSyncRuntime.syncStore())
-        listeningTracker = ListeningTracker(runBlocking { PairingPreferences(applicationContext).identity().id }) { UUID.randomUUID().toString() }
-        listeningWriter = scope.launch {
-            for (write in listeningWrites) AndroidSyncRuntime.syncStore().recordListening(write)
+        listeningInitialization = scope.launch {
+            try {
+                val id = PairingPreferences(applicationContext).identity().id
+                listeningTracker = ListeningTracker(id) { UUID.randomUUID().toString() }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                Log.w(PlaybackLogTag, "Unable to initialize listening history", error)
+            }
         }
-        runBlocking {
-            val now = System.currentTimeMillis()
-            AndroidSyncRuntime.syncStore().recoverOpenPlaybackAttempts(now)
-            AndroidSyncRuntime.syncStore().cleanupListening(now - ListeningRetentionMs)
+        listeningWriter = scope.launch {
+            val store = AndroidSyncRuntime.syncStore()
+            drainPlaybackListeningWrites(
+                writes = listeningWrites,
+                recover = {
+                    val now = System.currentTimeMillis()
+                    store.recoverOpenPlaybackAttempts(now)
+                    store.cleanupListening(now - ListeningRetentionMs)
+                },
+                onRecoveryFailure = { Log.w(PlaybackLogTag, "Unable to recover listening history", it) },
+                record = { store.recordListening(it) },
+            )
         }
         sessionStore = PlaybackSessionStore(applicationContext)
         playbackPreferences = PlaybackPreferences(applicationContext)
@@ -206,7 +223,7 @@ class PlaybackService : Service() {
                 commandMutex.withLock {
                     refreshPlaybackPosition()
                     val playing = state.value as? PlaybackState.Playing
-                    if (playing != null) enqueueListening(listeningTracker.tick(
+                    if (playing != null) enqueueListening(listeningTracker?.tick(
                         playing.positionMs, playing.durationMs, System.currentTimeMillis(), SystemClock.elapsedRealtime(),
                     ))
                     consumeNativeTransition()
@@ -273,7 +290,7 @@ class PlaybackService : Service() {
     override fun onDestroy() {
         runBlocking {
             finishListeningCrossfade()
-            enqueueListening(listeningTracker.finish(PlaybackEndReason.STOPPED, System.currentTimeMillis(), SystemClock.elapsedRealtime()))
+            enqueueListening(listeningTracker?.finish(PlaybackEndReason.STOPPED, System.currentTimeMillis(), SystemClock.elapsedRealtime()))
             listeningWrites.close()
             withTimeoutOrNull(2_000) { listeningWriter.join() }
         }
@@ -300,6 +317,8 @@ class PlaybackService : Service() {
         repeat: RepeatMode? = null,
     ) = scope.launch {
         restored.await()
+        // Listening history must not hold up transport if identity storage stalls.
+        withTimeoutOrNull(ListeningInitializationWaitMs) { listeningInitialization.join() }
         commandMutex.withLock {
             consumeNativeTransition()
             Log.d(PlaybackLogTag, "Handling action=$action queueSize=${queue.snapshot().activeTrackIds.size}")
@@ -397,7 +416,7 @@ class PlaybackService : Service() {
         when (transition) {
             is QueueTransition.Play -> {
                 finishListeningCrossfade()
-                enqueueListening(listeningTracker.finish(previousReason, System.currentTimeMillis(), SystemClock.elapsedRealtime()))
+                enqueueListening(listeningTracker?.finish(previousReason, System.currentTimeMillis(), SystemClock.elapsedRealtime()))
                 playCurrent(startPaused = preservePlaybackState && state.value is PlaybackState.Paused)
             }
             QueueTransition.StopAtCurrent -> stopAtCurrentTrack(previousReason)
@@ -440,8 +459,8 @@ class PlaybackService : Service() {
                 }
                 decoder = preparedDecoder
                 lastFm.startPlayback(item.trackId, preparedDecoder.positionMs())
-                if (!startPaused && startTracking) enqueueListening(listeningTracker.start(item.trackId, preparedDecoder.positionMs(), System.currentTimeMillis(), SystemClock.elapsedRealtime()))
-                if (!startPaused && !startTracking) listeningTracker.resumeAfterInterruption(SystemClock.elapsedRealtime())
+                if (!startPaused && startTracking) enqueueListening(listeningTracker?.start(item.trackId, preparedDecoder.positionMs(), System.currentTimeMillis(), SystemClock.elapsedRealtime()))
+                if (!startPaused && !startTracking) listeningTracker?.resumeAfterInterruption(SystemClock.elapsedRealtime())
             } catch (error: Throwable) {
                 preparedDecoder.close()
                 throw error
@@ -487,7 +506,7 @@ class PlaybackService : Service() {
         finishListeningCrossfade()
         clearArtworkCrossfade()
         decoder?.pause()
-        enqueueListening(listeningTracker.pause(System.currentTimeMillis(), SystemClock.elapsedRealtime()))
+        enqueueListening(listeningTracker?.pause(System.currentTimeMillis(), SystemClock.elapsedRealtime()))
         (state.value as? PlaybackState.Playing)?.let { current ->
             val positionMs = decoder?.positionMs() ?: current.positionMs
             state.value = PlaybackState.Paused(current.item, positionMs, current.durationMs)
@@ -541,10 +560,10 @@ class PlaybackService : Service() {
         restoreFocusGain()
         currentDecoder.play()
         val positionMs = currentDecoder.positionMs()
-        if (listeningTracker.activeTrackId == paused.item.trackId) {
-            listeningTracker.resume(System.currentTimeMillis(), SystemClock.elapsedRealtime())
+        if (listeningTracker?.activeTrackId == paused.item.trackId) {
+            listeningTracker?.resume(System.currentTimeMillis(), SystemClock.elapsedRealtime())
         } else {
-            enqueueListening(listeningTracker.start(paused.item.trackId, positionMs, System.currentTimeMillis(), SystemClock.elapsedRealtime()))
+            enqueueListening(listeningTracker?.start(paused.item.trackId, positionMs, System.currentTimeMillis(), SystemClock.elapsedRealtime()))
         }
         state.value = PlaybackState.Playing(paused.item, positionMs, paused.durationMs)
         publishNowPlaying(paused.item, AndroidMediaPlaybackState.STATE_PLAYING, positionMs, paused.durationMs)
@@ -561,7 +580,7 @@ class PlaybackService : Service() {
     private suspend fun recoverAfterOutputDisconnect() {
         val current = state.value as? PlaybackState.Playing ?: return
         val positionMs = decoder?.positionMs() ?: current.positionMs
-        listeningTracker.suspendForInterruption(SystemClock.elapsedRealtime())
+        listeningTracker?.suspendForInterruption(SystemClock.elapsedRealtime())
         decoder?.close()
         decoder = null
         Log.w(PlaybackLogTag, "Audio output changed; recreating stream id=${current.item.trackId} positionMs=$positionMs")
@@ -603,7 +622,7 @@ class PlaybackService : Service() {
 
     private fun stopPlayback() {
         finishListeningCrossfade()
-        enqueueListening(listeningTracker.finish(PlaybackEndReason.STOPPED, System.currentTimeMillis(), SystemClock.elapsedRealtime()))
+        enqueueListening(listeningTracker?.finish(PlaybackEndReason.STOPPED, System.currentTimeMillis(), SystemClock.elapsedRealtime()))
         clearArtworkCrossfade()
         decoder?.snapCrossfade()
         decoder?.close(); decoder = null; preloadedItem = null
@@ -630,7 +649,7 @@ class PlaybackService : Service() {
             }
             else -> return stopPlayback()
         }
-        enqueueListening(listeningTracker.finish(reason, System.currentTimeMillis(), SystemClock.elapsedRealtime()))
+        enqueueListening(listeningTracker?.finish(reason, System.currentTimeMillis(), SystemClock.elapsedRealtime()))
         clearArtworkCrossfade()
         decoder?.snapCrossfade()
         decoder?.close(); decoder = null
@@ -645,7 +664,7 @@ class PlaybackService : Service() {
     private fun fail(trackId: String?, reason: String) {
         Log.e(PlaybackLogTag, "Playback failed id=$trackId reason=$reason")
         finishListeningCrossfade()
-        enqueueListening(listeningTracker.finish(PlaybackEndReason.STOPPED, System.currentTimeMillis(), SystemClock.elapsedRealtime()))
+        enqueueListening(listeningTracker?.finish(PlaybackEndReason.STOPPED, System.currentTimeMillis(), SystemClock.elapsedRealtime()))
         clearArtworkCrossfade()
         decoder?.close(); decoder = null; preloadedItem = null
         state.value = PlaybackState.Failed(trackId, reason)
@@ -739,8 +758,8 @@ class PlaybackService : Service() {
             clearArtworkCrossfade()
         }
         state.value = PlaybackState.Playing(incoming, positionMs, durationMs)
-        enqueueListening(listeningTracker.finish(PlaybackEndReason.COMPLETED, System.currentTimeMillis(), SystemClock.elapsedRealtime()))
-        enqueueListening(listeningTracker.start(incoming.trackId, positionMs, System.currentTimeMillis(), SystemClock.elapsedRealtime()))
+        enqueueListening(listeningTracker?.finish(PlaybackEndReason.COMPLETED, System.currentTimeMillis(), SystemClock.elapsedRealtime()))
+        enqueueListening(listeningTracker?.start(incoming.trackId, positionMs, System.currentTimeMillis(), SystemClock.elapsedRealtime()))
         lastFm.startPlayback(incoming.trackId, positionMs)
         publishNowPlaying(incoming, AndroidMediaPlaybackState.STATE_PLAYING, positionMs, durationMs)
         updateNotification()
@@ -876,8 +895,8 @@ class PlaybackService : Service() {
         lastFm.reportPlayback(current.item.toLastFmTrack(), positionMs, current.durationMs)
     }
 
-    private fun enqueueListening(writes: List<ListeningWrite>) {
-        writes.forEach { write ->
+    private fun enqueueListening(writes: List<ListeningWrite>?) {
+        writes?.forEach { write ->
             if (listeningWrites.trySend(write).isFailure) Log.w(PlaybackLogTag, "Listening write queue is full")
         }
     }
@@ -885,7 +904,7 @@ class PlaybackService : Service() {
     private fun finishListeningCrossfade() {
         val outgoing = listeningFadeOutgoing ?: return
         val elapsed = (SystemClock.elapsedRealtime() - listeningFadeStartedElapsed).coerceAtLeast(0).coerceAtMost(listeningFadeMaxMs)
-        enqueueListening(listeningTracker.splitCrossfadeOverlap(outgoing, listeningFadeStartedAt, elapsed))
+        enqueueListening(listeningTracker?.splitCrossfadeOverlap(outgoing, listeningFadeStartedAt, elapsed))
         listeningFadeOutgoing = null
         listeningFadeStartedAt = 0
         listeningFadeStartedElapsed = 0
@@ -994,6 +1013,7 @@ class PlaybackService : Service() {
         private const val ChannelId = "playback"
         private const val NotificationId = 2002
         private const val NowPlayingArtworkSizePx = 512
+        private const val ListeningInitializationWaitMs = 1_000L
         private const val ListeningRetentionMs = 180L * 24 * 60 * 60 * 1_000
         private val PreloadResyncActions = setOf(
             ActionSetShuffle, ActionSetRepeat, ActionPlayNext, ActionRemove, ActionReorder, ActionStartMoodRadio,
@@ -1013,4 +1033,20 @@ class PlaybackService : Service() {
         internal const val CrossfadeSecondsExtra = "crossfade_seconds"
         internal fun intent(context: Context, action: String) = Intent(context, PlaybackService::class.java).setAction(action)
     }
+}
+
+internal suspend fun drainPlaybackListeningWrites(
+    writes: ReceiveChannel<ListeningWrite>,
+    recover: suspend () -> Unit,
+    onRecoveryFailure: (Exception) -> Unit,
+    record: suspend (ListeningWrite) -> Unit,
+) {
+    try {
+        recover()
+    } catch (error: CancellationException) {
+        throw error
+    } catch (error: Exception) {
+        onRecoveryFailure(error)
+    }
+    for (write in writes) record(write)
 }

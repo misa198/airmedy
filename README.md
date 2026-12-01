@@ -166,15 +166,15 @@ xcodebuild -project Airmedy.xcodeproj -scheme Airmedy \
 | Tool or library         | Version       | Used for                                   |
 | ----------------------- | ------------- | ------------------------------------------ |
 | JDK                     | 21            | Running the Android build                  |
-| Android SDK Platform    | 37            | Compiling the app                          |
+| Android SDK Platform    | 37.1          | Compiling the app                          |
 | Android SDK Build Tools | 36.0.0 in CI  | Packaging the app                          |
 | Android NDK             | 30.0.16248370 | Compiling native audio and plugin code     |
 | CMake                   | 3.22.1        | Building native components                 |
-| Gradle Wrapper          | 9.5.0         | Running build and test tasks               |
+| Gradle Wrapper          | 9.7.0         | Running build and test tasks               |
 | Android Gradle Plugin   | 9.3.1         | Android build configuration                |
-| Kotlin Multiplatform    | 2.4.10        | App code and shared logic                  |
-| Compose Multiplatform   | 1.11.1        | Android UI                                 |
-| Room                    | 2.8.4         | Local library storage                      |
+| Kotlin Multiplatform    | 2.4.21        | App code and shared logic                  |
+| Compose Multiplatform   | 1.13.0        | Android UI                                 |
+| Room                    | 2.8.5         | Local library storage                      |
 | FFmpeg                  | 9.0.2         | Audio decoding for playback through AAudio |
 | Lua                     | 5.4.7         | Running lyrics plugins                     |
 

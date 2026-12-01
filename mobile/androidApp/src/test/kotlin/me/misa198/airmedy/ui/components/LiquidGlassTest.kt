@@ -2,19 +2,16 @@ package me.misa198.airmedy.ui.components
 
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.node.ModifierNodeElement
-import dev.chrisbanes.haze.ExperimentalHazeApi
-import dev.chrisbanes.haze.HazeEffectNode
-import dev.chrisbanes.haze.HazeInputScale
+import androidx.compose.ui.platform.InspectableValue
+import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazeState
 import me.misa198.airmedy.ui.theme.AirmedyColors
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-@OptIn(ExperimentalHazeApi::class)
 class LiquidGlassTest {
     @Test
-    fun backdropKeepsFullInputResolution() {
+    fun backdropSamplesTheProvidedHazeSource() {
         val colors = AirmedyColors(
             background = Color.Unspecified,
             playerBackdrop = Color.Unspecified,
@@ -34,14 +31,13 @@ class LiquidGlassTest {
             success = Color.Unspecified,
             navigationActive = Color.Unspecified,
         )
-        val nodes = Modifier.liquidGlassBackground(HazeState(), colors)
-            .foldIn(emptyList<HazeEffectNode>()) { nodes, element ->
-                val node = (element as? ModifierNodeElement<*>)?.create()
-                if (node is HazeEffectNode) nodes + node else nodes
+        val hazeState = HazeState()
+        val inputs = Modifier.liquidGlassBackground(hazeState, colors)
+            .foldIn(emptyList<HazeInput>()) { inputs, element ->
+                val input = (element as? InspectableValue)?.inspectableElements
+                    ?.firstOrNull { it.name == "input" }?.value as? HazeInput
+                if (input == null) inputs else inputs + input
             }
-        val effect = nodes.single()
-        // Apply the modifier's real configuration without attaching an Android renderer.
-        effect.block!!.invoke(effect)
-        assertEquals(HazeInputScale.None, effect.inputScale)
+        assertEquals(HazeInput.Sources(hazeState), inputs.single())
     }
 }
