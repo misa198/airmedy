@@ -39,6 +39,16 @@ open page in every other stack. Stack changes within a destination use the
 standard page transition; switching destination stacks changes the title and
 content together while the floating navigation remains in place.
 
+On iOS, Home, Insight, Library, and Settings have pinned large-title headers
+that blur the content scrolling underneath. Pushed pages use the system
+navigation bar.
+
+The iOS Library tab opens a plain list with Search, Artists, Albums,
+Tracks, Genres, Composers, and Playlists. Each row pushes a placeholder onto
+the Library tab's own navigation stack. Recently Added appears below these
+links when the active library snapshot contains tracks. See the [iOS Library
+UI contract](catalog/ios-library/README.md).
+
 `sharedLogic` must remain UI- and platform-neutral. Android implements its ports
 inside `androidApp`. When iOS work is authorized, it will have native SwiftUI and
 its own adapters while using the same shared business contracts.

@@ -230,6 +230,25 @@ final class IOSLibrarySyncStore: NSObject, SharedLogic.LibrarySyncStore, Playlis
 
     // MARK: Library queries
 
+    func recentlyAddedTracks() throws -> [RecentlyAddedTrack] {
+        try database.query("""
+            SELECT t.trackId, t.title, t.artists,
+                COALESCE(artwork.relativePath, legacy.relativePath) AS artworkPath
+            FROM sync_tracks t
+            INNER JOIN sync_plans p ON p.planId = t.planId AND p.active = 1
+            LEFT JOIN sync_assets artwork ON artwork.planId = t.planId
+                AND artwork.assetId = ('artwork:' || t.artworkKey)
+            LEFT JOIN sync_assets legacy ON legacy.planId = t.planId AND legacy.assetId = t.artworkKey
+            ORDER BY t.createdAt DESC, COALESCE(json_extract(t.rawJson, '$.sort_title'), '') COLLATE NOCASE, t.trackId
+            LIMIT 50
+            """).compactMap { row in
+                guard let id = row["trackId"]?.string, let title = row["title"]?.string,
+                      let artists = row["artists"]?.string else { return nil }
+                let artworkURL = cachedPath(row["artworkPath"]?.string).map { filesDirectory.appendingPathComponent($0) }
+                return RecentlyAddedTrack(id: id, title: title, artists: artists, artworkURL: artworkURL)
+            }
+    }
+
     /// Track IDs in the active library snapshot.
     func activeTrackCount() throws -> Int {
         try database.query("""
@@ -366,6 +385,13 @@ final class IOSLibrarySyncStore: NSObject, SharedLogic.LibrarySyncStore, Playlis
             try database.setUserVersion(Self.schemaVersion)
         }
     }
+}
+
+struct RecentlyAddedTrack: Identifiable, Sendable {
+    let id: String
+    let title: String
+    let artists: String
+    let artworkURL: URL?
 }
 
 struct LibraryAnalysisProgress: Equatable {

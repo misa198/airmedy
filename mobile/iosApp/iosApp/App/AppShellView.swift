@@ -59,6 +59,8 @@ private struct TabStackView: View {
     var body: some View {
         NavigationStack(path: $path) {
             switch tab {
+            case .library:
+                LibraryView()
             case .settings:
                 SettingsView()
             default:

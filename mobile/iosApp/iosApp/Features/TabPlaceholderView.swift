@@ -32,7 +32,7 @@ struct TabPlaceholderView: View {
             .padding(.bottom, 24)
         }
         .background(colors.background)
-        .navigationTitle(Text(tab.title))
+        .rootTabHeader(tab)
         .accessibilityIdentifier("screen.\(tab.rawValue)")
     }
 

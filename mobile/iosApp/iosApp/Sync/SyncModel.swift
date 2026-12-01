@@ -29,6 +29,7 @@ final class SyncModel {
     private(set) var isAwaitingPlan = false
     private(set) var lastSyncedAt: Date?
     private(set) var libraryAnalysis = LibraryAnalysisProgress()
+    private(set) var libraryRevision = 0
     /// The library mirror could not be opened; pairing still works but transfers fail.
     private(set) var storageUnavailable = false
 
@@ -142,6 +143,7 @@ final class SyncModel {
             reconciliationTask?.cancel()
             stopAwaitingPlan()
             try? store?.clearAll()
+            libraryRevision += 1
             try? await pairing.unpair()
             desktop = nil
             lastSyncedAt = nil
@@ -157,6 +159,11 @@ final class SyncModel {
 
     private func refreshLibraryAnalysis() {
         libraryAnalysis = (try? store?.libraryAnalysis()) ?? LibraryAnalysisProgress()
+    }
+
+    func recentlyAddedTracks() async throws -> [RecentlyAddedTrack] {
+        guard let store else { return [] }
+        return try await Task.detached { try store.recentlyAddedTracks() }.value
     }
 
     // MARK: Lifecycle triggers
@@ -343,6 +350,7 @@ final class SyncModel {
             },
             capacity: SyncCapacity { store.availableBytes() },
             assetParallelism: Int32(min(4, max(2, ProcessInfo.processInfo.activeProcessorCount / 2))))
+        defer { libraryRevision += 1 }
         do {
             let result = try await coordinator.handle(payload: payload, desktop: desktop)
             if let completed = result as? LibrarySyncResultCompleted {

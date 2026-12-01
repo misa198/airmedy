@@ -14,7 +14,7 @@ struct SettingsView: View {
                 row(.about, symbol: "info.circle")
             }
         }
-        .navigationTitle(Text(AppTab.settings.title))
+        .rootTabHeader(.settings)
         .navigationDestination(for: SettingsRoute.self) { route in
             route.destination
         }
