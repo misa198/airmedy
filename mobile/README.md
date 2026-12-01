@@ -9,7 +9,7 @@ database, Wails bindings, or Remote API.
 - Android development is active and uses native Jetpack Compose UI.
 - Android supports API 31 (Android 12) and newer; this baseline allows the
   floating navigation to use true backdrop blur.
-- Android compiles and targets API 37 (Android 17).
+- Android compiles against API 37.1 and targets API 37 (Android 17).
 - `sharedLogic` is the future cross-platform business-logic module.
 - iOS is intentionally frozen. Do not modify `iosApp` or iOS targets unless a
   task explicitly enables iOS work.
@@ -188,12 +188,18 @@ This policy applies throughout the app, including fullscreen playback. Back and 
 
 ## Prerequisites
 
-- JDK 11, as configured by the Gradle modules.
-- Android SDK Platform 37 stable and an Android device or emulator for runtime testing.
-- Android Studio is recommended for running and inspecting the Android app.
+- JDK 21. The [Gradle Wrapper](gradle/wrapper/gradle-wrapper.properties) pins
+  Gradle, and the [version catalog](gradle/libs.versions.toml) pins AGP, Kotlin,
+  Compose, and the app libraries.
+- Android SDK Platform 37.1, NDK 30.0.16248370, and CMake 3.22.1.
+  Install these with Android Studio's SDK Manager or run
+  `sdkmanager 'platforms;android-37.1' 'ndk;30.0.16248370' 'cmake;3.22.1'`.
+- Open `mobile/` in Android Studio or set `sdk.dir` in
+  `mobile/local.properties`. See [local.properties.example](local.properties.example).
 
 ## Commands
 
+Build the [FFmpeg libraries](#ffmpeg-player-build) before assembling the app.
 Run from `mobile/`:
 
 ```bash
@@ -270,9 +276,9 @@ line, and any patches.
 Or, from the repository root:
 
 ```bash
-./mobile/gradlew :androidApp:assembleDevDebug
-./mobile/gradlew :androidApp:assembleProdDebug
-./mobile/gradlew :sharedLogic:testAndroidHostTest
+./mobile/gradlew -p mobile :androidApp:assembleDevDebug
+./mobile/gradlew -p mobile :androidApp:assembleProdDebug
+./mobile/gradlew -p mobile :sharedLogic:testAndroidHostTest
 ```
 
 The repository-root `task verify` command covers desktop Go/Vue code only.

@@ -54,8 +54,8 @@ jobs:
         with:
           packages: platform-tools
 
-      - name: Install Android NDK
-        run: sdkmanager 'ndk;30.0.16248370' 'cmake;3.22.1'
+      - name: Install Android platform and native tools
+        run: sdkmanager 'platforms;android-37.1' 'ndk;30.0.16248370' 'cmake;3.22.1'
 
       - name: Configure Android SDK
         working-directory: mobile

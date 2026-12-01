@@ -130,7 +130,6 @@ internal fun PhonePlayerLayout(
                 ) {
                     artwork(
                         Modifier.size(artworkSize).offset(x = artworkHorizontalOffset, y = artworkVerticalOffset)
-                            .semantics { testTag = FullScreenPlayerArtworkTestTag }
                             .then(if (isPanelOpen) Modifier.clickable(
                                 onClick = onClosePanel, role = Role.Button,
                                 interactionSource = remember { MutableInteractionSource() }, indication = null,
@@ -139,7 +138,8 @@ internal fun PhonePlayerLayout(
                                 scaleX = artworkScale
                                 scaleY = artworkScale
                                 transformOrigin = TransformOrigin(artworkTransformOrigin, artworkTransformOrigin)
-                            },
+                            }
+                            .semantics { testTag = FullScreenPlayerArtworkTestTag },
                     )
                     androidx.compose.animation.AnimatedVisibility(
                         visible = !isPanelOpen,

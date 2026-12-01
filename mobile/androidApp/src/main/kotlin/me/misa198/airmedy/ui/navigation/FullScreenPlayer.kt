@@ -196,8 +196,10 @@ internal fun FullScreenPlayer(
             isQueueReordering = false
         }
     }
+    val isPaused = playbackState is PlaybackState.Paused ||
+        (playbackState is PlaybackState.Preparing && playbackState.startPaused)
     val artworkScale by animateFloatAsState(
-        targetValue = if (playbackState is PlaybackState.Paused && !isPanelOpen) 0.75f else 1f,
+        targetValue = if (isPaused && !isPanelOpen) 0.75f else 1f,
         animationSpec = tween(if (isPanelOpen) 320 else 500, easing = FastOutSlowInEasing),
         label = "full-screen-artwork-scale",
     )

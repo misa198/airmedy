@@ -156,9 +156,9 @@ Glass uses `liquidGlassBackground` or existing glass primitives and applies Haze
 only with a `hazeSource`. With `reduceTransparency`, the shell creates no Haze
 state; a new feature must remain legible on that path. Strong blur belongs only
 to persistent navigation, never each row or card. Backdrop sampling stays at
-full resolution (`HazeInputScale.None`) in the shared helper, including header
+full resolution (`HazePerformanceMode.Quality`) in the shared helper, including header
 and Back controls; per-screen downsampling causes visible low-resolution
-artifacts. `LiquidGlassTest` guards the configured input scale on the host;
+artifacts. `LiquidGlassTest` checks that blur samples the supplied Haze source;
 visual quality and GPU cost require an authorized device check.
 
 Icons use `MaterialSymbol` and the Material Symbols Rounded font. Display text
@@ -478,6 +478,9 @@ In Phone mode, expanded metadata sits immediately above the seek controls with
 bottom spacing, and artwork is centered horizontally and vertically in the
 remaining area above metadata with a minimum 24dp gap. Opening Lyrics/Queue keeps the compact top header
 and panel layout. The same geometry applies to every window using Phone.
+On Phone Main, the cover stays scaled down while Next or Previous prepares a
+track with playback still paused. `FullScreenPlayerTest` checks the cover bounds
+during preparation and after the new track is ready.
 Fullscreen metadata reserves the same line height for Latin and CJK track
 titles and artists so switching tracks keeps the cover in place. The
 short-screen artwork regression in `FullScreenPlayerTest` checks this across

@@ -145,6 +145,11 @@ where business policy belongs.
 - `ListeningTracker` and Last.fm. The rendered-position ticker is their input;
   Last.fm networking is best-effort and never blocks playback.
 
+The service loads the listening identity and recovers open attempts off the
+main thread. The listening writer recovers old attempts before recording new
+ones. Transport waits at most one second for the identity, and an unavailable
+identity does not prevent playback.
+
 The service releases the native decoder, audio focus, media session, receiver,
 coroutines, and notification with its lifecycle. UI must not retain any of these
 resources.
