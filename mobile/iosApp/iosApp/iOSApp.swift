@@ -16,10 +16,20 @@ struct iOSApp: App {
                 .environment(dependencies.syncModel)
                 .environment(dependencies.playback)
                 .environment(dependencies.playbackPreferences)
+                .environment(dependencies.lyricsPreferences)
+                .environment(dependencies.lyricsPluginSettings)
+                .environment(dependencies.lyrics)
                 .airmedyTheme(themePreferences.themeMode)
                 .onOpenURL(perform: open)
                 .onChange(of: dependencies.syncModel.libraryRevision) {
                     dependencies.playback.libraryChanged()
+                    dependencies.lyrics.reload()
+                }
+                .onChange(of: dependencies.playback.item?.trackID, initial: true) { _, trackID in
+                    dependencies.lyrics.setTrack(trackID)
+                }
+                .onChange(of: dependencies.lyricsPreferences.preferredSource) {
+                    dependencies.lyrics.preferencesChanged()
                 }
         }
         .onChange(of: scenePhase) { _, phase in
@@ -44,6 +54,12 @@ final class AppDependencies {
     let syncModel: SyncModel
     let playback: PlaybackModel
     let playbackPreferences: PlaybackPreferences
+    let lyricsPreferences: LyricsPreferences
+    /// Shared lyrics plugin management and lookup, backed by the Lua sandbox.
+    let lyricsPlugins: LyricsPluginService
+    let lyricsPluginSettings: LyricsPluginSettingsModel
+    /// The current track's lyric, looked up automatically when needed.
+    let lyrics: PlayerLyricsModel
 
     init() {
         let identity = PairingIdentityStore()
@@ -55,7 +71,24 @@ final class AppDependencies {
             try? identity.mobileID()
         }
         playback = PlaybackModel(service: service)
+        lyricsPreferences = LyricsPreferences()
+        lyricsPlugins = LyricsPluginService(store: IOSLyricsPluginStore(), settings: IOSLyricsPluginSettings(),
+                                            budgetMillis: 34_000, providerTimeoutMillis: 12_000)
+        lyricsPluginSettings = LyricsPluginSettingsModel(service: lyricsPlugins)
+        let lyricsLibrary: any LyricsLibrary = store ?? UnavailableLyricsLibrary()
+        lyrics = PlayerLyricsModel(
+            service: TrackLyricsService(library: lyricsLibrary, lookup: PluginLyricsLookup(service: lyricsPlugins)),
+            preferences: lyricsPreferences)
         playback.start(preferences: playbackPreferences)
+    }
+}
+
+/// Used when the library mirror cannot be opened: no track has lyrics.
+private struct UnavailableLyricsLibrary: LyricsLibrary {
+    func storedLyrics(trackID: String) throws -> StoredLyrics? { nil }
+    func lyricsQuery(trackID: String) throws -> LyricsPluginQuery? { nil }
+    func saveProviderLyric(_ lyric: Lyric, trackID: String, replace: Bool) throws {
+        if replace { throw LyricsLibraryError.trackUnavailable }
     }
 }
 

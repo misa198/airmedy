@@ -72,6 +72,11 @@ struct PlaybackSnapshot: Equatable, Sendable {
         let from: URL?
         let to: URL?
         let duration: Double
+        let startedElapsedMs: Int64
+
+        var elapsed: Double {
+            Double(max(0, PlaybackService.elapsedMs() - startedElapsedMs)) / 1_000
+        }
     }
 
     var status = Status.idle
@@ -633,13 +638,14 @@ actor PlaybackService {
         }
         _ = queue.next()
         preloadedID = nil
-        fade = (current.trackID, Self.wallMs(), Self.elapsedMs(), Int64(duration * 1000))
+        let startedElapsedMs = Self.elapsedMs()
+        fade = (current.trackID, Self.wallMs(), startedElapsedMs, Int64(duration * 1000))
         record(tracker?.finish(reason: .completed, wallMs: Self.wallMs(), elapsedMs: Self.elapsedMs()))
         record(tracker?.start(trackId: next.trackID, positionMs: 0, wallMs: Self.wallMs(), elapsedMs: Self.elapsedMs()))
         if settings.blendArtworkDuringCrossfade {
             nextTransitionID += 1
             state.artworkTransition = .init(id: nextTransitionID, from: current.artworkURL, to: next.artworkURL,
-                                            duration: duration)
+                                            duration: duration, startedElapsedMs: startedElapsedMs)
         }
         state.item = next
         state.position = 0
@@ -902,7 +908,7 @@ actor PlaybackService {
     private static func wallMs() -> Int64 { Int64((Date().timeIntervalSince1970 * 1000).rounded()) }
 
     /// Monotonic milliseconds that keep counting while the device sleeps.
-    private static func elapsedMs() -> Int64 { Int64(clock_gettime_nsec_np(CLOCK_MONOTONIC) / 1_000_000) }
+    fileprivate static func elapsedMs() -> Int64 { Int64(clock_gettime_nsec_np(CLOCK_MONOTONIC) / 1_000_000) }
 }
 
 /// The resumable queue and position. It never leaves the device.

@@ -85,7 +85,7 @@ Both URLs must omit credentials and explicit ports. The attribution page can use
 
 Inside `search`, call your HTTPS API with `host.request(method, url, body?, headers?)`. It returns the status code and response body. Encode parameter values with `host.urlencode` and decode JSON with `host.json_decode`. Handle your API's no-match response with `{}` and raise an error for an unexpected response. [Shared network contract](plugin.md#lua-runtime-and-network-access)
 
-Lua HTTP requests require HTTPS. Image downloads use a separate HTTPS policy with the image host list and up to four redirects. The bundled provider shows how to use resolved Wikidata IDs and return Commons thumbnails with their original source pages. [Image download adapter](../../Airmedy/Infrastructure/Artwork/ArtistArtworkHTTP.swift) · [Wikimedia manifest](../../Airmedy/Resources/ArtistArtworkPlugins.bundle/wikimedia/plugin.json) · [Wikimedia Lua script](../../Airmedy/Resources/ArtistArtworkPlugins.bundle/wikimedia/main.lua)
+Lua HTTP requests require HTTPS. Image downloads use a separate HTTPS policy with the image host list and up to four redirects. The bundled provider shows how to use resolved Wikidata IDs and return Commons thumbnails with their original source pages. [Image download adapter](../../Airmedy/Infrastructure/Artwork/ArtistArtworkHTTP.swift) · [Wikimedia manifest](../../plugins/ArtistArtworkPlugins.bundle/wikimedia/plugin.json) · [Wikimedia Lua script](../../plugins/ArtistArtworkPlugins.bundle/wikimedia/main.lua)
 
 The host helper functions are shared with lyrics providers. Here, `host.installation_id` belongs to the artist artwork plugin root and is shared by its providers. [Host helper reference](lyrics-provider.md#connect-your-service)
 

@@ -40,6 +40,30 @@ final class LibraryPlaybackTests: XCTestCase {
         XCTAssertTrue(try store.hasLoudnessAnalysis())
     }
 
+    func testResolvesAudioQualityFromSyncedMetadata() throws {
+        let cases: [(String, PlaybackItem.AudioQuality.Tier?)] = [
+            (#"{"format":"flac","bit_depth":16,"sample_rate":48000}"#, .lossless),
+            (#"{"format":"flac","sample_rate":96000}"#, .hiRes),
+            (#"{"format":"dsf"}"#, .dsd),
+            (#"{"format":"mp3","sample_rate":96000}"#, nil),
+            (#"{"format":"m4a","codec":"AAC"}"#, nil),
+            (#"{"format":"mp4"}"#, nil),
+            ("{}", nil),
+        ]
+        for (document, tier) in cases {
+            try store.database.execute("UPDATE sync_tracks SET rawJson = ? WHERE trackId = 't1'", .text(document))
+            XCTAssertEqual(try store.playbackItem(trackID: "t1")?.audioQuality?.tier, tier, document)
+        }
+
+        let alac = #"{"format":"M4A","codec":" alac ","bit_depth":"24","sample_rate":44100}"#
+        try store.database.execute("UPDATE sync_tracks SET rawJson = ? WHERE trackId = 't1'", .text(alac))
+        let quality = try XCTUnwrap(store.playbackItem(trackID: "t1")?.audioQuality)
+        XCTAssertEqual(quality.tier, .hiRes)
+        XCTAssertEqual(quality.sampleRate, 44_100)
+        XCTAssertEqual(quality.bitDepth, 24)
+        XCTAssertEqual(quality.codec, "ALAC")
+    }
+
     func testListeningWritesAreIdempotentAndAggregated() throws {
         let start = Int64(Date(timeIntervalSince1970: 1_800_000_000).timeIntervalSince1970 * 1000)
         let attempt = PlaybackAttempt(id: "a1", sourceDeviceId: "phone", trackId: "t1", startedAt: start, endedAt: 0,

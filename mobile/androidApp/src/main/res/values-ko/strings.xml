@@ -295,7 +295,7 @@
     <string name="find_lyrics_search_failed">가사를 검색할 수 없습니다. 다시 시도하세요.</string>
     <string name="find_lyrics_save_failed">가사를 저장할 수 없습니다. 다시 시도하세요.</string>
     <string name="find_lyrics_preview">가사 미리보기</string>
-    <string name="find_lyrics_mode_editor">편집기</string>
+    <string name="find_lyrics_mode_raw">원본</string>
     <string name="find_lyrics_mode_preview">미리보기</string>
     <string name="find_lyrics_select">선택</string>
     <string name="track_context_add_to_favorites">즐겨찾기에 추가</string>

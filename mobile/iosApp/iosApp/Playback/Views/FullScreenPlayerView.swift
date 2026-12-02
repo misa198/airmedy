@@ -1,16 +1,18 @@
 import AVKit
 import SwiftUI
+import UIKit
 
 struct PlayerAirPlayOutput: Equatable {
-    let name: String
+    let name: String?
 
-    init?(portName: String) {
+    init?(portType: AVAudioSession.Port, portName: String) {
+        guard portType == .airPlay else { return nil }
         let name = portName.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty, name.caseInsensitiveCompare("AirPlay") != .orderedSame else { return nil }
-        self.name = name
+        self.name = name.isEmpty || name.caseInsensitiveCompare("AirPlay") == .orderedSame ? nil : name
     }
 
     var symbol: String? {
+        guard let name else { return nil }
         // shortcut: AirPlay exposes the route name but no device model, use model metadata if it becomes available.
         if name.localizedCaseInsensitiveContains("Mac mini") { return "macmini" }
         if name.localizedCaseInsensitiveContains("Mac Studio") { return "macstudio" }
@@ -88,6 +90,12 @@ enum FullScreenPlayerSwipe: Equatable {
     }
 }
 
+extension EnvironmentValues {
+    /// The fullscreen player's height, which bounds every panel height. Lyrics and Queue lay out
+    /// at this height and reveal only the panel's part, so the controls collapsing never resizes them.
+    @Entry var playerPanelStableHeight: CGFloat = 0
+}
+
 struct FullScreenPlayerMetadataReturn {
     static let duration = 0.30
 
@@ -109,12 +117,19 @@ struct FullScreenPlayerView: View {
     }
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dismiss) private var dismiss
     @Environment(\.layoutDirection) private var layoutDirection
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
     @Environment(PlaybackModel.self) private var playback: PlaybackModel?
     @Environment(PlaybackPreferences.self) private var preferences: PlaybackPreferences?
+    @Environment(PlayerLyricsModel.self) private var lyrics: PlayerLyricsModel?
     @State private var panel: FullScreenPlayerPanel?
+    @State private var lyricsSelection = LyricsAuxiliarySelection()
+    @State private var controlsAutoHide = LyricsControlsAutoHide()
+    @GestureState private var controlsPressed = false
+    @State private var findLyricsTrack: FindLyricsTrack?
     @State private var queueBadgeVisible = true
     @State private var expandedMetadataHeight: CGFloat = 54
     @State private var mediaFrame = CGRect.null
@@ -135,6 +150,13 @@ struct FullScreenPlayerView: View {
     private static let metadataButtonTrailingInset =
         (metadataButtonHitSize + metadataButtonContentWidth) / 2 - metadataButtonDiameter
     private static let panelButtonSelectionDuration = 0.22
+    private static let controlsCollapseDuration = 0.32
+
+    private struct AutoHideKey: Equatable {
+        let enabled: Bool
+        let pressed: Bool
+        let collapsed: Bool
+    }
 
     var body: some View {
         GeometryReader { proxy in
@@ -143,6 +165,7 @@ struct FullScreenPlayerView: View {
             let artworkReady = resolvedArtworkURL == playback?.item?.artworkURL
             let drag = playerDrag(height: height, contentOrigin: proxy.frame(in: .global).origin)
             content(size: proxy.size, drag: drag)
+                .environment(\.playerPanelStableHeight, height)
                 .coordinateSpace(.named("fullScreenPlayerContent"))
                 .contentShape(.rect)
                 .background {
@@ -154,9 +177,10 @@ struct FullScreenPlayerView: View {
                         .padding(EdgeInsets(top: -insets.top, leading: -insets.leading,
                                             bottom: -insets.bottom, trailing: -insets.trailing))
                 }
+                .environment(\.colorScheme, .dark)
                 .offset(y: hasEntered || reduceMotion ? 0 : height)
                 .offset(y: dragOffset)
-                .gesture(drag, including: panel == .queue ? .subviews : .all)
+                .gesture(drag, including: panel != nil ? .subviews : .all)
                 .onChange(of: isDragging) { _, dragging in
                     guard !dragging, dragAxis != nil else { return }
                     resetDrag(verticalVelocity: 0)
@@ -172,7 +196,18 @@ struct FullScreenPlayerView: View {
         }
         // Clear so the app shows above the player while it is dragged down.
         .presentationBackground(.clear)
-        .environment(\.colorScheme, .dark)
+        .onChange(of: Self.shouldKeepScreenOnForLyrics(
+            enabled: preferences?.keepScreenOnForLyrics == true,
+            panel: panel,
+            isPlaying: playback?.isPlaying == true,
+            isSceneActive: scenePhase == .active,
+            isFindingLyrics: findLyricsTrack != nil
+        ), initial: true) { _, keepScreenOn in
+            UIApplication.shared.isIdleTimerDisabled = keepScreenOn
+        }
+        .onDisappear {
+            UIApplication.shared.isIdleTimerDisabled = false
+        }
         .onChange(of: playback?.item?.trackID) { _, trackID in
             if let pendingTrackSwipe, trackID != pendingTrackSwipe.trackID { returnMetadata() }
         }
@@ -200,6 +235,21 @@ struct FullScreenPlayerView: View {
         }
         .accessibilityIdentifier("fullScreenPlayer")
         .accessibilityAction(.escape) { dismiss() }
+        .sheet(item: $findLyricsTrack) { track in
+            if let lyrics {
+                FindLyricsView(track: track, lyrics: lyrics)
+            }
+        }
+    }
+
+    static func lyricsAreVisible(panel: FullScreenPlayerPanel?, scenePhase: ScenePhase) -> Bool {
+        // A partially revealed Control Center can leave the lyrics visible in an inactive scene.
+        panel == .lyrics && scenePhase != .background
+    }
+
+    static func shouldKeepScreenOnForLyrics(enabled: Bool, panel: FullScreenPlayerPanel?, isPlaying: Bool,
+                                           isSceneActive: Bool, isFindingLyrics: Bool) -> Bool {
+        enabled && panel == .lyrics && isPlaying && isSceneActive && !isFindingLyrics
     }
 
     // A single recognizer lets a drag beginning on the artwork go in either direction.
@@ -277,33 +327,53 @@ struct FullScreenPlayerView: View {
         let maxWidth: CGFloat = wide ? 960 : 560
         let queueInset = 16 + max(size.width - maxWidth, 0) / 2
         let queueInsets = EdgeInsets(top: 0, leading: queueInset, bottom: 0, trailing: wide ? 16 : queueInset)
-        let spacing: CGFloat = wide ? 24 : isQueueReordering ? 0 : short ? 6 : 12
-        let layout = wide ? AnyLayout(HStackLayout(spacing: spacing)) : AnyLayout(VStackLayout(spacing: spacing))
-        let headerDrag: GestureMask = panel == .queue && !isQueueReordering ? .all : .subviews
+        let layout = wide ? AnyLayout(HStackLayout(spacing: 24)) : AnyLayout(VStackLayout(spacing: 0))
+        // Open panels scroll vertically, so only the header and grabber dismiss the player.
+        let headerDrag: GestureMask = panel != nil && !isQueueReordering ? .all : .subviews
+        // Phone Lyrics tucks the controls away after a quiet period; any other state shows them.
+        let autoHideEnabled = !wide && hasEntered && panel == .lyrics && !isQueueReordering
+            && scenePhase == .active && !voiceOverEnabled
+        let controlsCollapsed = autoHideEnabled && controlsAutoHide.collapsed
+        let controlsHidden = isQueueReordering || controlsCollapsed
+        let collapseAnimation: Animation? = reduceMotion
+            ? nil : .timingCurve(0.4, 0, 0.2, 1, duration: Self.controlsCollapseDuration)
 
         return VStack(spacing: 0) {
             grabber
                 .contentShape(.rect)
                 .gesture(drag, including: headerDrag)
             layout {
-                mediaArea(short: short, drag: drag, headerDrag: headerDrag, queueInsets: queueInsets)
+                mediaArea(short: short, drag: drag, headerDrag: headerDrag, queueInsets: queueInsets,
+                          controlsCollapsed: controlsCollapsed) {
+                    controlsAutoHide.reveal(animation: collapseAnimation)
+                }
                 VStack(spacing: short ? 6 : 18) {
                     PlayerProgressBar()
+                        // The quality alert uses the app's appearance to resolve its action tint.
+                        .environment(\.colorScheme, colorScheme)
                         .id(playback?.item?.trackID)
                     transport(short: short)
                     SystemVolumeSlider()
                     secondaryActions
                 }
                 .frame(width: wide ? size.width * 0.4 : nil)
+                // Observe, without consuming, touches on the controls to hold the idle timer.
+                .simultaneousGesture(DragGesture(minimumDistance: 0).updating($controlsPressed) { _, pressed, _ in
+                    pressed = true
+                })
+                .padding(.top, wide ? 0 : short ? 6 : 12)
                 .fixedSize(horizontal: false, vertical: true)
                 .geometryGroup()
                 .offset(y: wide && isQueueReordering && !reduceMotion ? size.height : 0)
-                .frame(height: !wide && isQueueReordering ? 0 : nil, alignment: .topLeading)
-                .opacity(isQueueReordering ? 0 : 1)
-                .allowsHitTesting(!isQueueReordering)
-                .accessibilityHidden(isQueueReordering)
+                .frame(height: !wide && controlsHidden ? 0 : nil, alignment: .topLeading)
+                .opacity(controlsHidden ? 0 : 1)
+                .allowsHitTesting(!controlsHidden)
+                .accessibilityHidden(controlsHidden)
                 .disabled(playback?.hasItem != true)
             }
+        }
+        .task(id: AutoHideKey(enabled: autoHideEnabled, pressed: controlsPressed, collapsed: controlsAutoHide.collapsed)) {
+            await controlsAutoHide.run(enabled: autoHideEnabled, pressed: controlsPressed, animation: collapseAnimation)
         }
         .padding(.horizontal, 16)
         .padding(.bottom, short ? 0 : 12)
@@ -312,7 +382,8 @@ struct FullScreenPlayerView: View {
         .foregroundStyle(.white)
     }
 
-    private func mediaArea(short: Bool, drag: some Gesture, headerDrag: GestureMask, queueInsets: EdgeInsets) -> some View {
+    private func mediaArea(short: Bool, drag: some Gesture, headerDrag: GestureMask, queueInsets: EdgeInsets,
+                           controlsCollapsed: Bool, onShowControls: @escaping () -> Void) -> some View {
         GeometryReader { proxy in
             let size = proxy.size
             let compact = panel != nil
@@ -324,7 +395,8 @@ struct FullScreenPlayerView: View {
 
             ZStack(alignment: .topLeading) {
                 if let panel {
-                    panelContent(panel, queueInsets: queueInsets)
+                    panelContent(panel, queueInsets: queueInsets, controlsCollapsed: controlsCollapsed,
+                                 onShowControls: onShowControls)
                         .frame(height: max(size.height - compactSize - 8, 0), alignment: .top)
                         .clipped()
                         .padding(.leading, panel == .queue ? -queueInsets.leading : 0)
@@ -335,13 +407,14 @@ struct FullScreenPlayerView: View {
                 Color.clear.overlay(alignment: .topLeading) {
                     Button { selectPanel(nil) } label: {
                         artwork(compact: compact)
+                            .frame(width: cover.width, height: cover.height)
+                            .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
                     .allowsHitTesting(compact)
                     .accessibilityHidden(!compact)
                     .accessibilityLabel(Text("close"))
                     .accessibilityIdentifier("fullScreenPlayer.compactArtwork")
-                    .frame(width: cover.width, height: cover.height)
                     .geometryGroup()
                     .simultaneousGesture(drag, including: headerDrag)
                     .offset(x: coverX, y: cover.minY)
@@ -351,10 +424,10 @@ struct FullScreenPlayerView: View {
 
                 if compact {
                     metadata(compact: true)
-                        .padding(.leading, compactSize + 14)
                         .frame(height: compactSize)
                         .contentShape(.rect)
                         .simultaneousGesture(drag, including: headerDrag)
+                        .padding(.leading, compactSize + 14)
                         .transition(metadataTransition(offset: 12, entranceDuration: 0.20))
                         .zIndex(1)
                 } else {
@@ -409,7 +482,7 @@ struct FullScreenPlayerView: View {
     private var grabber: some View {
         Capsule()
             .fill(.white.opacity(0.4))
-            .frame(width: 52, height: 3)
+            .frame(width: 52, height: 4)
             .frame(maxWidth: .infinity)
             .frame(height: 24)
             .accessibilityHidden(true)
@@ -418,6 +491,7 @@ struct FullScreenPlayerView: View {
     private func artwork(compact: Bool) -> some View {
         FullScreenPlayerArtwork(url: playback?.item?.artworkURL, compact: compact,
                                 blendArtwork: preferences?.blendArtworkDuringCrossfade ?? true,
+                                isEntering: !hasEntered,
                                 transition: playback?.snapshot.artworkTransition) { url in
             if !hasEntered { resolvedArtworkURL = url }
         }
@@ -445,8 +519,7 @@ struct FullScreenPlayerView: View {
                         .disabled(true)
                         .transition(.opacity)
                 }
-                circleButton("ellipsis", label: "player_more", alignment: compact ? .center : .leading)
-                    .disabled(true)
+                overflowMenu(alignment: compact ? .center : .leading)
             }
         }
         // Align the visible overflow icon, including its touch-target inset, to the trailing edge.
@@ -501,7 +574,7 @@ struct FullScreenPlayerView: View {
         let outputSymbol = airPlayOutput?.symbol
         return HStack(spacing: 0) {
             panelButton(.lyrics)
-            RoutePickerButton()
+            RoutePickerButton(isAirPlayActive: airPlayOutput != nil)
                 .frame(width: 44, height: 44)
                 .scaleEffect(1.1)
                 // Keep the native picker tappable while the app draws the active icon.
@@ -510,6 +583,7 @@ struct FullScreenPlayerView: View {
                     if let outputSymbol {
                         Image(systemName: outputSymbol)
                             .font(.title2.weight(.semibold))
+                            .foregroundStyle(AirmedyColors.primaryColor)
                             .allowsHitTesting(false)
                             .accessibilityHidden(true)
                     }
@@ -519,13 +593,13 @@ struct FullScreenPlayerView: View {
             panelButton(.queue)
         }
         .overlay(alignment: .bottom) {
-            if let airPlayOutput {
+            if let outputName = airPlayOutput?.name {
                 HStack(spacing: 4) {
                     Text(verbatim: UIDevice.current.localizedModel)
                         .fixedSize(horizontal: true, vertical: false)
                     Image(systemName: "arrow.forward")
                         .accessibilityHidden(true)
-                    Text(verbatim: airPlayOutput.name)
+                    Text(verbatim: outputName)
                         .lineLimit(1)
                         .truncationMode(.tail)
                 }
@@ -548,8 +622,8 @@ struct FullScreenPlayerView: View {
 
     private func refreshAirPlayOutput() {
         airPlayOutput = AVAudioSession.sharedInstance().currentRoute.outputs
-            .first(where: { $0.portType == .airPlay })
-            .flatMap { PlayerAirPlayOutput(portName: $0.portName) }
+            .compactMap { PlayerAirPlayOutput(portType: $0.portType, portName: $0.portName) }
+            .first
     }
 
     private func panelButton(_ target: FullScreenPlayerPanel) -> some View {
@@ -593,32 +667,39 @@ struct FullScreenPlayerView: View {
         }
     }
 
-    private func panelContent(_ panel: FullScreenPlayerPanel, queueInsets: EdgeInsets) -> some View {
+    private func panelContent(_ panel: FullScreenPlayerPanel, queueInsets: EdgeInsets, controlsCollapsed: Bool,
+                              onShowControls: @escaping () -> Void) -> some View {
         let queue = playback?.snapshot.queue ?? PlaybackSnapshot.Queue()
         return VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                Text(panel.title)
-                    .font(.headline)
-                    .accessibilityAddTraits(.isHeader)
-                Spacer()
-                if panel == .queue {
+            // Lyrics has no header; its language picker floats in the panel's bottom corner.
+            if panel == .queue {
+                HStack(spacing: 8) {
+                    Text(panel.title)
+                        .font(.headline)
+                        .accessibilityAddTraits(.isHeader)
+                    Spacer()
                     toggleButton("shuffle", active: queue.shuffle, label: "player_shuffle") { playback?.toggleShuffle() }
                         .accessibilityIdentifier("fullScreenPlayer.shuffle")
                     toggleButton(queue.repeatMode == .one ? "repeat.1" : "repeat", active: queue.repeatMode != .off,
                                  label: repeatLabel(queue.repeatMode)) { playback?.cycleRepeatMode() }
                         .accessibilityIdentifier("fullScreenPlayer.repeat")
                 }
+                .padding(.leading, queueInsets.leading)
+                .padding(.trailing, queueInsets.trailing)
             }
-            .padding(.leading, panel == .queue ? queueInsets.leading : 0)
-            .padding(.trailing, panel == .queue ? queueInsets.trailing : 0)
+            if panel == .lyrics, let playback, let lyrics {
+                PlayerLyricsPanel(lyrics: lyrics, playback: playback, selection: $lyricsSelection,
+                                  isVisible: Self.lyricsAreVisible(panel: self.panel, scenePhase: scenePhase),
+                                  showsControlsButton: controlsCollapsed, onShowControls: onShowControls)
+            }
             if panel == .queue, let playback {
                 PlayerQueuePanel(playback: playback, queue: queue, entries: playback.queueEntries,
-                                 isPlaying: playback.isPlaying, rowInsets: queueInsets) { dragging in
+                                 isPlaying: playback.isPlaying, rowInsets: queueInsets, onReorderDragChanged: { dragging in
                     guard panel == self.panel else { return }
                     withAnimation(reduceMotion ? nil : .timingCurve(0.4, 0, 0.2, 1, duration: 0.28)) {
                         isQueueReordering = dragging
                     }
-                }
+                }, isReordering: isQueueReordering)
             }
         }
         .frame(maxHeight: .infinity, alignment: .topLeading)
@@ -652,6 +733,38 @@ struct FullScreenPlayerView: View {
         .accessibilityAddTraits(active ? .isSelected : [])
     }
 
+    /// Track actions for the current item; Find Lyrics is the only one so far.
+    private func overflowMenu(alignment: Alignment) -> some View {
+        Menu {
+            Button {
+                guard let item = playback?.item else { return }
+                findLyricsTrack = FindLyricsTrack(
+                    id: item.trackID, title: item.title,
+                    artist: item.artist.split(separator: ",", maxSplits: 1).first
+                        .map { $0.trimmingCharacters(in: .whitespaces) } ?? item.artist,
+                    durationSeconds: (playback?.snapshot.duration).flatMap { $0 > 0 ? $0 : nil } ?? item.durationHint)
+            } label: {
+                Label("track_context_find_lyrics", systemImage: "magnifyingglass")
+            }
+            .accessibilityIdentifier("fullScreenPlayer.findLyrics")
+        } label: {
+            circleButtonLabel("ellipsis", alignment: alignment)
+        }
+        .disabled(playback?.item == nil || lyrics == nil)
+        .accessibilityLabel(Text("player_more"))
+        .accessibilityIdentifier("fullScreenPlayer.more")
+    }
+
+    private func circleButtonLabel(_ symbol: String, alignment: Alignment) -> some View {
+        Image(systemName: symbol)
+            .font(.body.weight(.semibold))
+            .frame(width: Self.metadataButtonDiameter, height: Self.metadataButtonDiameter)
+            .background(.white.opacity(0.15), in: .circle)
+            .frame(width: Self.metadataButtonContentWidth, alignment: alignment)
+            .frame(width: Self.metadataButtonHitSize, height: Self.metadataButtonHitSize)
+            .contentShape(.rect)
+    }
+
     private func circleButton(_ symbol: String, label: LocalizedStringResource, alignment: Alignment) -> some View {
         Button {} label: {
             Image(systemName: symbol)
@@ -672,6 +785,7 @@ struct FullScreenPlayerView: View {
 /// position and seeks once on release, so audio does not stutter mid-drag.
 private struct PlayerProgressBar: View {
     @Environment(PlaybackModel.self) private var playback: PlaybackModel?
+    @Environment(PlaybackPreferences.self) private var preferences: PlaybackPreferences?
     @State private var scrubbing: Double?
 
     var body: some View {
@@ -696,12 +810,20 @@ private struct PlayerProgressBar: View {
                 HStack {
                     Text(verbatim: Self.format(position))
                         .modifier(PlayerSliderFeedback(progress: progress, edge: .leading, verticalOffset: 4))
-                    Spacer()
+                        .padding(.bottom, 8)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityHidden(true)
+                    if preferences?.showQualityBadge != false, let quality = playback?.item?.audioQuality {
+                        PlayerQualityBadge(quality: quality)
+                    }
                     Text(verbatim: duration > 0 ? Self.format(duration) : "--:--")
                         .modifier(PlayerSliderFeedback(progress: progress, edge: .trailing, verticalOffset: 4))
+                        .padding(.bottom, 8)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                        .accessibilityHidden(true)
                 }
                 .font(.caption2.monospacedDigit().weight(.medium))
-                .accessibilityHidden(true)
+                .frame(minHeight: 28)
             }
         }
     }
@@ -718,17 +840,70 @@ private struct PlayerProgressBar: View {
     }
 }
 
+private struct PlayerQualityBadge: View {
+    let quality: PlaybackItem.AudioQuality
+
+    @Environment(\.locale) private var locale
+    @State private var showsDetails = false
+
+    var body: some View {
+        let (title, symbol) = switch quality.tier {
+        case .lossless: (LocalizedStringKey("track_info_quality_lossless"), "waveform")
+        case .hiRes: (LocalizedStringKey("track_info_quality_hi_res"), "bolt.fill")
+        case .dsd: (LocalizedStringKey("track_info_quality_dsd"), "crown.fill")
+        }
+        Button { showsDetails = true } label: {
+            Label(title, systemImage: symbol)
+                .font(.caption2.weight(.medium))
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3)
+                .foregroundStyle(.white.opacity(0.8))
+                .background(.white.opacity(0.12), in: .rect(cornerRadius: 6))
+                .padding(.bottom, 8)
+                .frame(minHeight: 28)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("fullScreenPlayer.qualityBadge")
+        .alert(title, isPresented: $showsDetails) {
+            Button("ok", role: .cancel) {}
+        } message: {
+            Text(verbatim: details)
+        }
+        .tint(Color.primary)
+    }
+
+    private var details: String {
+        var lines: [String] = []
+        if let sampleRate = quality.sampleRate {
+            let rate = (Double(sampleRate) / 1_000).formatted(.number.precision(.fractionLength(0...3)).locale(locale))
+            lines.append(String(localized: "track_info_sample_rate", locale: locale) + ": \(rate) kHz")
+        }
+        if let bitDepth = quality.bitDepth {
+            lines.append(String(localized: "track_info_bit_depth", locale: locale) + ": \(bitDepth)")
+        }
+        if !quality.codec.isEmpty {
+            lines.append(String(localized: "track_info_codec", locale: locale) + ": \(quality.codec)")
+        }
+        return lines.joined(separator: "\n")
+    }
+}
+
 /// AirPlay and Bluetooth output picker.
 private struct RoutePickerButton: UIViewRepresentable {
+    let isAirPlayActive: Bool
+
     func makeUIView(context: Context) -> AVRoutePickerView {
         let view = AVRoutePickerView()
-        view.tintColor = UIColor.white.withAlphaComponent(0.7)
-        view.activeTintColor = UIColor(AirmedyColors.primaryColor)
         view.prioritizesVideoDevices = false
         return view
     }
 
-    func updateUIView(_ uiView: AVRoutePickerView, context: Context) {}
+    func updateUIView(_ uiView: AVRoutePickerView, context: Context) {
+        let tint = isAirPlayActive ? UIColor(AirmedyColors.primaryColor) : UIColor.white.withAlphaComponent(0.7)
+        uiView.tintColor = tint
+        uiView.activeTintColor = tint
+    }
 }
 
 #Preview {

@@ -104,6 +104,9 @@ jobs:
         working-directory: mobile
         run: ./gradlew :androidApp:assembleDevDebug -Pandroid.injected.build.abi=arm64-v8a
 
+      - name: Fetch Lua
+        run: bash scripts/fetch-lua.sh mobile
+
       - name: Upload debug APK
         if: steps.vars.outputs.variant == 'debug' || steps.vars.outputs.variant == 'both'
         uses: actions/upload-artifact@v4

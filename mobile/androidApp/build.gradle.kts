@@ -75,7 +75,7 @@ val subsetMaterialSymbolsFont =
     }
 
 val lyricsPluginAssets = tasks.register<Sync>("lyricsPluginAssets") {
-    from(rootProject.file("../Airmedy/Resources/LyricsPlugins.bundle"))
+    from(rootProject.file("../plugins/LyricsPlugins.bundle"))
     include("*/plugin.json", "*/main.lua")
     into(layout.buildDirectory.dir("generated/lyricsPluginAssets/lyrics-plugins"))
 }
@@ -83,7 +83,7 @@ val lyricsPluginAssets = tasks.register<Sync>("lyricsPluginAssets") {
 tasks.named("preBuild") { dependsOn(subsetMaterialSymbolsFont, lyricsPluginAssets) }
 
 tasks.withType<Test>().configureEach {
-    systemProperty("airmedy.lyrics.bundle", rootProject.file("../Airmedy/Resources/LyricsPlugins.bundle").absolutePath)
+    systemProperty("airmedy.lyrics.bundle", rootProject.file("../plugins/LyricsPlugins.bundle").absolutePath)
     providers.gradleProperty("lyricsHostLibrary").orNull?.let {
         systemProperty("airmedy.lyrics.hostLibrary", rootProject.file(it).absolutePath)
     }

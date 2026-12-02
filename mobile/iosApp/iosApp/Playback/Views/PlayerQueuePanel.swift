@@ -15,6 +15,29 @@ struct PlayerQueueDragGeometry {
         return min(max((below - above) / edge, -1), 1) * 520
     }
 
+    /// The table's height and bottom inset inside a viewport `visible` tall. The table is at
+    /// least the player's `stable` height; the inset ends the scroll range where the panel at its
+    /// `resting` height ends, which a reorder keeps while the panel grows.
+    static func tableLayout(visible: CGFloat, resting: CGFloat, stable: CGFloat) -> (height: CGFloat, bottomInset: CGFloat) {
+        let height = max(visible, resting, stable)
+        return (height, max(0, height - resting))
+    }
+
+    /// The content offset that brings a dropped row back inside a panel `visible` tall, or nil when
+    /// it is already there. A drop near the end can land where the returning controls will cover it.
+    static func revealOffset(rowMinY: CGFloat, rowMaxY: CGFloat, offset: CGFloat, visible: CGFloat) -> CGFloat? {
+        if rowMaxY > offset + visible { return max(0, min(rowMinY, rowMaxY - visible)) }
+        if rowMinY < offset { return max(0, rowMinY) }
+        return nil
+    }
+
+    /// Whether the panel's current height is its resting height. A reorder holds the previous one;
+    /// after the drop it is kept until the growing panel has shrunk back.
+    static func panelIsAtRest(visible: CGFloat, resting: CGFloat, holding: Bool, returning: Bool) -> Bool {
+        if holding { return false }
+        return !returning || visible <= resting + 0.5
+    }
+
     static func canMove(from source: Int, to target: Int, centerY: CGFloat, targetMidY: CGFloat,
                         scrollSpeed: CGFloat) -> Bool {
         if target < source { return scrollSpeed <= 0 && centerY <= targetMidY }
@@ -27,6 +50,7 @@ struct PlayerQueuePanel: UIViewRepresentable {
     @Environment(\.locale) private var locale
     @Environment(\.layoutDirection) private var layoutDirection
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.playerPanelStableHeight) private var stableHeight
     @ScaledMetric(relativeTo: .subheadline) private var rowTextHeight: CGFloat = 38
 
     let playback: PlaybackModel
@@ -35,6 +59,8 @@ struct PlayerQueuePanel: UIViewRepresentable {
     let isPlaying: Bool
     let rowInsets: EdgeInsets
     let onReorderDragChanged: (Bool) -> Void
+    /// While a row is dragged the controls collapse and the panel grows; the list keeps its layout.
+    var isReordering = false
 
     private var rowHeight: CGFloat { max(44, ceil(rowTextHeight)) + 8 }
 
@@ -61,6 +87,8 @@ struct PlayerQueuePanel: UIViewRepresentable {
     func updateUIView(_ viewport: Viewport, context: Context) {
         let table = viewport.table
         table.semanticContentAttribute = layoutDirection == .rightToLeft ? .forceRightToLeft : .forceLeftToRight
+        viewport.stableHeight = stableHeight
+        viewport.holdsRestingHeight = isReordering
         context.coordinator.update(self, in: table)
     }
 
@@ -71,14 +99,52 @@ struct PlayerQueuePanel: UIViewRepresentable {
     final class Viewport: UIView {
         static let rowSlideKey = "queueRowSlide"
         let table = UITableView(frame: .zero, style: .plain)
+        /// The player's height. The table always lays out at least this tall and the viewport
+        /// clips it, so the panel growing during a reorder only reveals more rows.
+        var stableHeight: CGFloat = 0 {
+            didSet {
+                guard stableHeight != oldValue else { return }
+                returningToRest = false
+                setNeedsLayout()
+            }
+        }
+        /// Keeps the scroll range of the panel's height with the controls shown.
+        var holdsRestingHeight = false {
+            didSet {
+                guard holdsRestingHeight != oldValue else { return }
+                // The panel shrinks back over several frames; a shorter inset on the way would clamp
+                // the scroll offset and push the dropped rows below the panel.
+                if !holdsRestingHeight { returningToRest = true }
+                setNeedsLayout()
+            }
+        }
+        private(set) var restingHeight: CGFloat = 0
+        private var returningToRest = false
 
         override init(frame: CGRect) {
             super.init(frame: frame)
             clipsToBounds = true
             table.frame = bounds
-            table.autoresizingMask = [.flexibleWidth, .flexibleHeight]
             table.estimatedRowHeight = 0
             addSubview(table)
+        }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            if restingHeight == 0 || PlayerQueueDragGeometry.panelIsAtRest(
+                visible: bounds.height, resting: restingHeight, holding: holdsRestingHeight, returning: returningToRest
+            ) {
+                returningToRest = false
+                restingHeight = bounds.height
+            }
+            let layout = PlayerQueueDragGeometry.tableLayout(visible: bounds.height, resting: restingHeight,
+                                                             stable: stableHeight)
+            let frame = CGRect(x: 0, y: 0, width: bounds.width, height: layout.height)
+            if table.frame != frame { table.frame = frame }
+            if table.contentInset.bottom != layout.bottomInset {
+                table.contentInset.bottom = layout.bottomInset
+                table.verticalScrollIndicatorInsets.bottom = layout.bottomInset
+            }
         }
 
         required init?(coder: NSCoder) { nil }
@@ -298,9 +364,11 @@ struct PlayerQueuePanel: UIViewRepresentable {
 
         @objc private func scrollDrag(_ link: CADisplayLink) {
             guard let table = dragTable, let drag else { return }
-            let speed = PlayerQueueDragGeometry.scrollSpeed(touchY: drag.touchY, height: table.bounds.height)
+            let speed = PlayerQueueDragGeometry.scrollSpeed(touchY: drag.touchY,
+                                                            height: table.superview?.bounds.height ?? table.bounds.height)
             if speed != 0 {
-                let bottom = max(0, table.contentSize.height - table.bounds.height)
+                // The bottom inset hides the table's part below the panel at rest.
+                let bottom = max(0, table.contentSize.height + table.contentInset.bottom - table.bounds.height)
                 let y = table.contentOffset.y + speed * (link.targetTimestamp - link.timestamp)
                 let offset = min(max(y, 0), bottom)
                 if offset != table.contentOffset.y {
@@ -343,7 +411,27 @@ struct PlayerQueuePanel: UIViewRepresentable {
             }
             let row = committed ? drag.destination : drag.source
             table.cellForRow(at: row)?.contentView.alpha = 1
+            revealDroppedRow(row, in: table)
             panel.onReorderDragChanged(false)
+        }
+
+        /// Scrolls the dropped row into the panel's resting area while the controls slide back up.
+        private func revealDroppedRow(_ row: IndexPath, in table: UITableView) {
+            guard let viewport = table.superview as? Viewport, viewport.restingHeight > 0 else { return }
+            let rect = table.rectForRow(at: row)
+            guard let target = PlayerQueueDragGeometry.revealOffset(
+                rowMinY: rect.minY, rowMaxY: rect.maxY, offset: table.contentOffset.y, visible: viewport.restingHeight
+            ) else { return }
+            let offset = CGPoint(x: table.contentOffset.x, y: target)
+            guard !panel.reduceMotion else {
+                table.contentOffset = offset
+                return
+            }
+            // Matches the controls' return in FullScreenPlayerView.
+            let timing = UICubicTimingParameters(controlPoint1: CGPoint(x: 0.4, y: 0), controlPoint2: CGPoint(x: 0.2, y: 1))
+            let animator = UIViewPropertyAnimator(duration: 0.28, timingParameters: timing)
+            animator.addAnimations { table.contentOffset = offset }
+            animator.startAnimation()
         }
 
         func stopReordering() {

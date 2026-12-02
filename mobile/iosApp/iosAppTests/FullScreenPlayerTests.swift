@@ -1,3 +1,4 @@
+import AVFAudio
 import UIKit
 import XCTest
 @testable import Airmedy
@@ -36,6 +37,58 @@ final class FullScreenPlayerTests: XCTestCase {
         XCTAssertFalse(placeholder.isHidden)
     }
 
+    @MainActor
+    func testOpeningArtworkResumesTheOutgoingCoverAtTheElapsedPoint() throws {
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: 4, height: 4))
+        let first = try XCTUnwrap(renderer.image { _ in }.cgImage)
+        let second = try XCTUnwrap(renderer.image { _ in }.cgImage)
+        let view = FullScreenArtworkView(frame: CGRect(x: 0, y: 0, width: 300, height: 300))
+        let cover = try XCTUnwrap(view.subviews.first)
+        let picture = try XCTUnwrap(cover.subviews.first as? UIImageView)
+        let placeholder = try XCTUnwrap(cover.subviews.last as? UIImageView)
+        let blend = FullScreenArtworkView.EntryBlend(image: first, elapsed: 2, duration: 4)
+
+        view.setArtwork(nil, allowsBlend: true, duration: 4, isResolved: false)
+        let before = CACurrentMediaTime()
+        view.setArtwork(second, allowsBlend: true, duration: 4, entryBlend: blend)
+        let after = CACurrentMediaTime()
+
+        XCTAssertTrue(picture.image?.cgImage === second)
+        XCTAssertTrue(placeholder.isHidden)
+        XCTAssertNil(cover.layer.animation(forKey: kCATransition))
+        let outgoing = try XCTUnwrap(cover.subviews.dropFirst().first as? UIImageView)
+        XCTAssertTrue(outgoing.image?.cgImage === first)
+        let fade = try XCTUnwrap(outgoing.layer.animation(forKey: "opacity"))
+        XCTAssertEqual(fade.duration, 4)
+        XCTAssertGreaterThanOrEqual(fade.beginTime + 2, before)
+        XCTAssertLessThanOrEqual(fade.beginTime + 2, after)
+
+        view.setArtwork(second, allowsBlend: false, duration: 4, entryBlend: blend)
+        XCTAssertNil(outgoing.superview)
+        XCTAssertTrue(picture.image?.cgImage === second)
+    }
+
+    @MainActor
+    func testOpeningArtworkShowsIncomingCoverWhenTheOutgoingCoverOrBlendIsGone() throws {
+        let image = try XCTUnwrap(UIGraphicsImageRenderer(size: CGSize(width: 4, height: 4)).image { _ in }.cgImage)
+        let expired = FullScreenArtworkView.EntryBlend(image: image, elapsed: 4, duration: 4)
+
+        for blend in [nil, expired] {
+            let view = FullScreenArtworkView(frame: .zero)
+            let cover = try XCTUnwrap(view.subviews.first)
+            let picture = try XCTUnwrap(cover.subviews.first as? UIImageView)
+            let placeholder = try XCTUnwrap(cover.subviews.last as? UIImageView)
+
+            view.setArtwork(nil, allowsBlend: true, duration: 4, isResolved: false)
+            view.setArtwork(image, allowsBlend: true, duration: 4, entryBlend: blend)
+
+            XCTAssertEqual(cover.subviews.count, 2)
+            XCTAssertNil(cover.layer.animation(forKey: kCATransition))
+            XCTAssertTrue(picture.image?.cgImage === image)
+            XCTAssertTrue(placeholder.isHidden)
+        }
+    }
+
     func testTransportTapStaysInsideTheButtonTarget() {
         XCTAssertTrue(TransportTapStyle.containsTap(at: CGPoint(x: 22, y: 22)))
         XCTAssertTrue(TransportTapStyle.containsTap(at: CGPoint(x: 43, y: 43)))
@@ -61,16 +114,24 @@ final class FullScreenPlayerTests: XCTestCase {
             ("HomePod", "homepod")
         ]
         for (name, symbol) in routes {
-            XCTAssertEqual(PlayerAirPlayOutput(portName: name)?.symbol, symbol, name)
+            XCTAssertEqual(PlayerAirPlayOutput(portType: .airPlay, portName: name)?.symbol, symbol, name)
             XCTAssertNotNil(UIImage(systemName: symbol), name)
         }
     }
 
-    func testAirPlayOutputRequiresADeviceNameAndUsesTheNativeIconForUnknownModels() throws {
-        XCTAssertNil(PlayerAirPlayOutput(portName: "AirPlay"))
-        XCTAssertNil(PlayerAirPlayOutput(portName: " airplay\n"))
-        XCTAssertNil(PlayerAirPlayOutput(portName: " "))
-        let output = try XCTUnwrap(PlayerAirPlayOutput(portName: "Living Room"))
+    func testNonAirPlayRoutesStayInactiveEvenWithAnAirPlayDeviceName() {
+        for portType in [AVAudioSession.Port.bluetoothA2DP, .bluetoothLE, .bluetoothHFP, .headphones, .builtInSpeaker] {
+            XCTAssertNil(PlayerAirPlayOutput(portType: portType, portName: "HomePod"), portType.rawValue)
+        }
+    }
+
+    func testAirPlayWithoutADestinationNameKeepsTheNativeIcon() throws {
+        for name in ["AirPlay", " airplay\n", " "] {
+            let output = try XCTUnwrap(PlayerAirPlayOutput(portType: .airPlay, portName: name))
+            XCTAssertNil(output.name)
+            XCTAssertNil(output.symbol)
+        }
+        let output = try XCTUnwrap(PlayerAirPlayOutput(portType: .airPlay, portName: "Living Room"))
         XCTAssertEqual(output.name, "Living Room")
         XCTAssertNil(output.symbol)
     }
@@ -86,6 +147,39 @@ final class FullScreenPlayerTests: XCTestCase {
     func testSwitchingPanelsKeepsASelection() {
         XCTAssertEqual(FullScreenPlayerPanel.lyrics.toggled(from: .queue), .lyrics)
         XCTAssertEqual(FullScreenPlayerPanel.queue.toggled(from: .lyrics), .queue)
+    }
+
+    @MainActor
+    func testLyricsStayVisibleDuringTemporarySceneInactivity() {
+        XCTAssertTrue(FullScreenPlayerView.lyricsAreVisible(panel: .lyrics, scenePhase: .active))
+        XCTAssertTrue(FullScreenPlayerView.lyricsAreVisible(panel: .lyrics, scenePhase: .inactive))
+        XCTAssertFalse(FullScreenPlayerView.lyricsAreVisible(panel: .lyrics, scenePhase: .background))
+        XCTAssertFalse(FullScreenPlayerView.lyricsAreVisible(panel: .queue, scenePhase: .inactive))
+        XCTAssertFalse(FullScreenPlayerView.lyricsAreVisible(panel: nil, scenePhase: .inactive))
+    }
+
+    @MainActor
+    func testMetadataMarqueeKeepsScrollingDuringTemporarySceneInactivity() {
+        XCTAssertFalse(PlayerMarqueeText.pausesAnimation(in: .active))
+        XCTAssertFalse(PlayerMarqueeText.pausesAnimation(in: .inactive))
+        XCTAssertTrue(PlayerMarqueeText.pausesAnimation(in: .background))
+    }
+
+    @MainActor
+    func testKeepScreenOnRequiresPlayingLyricsInTheForeground() {
+        func keepsScreenOn(enabled: Bool = true, panel: FullScreenPlayerPanel? = .lyrics,
+                           isPlaying: Bool = true, isSceneActive: Bool = true, isFindingLyrics: Bool = false) -> Bool {
+            FullScreenPlayerView.shouldKeepScreenOnForLyrics(enabled: enabled, panel: panel, isPlaying: isPlaying,
+                                                            isSceneActive: isSceneActive, isFindingLyrics: isFindingLyrics)
+        }
+
+        XCTAssertTrue(keepsScreenOn())
+        XCTAssertFalse(keepsScreenOn(enabled: false))
+        XCTAssertFalse(keepsScreenOn(panel: nil))
+        XCTAssertFalse(keepsScreenOn(panel: .queue))
+        XCTAssertFalse(keepsScreenOn(isPlaying: false))
+        XCTAssertFalse(keepsScreenOn(isSceneActive: false))
+        XCTAssertFalse(keepsScreenOn(isFindingLyrics: true))
     }
 
     @MainActor
@@ -142,6 +236,35 @@ final class FullScreenPlayerTests: XCTestCase {
         XCTAssertEqual(below.maxY, viewport.maxY)
         XCTAssertEqual(above.width, row.width)
         XCTAssertEqual(below.width, row.width)
+    }
+
+    func testQueueReorderKeepsTheTableLayoutWhileThePanelGrows() {
+        // At rest the 420 pt panel clips an 874 pt table whose inset ends scrolling at the panel's end.
+        let resting = PlayerQueueDragGeometry.tableLayout(visible: 420, resting: 420, stable: 874)
+        XCTAssertEqual(resting.height, 874)
+        XCTAssertEqual(resting.bottomInset, 454)
+
+        // Collapsing the controls grows the panel to 640 pt without resizing the table or its range.
+        let reordering = PlayerQueueDragGeometry.tableLayout(visible: 640, resting: 420, stable: 874)
+        XCTAssertEqual(reordering.height, resting.height)
+        XCTAssertEqual(reordering.bottomInset, resting.bottomInset)
+
+        XCTAssertEqual(PlayerQueueDragGeometry.tableLayout(visible: 420, resting: 420, stable: 0).bottomInset, 0)
+    }
+
+    func testQueueKeepsItsRestingHeightUntilThePanelShrinksBackAfterADrop() {
+        XCTAssertFalse(PlayerQueueDragGeometry.panelIsAtRest(visible: 640, resting: 420, holding: true, returning: false))
+        // Frames of the panel shrinking after the drop must not shorten the scroll range.
+        XCTAssertFalse(PlayerQueueDragGeometry.panelIsAtRest(visible: 600, resting: 420, holding: false, returning: true))
+        XCTAssertTrue(PlayerQueueDragGeometry.panelIsAtRest(visible: 420, resting: 420, holding: false, returning: true))
+        XCTAssertTrue(PlayerQueueDragGeometry.panelIsAtRest(visible: 500, resting: 420, holding: false, returning: false))
+    }
+
+    func testDroppedRowBelowTheRestingPanelScrollsBackIntoView() {
+        // Dropped at 560-612 while the grown panel showed it; the 420 pt panel at offset 100 ends at 520.
+        XCTAssertEqual(PlayerQueueDragGeometry.revealOffset(rowMinY: 560, rowMaxY: 612, offset: 100, visible: 420), 192)
+        XCTAssertNil(PlayerQueueDragGeometry.revealOffset(rowMinY: 200, rowMaxY: 252, offset: 100, visible: 420))
+        XCTAssertEqual(PlayerQueueDragGeometry.revealOffset(rowMinY: 40, rowMaxY: 92, offset: 100, visible: 420), 40)
     }
 
     func testQueueDragOnlyAutoscrollsNearTheVerticalEdges() {

@@ -9,6 +9,7 @@ on:
       - 'Airmedy.xcodeproj/**'
       - 'AppIcon.icon/**'
       - 'Packages/**'
+      - 'plugins/**'
       - 'scripts/build-*.sh'
       - 'scripts/fetch-*.sh'
       - 'scripts/setup-sfb.sh'

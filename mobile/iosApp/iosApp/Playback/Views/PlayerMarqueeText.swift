@@ -38,12 +38,17 @@ struct PlayerMarqueeText: View {
             .lineLimit(1)
     }
 
+    static func pausesAnimation(in scenePhase: ScenePhase) -> Bool {
+        // Control Center can leave the player visible while the scene is inactive.
+        scenePhase == .background
+    }
+
     private func marquee(width: CGFloat) -> some View {
         let gap: CGFloat = 28
         let travel = textWidth + gap
         let speed: CGFloat = 30
         let cycle = 1.25 + travel / speed
-        return TimelineView(.animation(paused: scenePhase != .active)) { timeline in
+        return TimelineView(.animation(paused: Self.pausesAnimation(in: scenePhase))) { timeline in
             let elapsed = max(timeline.date.timeIntervalSince(start), 0)
             let position = max(CGFloat(elapsed).truncatingRemainder(dividingBy: cycle) - 1.25, 0) * speed
             HStack(spacing: gap) {

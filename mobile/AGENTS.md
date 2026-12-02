@@ -51,13 +51,19 @@ only presentation. Romanization comes from lyric content. Android advertises ext
 in the sync hello so current desktops can preserve those lyric formats in snapshots.
 
 Lyrics plugin management and lookup live in the shared `LyricsPluginService`.
-Android owns ZIP and file I/O, DataStore, Lua JNI and HTTP. Its build packages the
-macOS plugin bundle and compiles the shared `NativeLua` sandbox. Provider metadata
+Android owns ZIP and file I/O, DataStore, Lua JNI and HTTP. Its build packages
+the root `plugins/LyricsPlugins.bundle` and compiles the `mobile/NativeLua` sandbox. Provider metadata
 includes the optional manifest `version` for display in Settings. Keep
 `host.request` behavior aligned across the Swift and Android HTTP adapters. Both automatic
 playback lookup and Find Lyrics use this service.
 Android prepares the returned content through the shared parser and persists
 the chosen variant with its explicit format and credit.
+On iOS, Swift adapters implement the same `LyricsPluginStore` and
+`LyricsPluginSettings` ports. Android and iOS share `mobile/NativeLua` (C bridge;
+Lua sources fetched by `scripts/fetch-lua.sh mobile`). Bundled plugins come from
+the root `plugins/` folder, shared by macOS, Android and iOS. Apart from `plugins/`
+and root `scripts/`, mobile builds must not reference macOS packages or resources. See
+`catalog/ios-lyrics-plugins/README.md`.
 
 Update notices use the shared `AppReleaseSource` and `UpdateNoticeStore` ports
 and `CheckForAppUpdate` use case. Android owns GitHub HTTP access, DataStore

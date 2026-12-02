@@ -14,10 +14,46 @@ struct PlaybackItem: Equatable, Sendable {
     /// The desktop's duration in seconds; the decoder's length wins once loaded.
     let durationHint: Double
     let loudness: Loudness?
+    let audioQuality: AudioQuality?
 
     struct Loudness: Equatable, Sendable {
         let lufs: Float
         let truePeak: Float
+    }
+
+    struct AudioQuality: Equatable, Sendable {
+        enum Tier: Sendable {
+            case lossless, hiRes, dsd
+        }
+
+        let tier: Tier
+        let sampleRate: Int?
+        let bitDepth: Int?
+        let codec: String
+
+        init?(document: [String: Any]?) {
+            let format = (document?["format"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            codec = (document?["codec"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+            sampleRate = Self.positiveInteger(document?["sample_rate"])
+            bitDepth = Self.positiveInteger(document?["bit_depth"])
+
+            switch format {
+            case "dsf", "dff":
+                tier = .dsd
+            case "flac", "wav", "aiff", "ape", "wv", "m4a", "mp4":
+                guard (format != "m4a" && format != "mp4") || codec == "ALAC" else { return nil }
+                tier = (bitDepth ?? 0) > 16 || (sampleRate ?? 0) > 48_000 ? .hiRes : .lossless
+            default:
+                return nil
+            }
+        }
+
+        private static func positiveInteger(_ value: Any?) -> Int? {
+            guard let value = playbackDouble(value), let integer = Int(exactly: value.rounded(.towardZero)), integer > 0 else {
+                return nil
+            }
+            return integer
+        }
     }
 }
 
@@ -78,7 +114,8 @@ extension IOSLibrarySyncStore: PlaybackLibrary {
             audioURL: filesDirectory.appendingPathComponent(audioPath),
             artworkURL: cachedPath(row["artworkPath"]?.string).map { filesDirectory.appendingPathComponent($0) },
             durationHint: playbackDouble(document?["duration"]) ?? 0,
-            loudness: loudness(row["analysisJson"]?.string))
+            loudness: loudness(row["analysisJson"]?.string),
+            audioQuality: PlaybackItem.AudioQuality(document: document))
     }
 
     func availableTrackIDs(_ trackIDs: [String]) throws -> Set<String> {

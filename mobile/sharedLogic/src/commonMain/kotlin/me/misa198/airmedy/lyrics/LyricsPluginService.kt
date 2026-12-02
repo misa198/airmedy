@@ -12,6 +12,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 
 @Serializable
 enum class LyricsFormat { TTML, LQE, LYS, YRC, QRC, SPL, LRC, LYL, PLAIN_TEXT }
@@ -35,8 +36,26 @@ data class LyricsPluginPreferences(
 
     fun completeFormats(): LyricsPluginPreferences = copy(formats = (formats + LyricsFormat.entries).distinct())
 
+    /** The stored JSON form read back by [decode]. */
+    fun encode(): String = StorageJson.encodeToString(serializer(), this)
+
     companion object {
         val bundledIds: List<String> = listOf("lrc-red", "lrclib")
+
+        private val StorageJson = Json { ignoreUnknownKeys = true }
+
+        /**
+         * Saved preferences, or the defaults when nothing was saved. Without saved JSON a legacy
+         * `enable_lrclib = false` disables LRCLIB. Formats added since the save are appended.
+         */
+        @Throws(Exception::class)
+        fun decode(json: String?, legacyLrclib: Boolean? = null): LyricsPluginPreferences =
+            (json?.let { StorageJson.decodeFromString(serializer(), it) }
+                ?: LyricsPluginPreferences().let { defaults ->
+                    defaults.copy(providers = defaults.providers.map {
+                        if (it.id == "lrclib" && legacyLrclib == false) it.copy(enabled = false) else it
+                    })
+                }).completeFormats().also { it.validate() }
     }
 }
 
@@ -110,16 +129,22 @@ class LyricsPluginService(
 ) {
     private val management = Mutex()
 
+    // Public suspend functions declare @Throws so Swift callers receive failures as errors.
+
+    @Throws(Exception::class)
     suspend fun preferences(): LyricsPluginPreferences = management.withLock { settings.read() }
 
+    @Throws(Exception::class)
     suspend fun list(): List<LyricsPluginInfo> = management.withLock {
         settings.read().providers.map { store.inspect(it.id).info }
     }
 
+    @Throws(Exception::class)
     suspend fun updatePreferences(preferences: LyricsPluginPreferences) {
         updatePreferences { preferences }
     }
 
+    @Throws(Exception::class)
     suspend fun updatePreferences(update: (LyricsPluginPreferences) -> LyricsPluginPreferences): LyricsPluginPreferences = management.withLock {
         val preferences = update(settings.read())
         preferences.validate()
@@ -127,6 +152,7 @@ class LyricsPluginService(
         preferences
     }
 
+    @Throws(Exception::class)
     suspend fun install(archive: ByteArray): String = management.withLock {
         val preferences = settings.read()
         currentCoroutineContext().ensureActive()
@@ -149,6 +175,7 @@ class LyricsPluginService(
         }
     }
 
+    @Throws(Exception::class)
     suspend fun remove(id: String) = management.withLock {
         val preferences = settings.read()
         currentCoroutineContext().ensureActive()
@@ -158,10 +185,12 @@ class LyricsPluginService(
         }
     }
 
+    @Throws(Exception::class)
     suspend fun fetch(
         query: LyricsPluginQuery,
         accepts: suspend (RawPluginLyric) -> Boolean = { true },
     ): List<RawPluginLyric> = lookup(query, fetch = true, accepts)
+    @Throws(Exception::class)
     suspend fun search(query: LyricsPluginQuery): List<RawPluginLyric> = lookup(query, fetch = false)
 
     private data class Job(val info: LyricsPluginInfo, val provider: LyricsPluginProvider)

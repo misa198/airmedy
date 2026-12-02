@@ -3,8 +3,16 @@ set -euo pipefail
 
 VERSION="5.4.7"
 SHA256="9fbf5e28ef86c69858f6d3d34eccc32e911c1a28b4120ff3e84aaa70cfbf1e30"
+# Usage: fetch-lua.sh [macos|mobile] [destination]
+# macos (default) fills Packages/NativeLua; mobile fills mobile/NativeLua, shared by Android and iOS.
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-DEST="${1:-${ROOT}/Packages/NativeLua/Sources/NativeLua/lua}"
+TARGET="${1:-macos}"
+case "$TARGET" in
+    macos) DEFAULT="${ROOT}/Packages/NativeLua/Sources/NativeLua/lua" ;;
+    mobile) DEFAULT="${ROOT}/mobile/NativeLua/Sources/NativeLua/lua" ;;
+    *) echo "usage: $0 [macos|mobile] [destination]" >&2; exit 2 ;;
+esac
+DEST="${2:-$DEFAULT}"
 
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
@@ -30,6 +38,7 @@ done
 for required in lapi.c lauxlib.h lbaselib.c lmathlib.c lstrlib.c ltablib.c lua.h luaconf.h lualib.h; do
     test -s "${OUT}/${required}"
 done
+mkdir -p "$(dirname "$DEST")"
 rm -rf "$DEST"
 mv "$OUT" "$DEST"
-echo "Lua ${VERSION} ready."
+echo "Lua ${VERSION} ready for ${TARGET} in ${DEST}."

@@ -9,6 +9,8 @@
 /* Begin PBXBuildFile section */
 		2A3B178C30BF1229003873A5 /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = 2A3B178B30BF1229003873A5 /* AppIcon.icon */; };
 		7A1C0E2A2F1B4C0000A1B2C3 /* SFBAudioEngine in Frameworks */ = {isa = PBXBuildFile; productRef = 7A1C0E2C2F1B4C0000A1B2C3 /* SFBAudioEngine */; };
+		8B2D1F012F2C5D0000B1C2D3 /* NativeLua in Frameworks */ = {isa = PBXBuildFile; productRef = 8B2D1F032F2C5D0000B1C2D3 /* NativeLua */; };
+		8B2D1F042F2C5D0000B1C2D3 /* LyricsPlugins.bundle in Resources */ = {isa = PBXBuildFile; fileRef = 8B2D1F052F2C5D0000B1C2D3 /* LyricsPlugins.bundle */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -25,6 +27,7 @@
 		2A3B178B30BF1229003873A5 /* AppIcon.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = AppIcon.icon; sourceTree = "<group>"; };
 		5A6C8BDD5CFC39FE288C3D1C /* Airmedy.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Airmedy.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		7A1C0E312F1B4C0000A1B2C3 /* iosAppTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = iosAppTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		8B2D1F052F2C5D0000B1C2D3 /* LyricsPlugins.bundle */ = {isa = PBXFileReference; lastKnownFileType = "wrapper.plug-in"; name = LyricsPlugins.bundle; path = ../../plugins/LyricsPlugins.bundle; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -83,6 +86,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				7A1C0E2A2F1B4C0000A1B2C3 /* SFBAudioEngine in Frameworks */,
+				8B2D1F012F2C5D0000B1C2D3 /* NativeLua in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -96,6 +100,7 @@
 				4AF35456A8E1FB0B17773D2E /* iosApp */,
 				7A1C0E322F1B4C0000A1B2C3 /* iosAppTests */,
 				2A3B178B30BF1229003873A5 /* AppIcon.icon */,
+				8B2D1F052F2C5D0000B1C2D3 /* LyricsPlugins.bundle */,
 				F98BEDFAE4D444C3B685A35D /* Products */,
 			);
 			sourceTree = "<group>";
@@ -131,6 +136,7 @@
 			name = iosApp;
 			packageProductDependencies = (
 				7A1C0E2C2F1B4C0000A1B2C3 /* SFBAudioEngine */,
+				8B2D1F032F2C5D0000B1C2D3 /* NativeLua */,
 			);
 			productName = iosApp;
 			productReference = 5A6C8BDD5CFC39FE288C3D1C /* Airmedy.app */;
@@ -189,6 +195,7 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				7A1C0E2B2F1B4C0000A1B2C3 /* XCRemoteSwiftPackageReference "SFBAudioEngine" */,
+				8B2D1F022F2C5D0000B1C2D3 /* XCLocalSwiftPackageReference "../NativeLua" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = F98BEDFAE4D444C3B685A35D /* Products */;
@@ -207,6 +214,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				2A3B178C30BF1229003873A5 /* AppIcon.icon in Resources */,
+				8B2D1F042F2C5D0000B1C2D3 /* LyricsPlugins.bundle in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -522,6 +530,13 @@
 		};
 /* End XCConfigurationList section */
 
+/* Begin XCLocalSwiftPackageReference section */
+		8B2D1F022F2C5D0000B1C2D3 /* XCLocalSwiftPackageReference "../NativeLua" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../NativeLua;
+		};
+/* End XCLocalSwiftPackageReference section */
+
 /* Begin XCRemoteSwiftPackageReference section */
 		7A1C0E2B2F1B4C0000A1B2C3 /* XCRemoteSwiftPackageReference "SFBAudioEngine" */ = {
 			isa = XCRemoteSwiftPackageReference;
@@ -538,6 +553,10 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 7A1C0E2B2F1B4C0000A1B2C3 /* XCRemoteSwiftPackageReference "SFBAudioEngine" */;
 			productName = SFBAudioEngine;
+		};
+		8B2D1F032F2C5D0000B1C2D3 /* NativeLua */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = NativeLua;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

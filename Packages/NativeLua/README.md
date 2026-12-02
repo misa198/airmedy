@@ -3,7 +3,7 @@
 Pinned upstream Lua 5.4.7 from https://www.lua.org/ftp/lua-5.4.7.tar.gz for lyrics and artist artwork
 provider plugins. Archive SHA-256: 9fbf5e28ef86c69858f6d3d34eccc32e911c1a28b4120ff3e84aaa70cfbf1e30.
 
-Run `./scripts/fetch-lua.sh` from the repository root before opening Xcode or building. The
+Run `./scripts/fetch-lua.sh macos` from the repository root before opening Xcode or building. The
 script downloads and verifies the pinned archive and copies the unmodified upstream `src/`
 files into `Sources/NativeLua/lua/`, without the standalone interpreter/compiler (`lua.c`,
 `luac.c`) and the libraries the sandbox never opens (`linit.c`, `liolib.c`, `loslib.c`,

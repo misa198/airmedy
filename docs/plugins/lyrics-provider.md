@@ -84,7 +84,7 @@ Airmedy ranks lyrics by the user's format order before provider priority. The ma
 
 ## Connect your service
 
-Replace the fixture lookup with API calls inside `fetch` or `search` and map the response to the rows above. Encode query parameter values with `host.urlencode(value)` and decode JSON bodies with `host.json_decode(body)`. Handle your service's documented no-match response as `{}` and raise an error for an unexpected response. The bundled providers show exact lookup and search fallback. [LRCLIB](../../Airmedy/Resources/LyricsPlugins.bundle/lrclib/main.lua) · [lrc.red](../../Airmedy/Resources/LyricsPlugins.bundle/lrc-red/main.lua)
+Replace the fixture lookup with API calls inside `fetch` or `search` and map the response to the rows above. Encode query parameter values with `host.urlencode(value)` and decode JSON bodies with `host.json_decode(body)`. Handle your service's documented no-match response as `{}` and raise an error for an unexpected response. The bundled providers show exact lookup and search fallback. [LRCLIB](../../plugins/LyricsPlugins.bundle/lrclib/main.lua) · [lrc.red](../../plugins/LyricsPlugins.bundle/lrc-red/main.lua)
 
 | Host API | Behavior |
 | --- | --- |

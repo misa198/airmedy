@@ -10,7 +10,9 @@ on:
     paths:
       - 'mobile/**'
       - '!mobile/CHANGELOG.md'
+      - 'plugins/LyricsPlugins.bundle/**'
       - 'scripts/build-ffmpeg-android.sh'
+      - 'scripts/fetch-lua.sh'
       - '.github/workflows/mobile-ci.yml'
   pull_request:
     types: [opened, synchronize, reopened]
@@ -19,7 +21,9 @@ on:
     paths:
       - 'mobile/**'
       - '!mobile/CHANGELOG.md'
+      - 'plugins/LyricsPlugins.bundle/**'
       - 'scripts/build-ffmpeg-android.sh'
+      - 'scripts/fetch-lua.sh'
       - '.github/workflows/mobile-ci.yml'
   workflow_dispatch:
 
@@ -82,6 +86,9 @@ jobs:
             mobile/androidApp/build/ffmpeg
             mobile/androidApp/src/main/jniLibs
           key: ffmpeg-android-v1-${{ hashFiles('scripts/build-ffmpeg-android.sh') }}
+
+      - name: Fetch Lua
+        run: bash scripts/fetch-lua.sh mobile
 
       - name: Test shared logic
         working-directory: mobile

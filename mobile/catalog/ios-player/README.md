@@ -107,7 +107,11 @@ Play and Pause crossfade and scale as playback changes. A drag across a
 transport button leaves playback as it was. With Reduce Motion, the pressed
 highlight stays static and the playback icon updates immediately.
 UIKit displays the cover, and Core Animation blends in the next cover during
-an automatic crossfade when artwork blending is on. [Fullscreen cover](../../iosApp/iosApp/Playback/Views/FullScreenPlayerArtwork.swift)
+an automatic crossfade when artwork blending is on. Opening fullscreen halfway
+through a four-second blend starts at the current mix and runs the remaining
+two seconds if both covers are ready at that point. If the outgoing cover is
+unavailable or the blend ends during loading, fullscreen opens on the incoming
+cover. [Fullscreen cover](../../iosApp/iosApp/Playback/Views/FullScreenPlayerArtwork.swift)
 
 In either mini player placement, swiping left across the title or artist sends
 Next and swiping right sends Previous with a selection haptic. The text
@@ -118,6 +122,14 @@ new text slides 36 pt to the right. Short swipes and commands that keep the
 same track slide the current text back. Tap the track area to open the
 fullscreen player. Reduce Motion skips the drag and return motion. VoiceOver
 exposes Previous on the inline track area.
+
+The fullscreen player centers the audio quality badge below the seek slider
+when Show audio quality badge is enabled in Playback Settings. It uses the
+current track's synced format, codec, bit depth and sample rate to show Lossless,
+Hi-Res or DSD using the Android thresholds. For example, 16-bit FLAC at 48 kHz
+shows Lossless, and 24-bit FLAC at the same rate shows Hi-Res. Lossy and unknown
+formats hide the badge. Tapping the badge opens an iOS alert with the available
+sample rate, bit depth and codec. [Fullscreen player](../../iosApp/iosApp/Playback/Views/FullScreenPlayerView.swift)
 
 Settings → Playback → Fullscreen background offers Solid and Living Artwork.
 Solid uses a single dark color tinted by the current cover. Living Artwork
@@ -146,7 +158,8 @@ metadata fades out as it moves slightly up, then the compact metadata fades
 in with a short upward motion beside the artwork. Tap the selected button or
 compact artwork to restore the large cover and reverse the metadata motion.
 Reduce Motion swaps the metadata immediately. Switching directly between
-panels keeps the compact header in place. Lyrics is a placeholder. The
+panels keeps the compact header in place. The [Lyrics panel](#lyrics) is
+described below. The
 [inline Queue panel](../../iosApp/iosApp/Playback/Views/PlayerQueuePanel.swift)
 shows the active order, starting at the current track when the panel opens.
 Three animated bars overlay the current track's artwork. The bars settle when
@@ -193,8 +206,11 @@ For example, a drag covering one tenth of the track adds 20 seconds to a
 Volume adjusts system output during the drag. VoiceOver can adjust the seek
 bar in 10-second steps.
 
-When iOS supplies an AirPlay destination name, the line below the output
-button shows it with the source model, for example `iPhone → Thành’s Mac mini`.
+The output button uses the accent color only when the current audio session
+route contains an AirPlay output. Bluetooth, wired headphones and the built-in
+speaker use the default appearance. When iOS supplies an AirPlay destination
+name, the line below the output button shows it with the source model, for
+example `iPhone → Thành’s Mac mini`.
 Long names truncate on one line while VoiceOver can read the full name. The
 output button uses a device symbol when its model appears in the name and
 otherwise uses the system icon. If the audio session reports only `AirPlay`,
@@ -202,10 +218,80 @@ the line stays hidden and the system picker shows the selected device's name
 and icon. Showing or hiding the line keeps the controls and artwork in place.
 
 Long track titles and artist names scroll in both fullscreen header sizes and
-in both mini player placements. The mini player gives the title and artist
+in both mini player placements. They keep scrolling when Control Center
+partially covers the player and pause frame updates when the scene enters the
+background. The mini player gives the title and artist
 one line each. With Reduce Motion enabled, overflowing text truncates
-visually and VoiceOver can still read the full metadata. Favorites and overflow
-actions remain disabled.
+visually and VoiceOver can still read the full metadata. Favorites remains
+disabled. The overflow menu offers Find Lyrics for the current track.
+
+## Lyrics
+
+Lyrics selection follows Android. [PlayerLyricsModel](../../iosApp/iosApp/Lyrics/PlayerLyricsModel.swift)
+is app-scoped and follows the loaded track, the library revision and the
+preferred source in Lyrics Settings:
+
+| Concern | Owner |
+| --- | --- |
+| Desktop lyric (synced `lyric` document) and provider lyric (`provider_lyrics`, schema 2) | `IOSLibrarySyncStore` through the `LyricsLibrary` port in [TrackLyricsService](../../iosApp/iosApp/Lyrics/TrackLyricsService.swift) |
+| Automatic lookup, Find Lyrics search and selection | `TrackLyricsService` over the shared `LyricsPluginService` |
+| Parsing, timeline frames, interlude dots, auxiliary tracks | Shared `PrepareLyrics`, `LyricsTimeline` and `LyricsAuxiliaryTracks`, copied once into Swift values by [PreparedLyrics](../../iosApp/iosApp/Lyrics/PreparedLyrics.swift) |
+| Rendering | [Lyrics views](../../iosApp/iosApp/Playback/Views/Lyrics), ported from the macOS fullscreen lyrics |
+
+- Desktop preference shows the desktop lyric, then the provider lyric. Auto
+  Fetch reverses the order. A Find Lyrics choice wins for the current track.
+- With no provider lyric, lookup runs once per track when Auto Fetch is
+  preferred or the desktop lyric is missing or blank. The panel shows the
+  loading placeholder meanwhile. A result is stored only if no provider lyric
+  exists yet and the track is still in the active library. Failures keep the
+  current lyric and log no lyric text or metadata.
+- Selecting a Find Lyrics candidate replaces the provider lyric with its
+  explicit format and credit. Choosing for a track that left the library fails
+  with a message. Provider lyrics leave with their track when a snapshot
+  activates and are cleared on unpair.
+- The panel shows Loading, "not available", "Invalid lyrics", plain text at
+  70% opacity, or synced lyrics. Synced rows follow playback near the top of
+  the panel and fade and blur with distance from the focused row. Word-timed
+  lyrics fill left to right, with an optional glow from Settings › Playback.
+  Instrumental gaps of seven seconds or more show three countdown dots.
+  Scrolling switches to browsing, which shows every row at full emphasis
+  until three idle seconds pass. Tapping a row seeks to it. Follow scrolls
+  move rows with a staggered critically damped spring; Reduce Motion jumps.
+  The player keeps timed lyrics updating through temporary foreground
+  inactivity, such as when Control Center partially covers the player, and
+  pauses frame updates when the scene enters the background.
+- The Lyrics panel has no header. Rows run to the content edges: a duet's
+  trailing singer aligns to the trailing edge, and only line-synced rows keep
+  room for the active row's scale. When the lyric has translations or
+  romanizations, a 48 pt translucent circle like the overflow button, in the panel's bottom-trailing corner
+  opens a language menu. Selecting the checked option clears it. The
+  selection lasts for the player presentation.
+- Settings → Playback → Keep screen on while viewing lyrics defaults to off
+  and persists locally. When enabled, the fullscreen player disables the
+  system idle timer while playback is active and the Lyrics panel is open
+  in the foreground. For example, pausing, switching to Queue, opening Find
+  Lyrics or dismissing the player restores normal auto-lock. Returning
+  to the foreground reapplies the setting if Lyrics is still open and playing.
+- In portrait, an open Lyrics panel collapses the progress, transport, volume
+  and panel controls after five seconds without a touch on them
+  ([LyricsControlsAutoHide](../../iosApp/iosApp/Playback/Views/LyricsControlsAutoHide.swift)).
+  Holding a control pauses the timer and releasing it restarts the timer. Scrolling the panel
+  does not count as a touch on the controls. A chevron below the language
+  button brings them back. Closing Lyrics, landscape, queue reordering,
+  leaving the foreground and VoiceOver keep the controls shown.
+- Synced lyrics and the queue list lay out at the player's height and the
+  panel reveals only its part. When the controls collapse, rows stay in place
+  and more appear below. A queue reorder keeps the scroll range of the panel
+  with the controls shown, so a drag near the end does not shift the list. A
+  row dropped below that range scrolls back into view as the controls return.
+  The range stays until the panel has shrunk back, so the drop never clamps
+  the scroll position.
+- Find Lyrics searches with the title and first artist, which can be edited.
+  The ISRC is sent only while both terms are unchanged. A candidate opens a
+  preview with numbered source lines or rendered lines. Select is enabled only
+  when the shared parser accepts the candidate.
+- While a panel is open, only the grabber and header drag the player down, so
+  vertical drags scroll the panel.
 
 ## Verification
 
@@ -218,7 +304,12 @@ xcodebuild test -project iosApp.xcodeproj -scheme Airmedy \
 
 `AudioDeckDecodingTests` decode extensionless WAV, FLAC and AAC files through
 SFBAudioEngine with an offline engine and check gapless end events and seeking.
-`LibraryPlaybackTests` cover asset resolution and idempotent listening writes
-against a temporary SQLite mirror. Preferences and session persistence have
+`LibraryPlaybackTests` cover asset resolution, synced audio quality and idempotent listening writes
+against a temporary SQLite mirror. `LyricsPlaybackTests` cover source
+selection, automatic lookup, provider lyric persistence and migration, the
+Swift timeline snapshot and row styling. `LyricsControlsAutoHideTests` cover
+the idle delay, held touches, cancellation and reveal. `FullScreenPlayerTests`
+covers when the Lyrics panel requests the screen to stay on. Check actual
+auto-lock on a device. Preferences and session persistence have
 their own tests. Interruptions, route changes, remote commands and audible
 gapless or crossfade transitions need a device check.

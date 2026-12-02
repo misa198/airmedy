@@ -296,7 +296,7 @@
     <string name="find_lyrics_search_failed">Die Liedtextsuche ist fehlgeschlagen. Versuche es erneut.</string>
     <string name="find_lyrics_save_failed">Der Liedtext konnte nicht gespeichert werden. Versuche es erneut.</string>
     <string name="find_lyrics_preview">Liedtextvorschau</string>
-    <string name="find_lyrics_mode_editor">Editor</string>
+    <string name="find_lyrics_mode_raw">Rohtext</string>
     <string name="find_lyrics_mode_preview">Vorschau</string>
     <string name="find_lyrics_select">Auswählen</string>
     <string name="track_context_add_to_favorites">Zu Favoriten hinzufügen</string>

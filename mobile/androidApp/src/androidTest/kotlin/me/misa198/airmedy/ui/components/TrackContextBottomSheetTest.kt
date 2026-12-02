@@ -159,7 +159,7 @@ class TrackContextBottomSheetTest {
         val editor = composeTestRule.onNodeWithTag("lyrics_source_editor")
         assertTrue(pill.top >= header.bottom)
         assertEquals(editor.fetchSemanticsNode().boundsInRoot.right, pill.right, 1f)
-        composeTestRule.onNodeWithText("Editor").assertIsSelected()
+        composeTestRule.onNodeWithText("Raw").assertIsSelected()
         val lineNumber = composeTestRule.onNodeWithText("2").assertIsDisplayed()
         val bodyTag = composeTestRule.onNodeWithText("  <body>").assertIsDisplayed()
         val paragraph = composeTestRule.onNodeWithText("<p begin=", substring = true)

@@ -13,7 +13,8 @@ final class IOSLibrarySyncStore: NSObject, SharedLogic.LibrarySyncStore, Playlis
     let filesDirectory: URL
     let database: SQLiteDatabase
 
-    static let schemaVersion = 1
+    /// 2 adds `provider_lyrics`, lyrics chosen on this device from plugin providers.
+    static let schemaVersion = 2
     static let assetsDirectory = "library-sync/assets"
 
     init(filesDirectory: URL) throws {
@@ -127,6 +128,9 @@ final class IOSLibrarySyncStore: NSObject, SharedLogic.LibrarySyncStore, Playlis
             for table in ["sync_assets", "sync_tracks", "sync_playlists", "sync_documents", "sync_plans"] {
                 try database.execute("DELETE FROM \(table) WHERE planId != ?", .text(planId))
             }
+            // Provider lyrics follow their track out of the library, as on Android.
+            try database.execute("DELETE FROM provider_lyrics WHERE trackId NOT IN (SELECT trackId FROM sync_tracks WHERE planId = ?)",
+                                 .text(planId))
             return (stale, active)
         }
         stale.filter { !active.contains($0) }.forEach(removeFile)
@@ -279,7 +283,7 @@ final class IOSLibrarySyncStore: NSObject, SharedLogic.LibrarySyncStore, Playlis
             let owned = try database.query("SELECT relativePath FROM sync_assets WHERE relativePath IS NOT NULL")
                 .compactMap { $0["relativePath"]?.string }
             for table in ["sync_assets", "sync_tracks", "sync_playlists", "sync_documents", "sync_plans", "listening_sessions",
-                          "playback_attempts", "daily_track_listening_stats", "daily_playback_attempt_stats"] {
+                          "playback_attempts", "daily_track_listening_stats", "daily_playback_attempt_stats", "provider_lyrics"] {
                 try database.execute("DELETE FROM \(table)")
             }
             return owned
@@ -381,6 +385,11 @@ final class IOSLibrarySyncStore: NSObject, SharedLogic.LibrarySyncStore, Playlis
                 CREATE TABLE IF NOT EXISTS daily_playback_attempt_stats(sourceDeviceId TEXT NOT NULL, localDate TEXT NOT NULL,
                     attempts INTEGER NOT NULL, completed INTEGER NOT NULL, skipped INTEGER NOT NULL, stopped INTEGER NOT NULL,
                     listenedSeconds INTEGER NOT NULL, PRIMARY KEY(sourceDeviceId, localDate))
+                """)
+            // Every statement above is idempotent, so a version 1 mirror only gains this table.
+            try database.execute("""
+                CREATE TABLE IF NOT EXISTS provider_lyrics(trackId TEXT NOT NULL PRIMARY KEY, content TEXT NOT NULL,
+                    source TEXT NOT NULL, format TEXT, credit TEXT)
                 """)
             try database.setUserVersion(Self.schemaVersion)
         }

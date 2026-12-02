@@ -139,7 +139,7 @@ Prepare the native dependencies from the repository root before opening Xcode.
 
 ```sh
 bash scripts/fetch-taglib.sh
-bash scripts/fetch-lua.sh
+bash scripts/fetch-lua.sh macos
 bash scripts/build-analysis-deps.sh
 bash scripts/setup-sfb.sh
 xcodebuild -resolvePackageDependencies -project Airmedy.xcodeproj -scheme Airmedy

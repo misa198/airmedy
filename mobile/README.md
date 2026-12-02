@@ -54,6 +54,10 @@ package dependency of the iOS target). It shares the queue, listening and
 normalization rules with Android through `sharedLogic`, and supports gapless
 playback, crossfade, the 10-band equalizer, background audio, remote commands
 and session restore. See the [iOS player contract](catalog/ios-player/README.md).
+iOS runs lyrics provider plugins through the shared `LyricsPluginService` with
+the same `mobile/NativeLua` sandbox as Android and the bundled plugins in the root `plugins/` folder. Fetch the Lua sources once with
+`bash ../scripts/fetch-lua.sh mobile` (from `mobile/`) before
+building. See the [iOS lyrics plugin contract](catalog/ios-lyrics-plugins/README.md).
 Run the iOS unit tests from `iosApp/` with
 `xcodebuild test -project iosApp.xcodeproj -scheme Airmedy -destination 'platform=iOS Simulator,name=iPhone 17'`.
 
@@ -315,9 +319,10 @@ takes precedence. Otherwise, exactly one first-level folder must contain both.
 For example, `Provider/plugin.json` and `Provider/main.lua` select `Provider/`
 and retain `Provider/lib/util.lua`, while a sibling `notes.txt` is skipped.
 Pairs nested two levels deep or found in two first-level folders are rejected.
-The Android build packages LRCLIB and lrc.red directly from the macOS
-bundle. The shared C sandbox runs the same scripts through Android JNI. CMake
-uses the repository's checksum-verified Lua 5.4.7 setup when sources are missing.
+The Android build packages LRCLIB and lrc.red from the root `plugins/LyricsPlugins.bundle`
+and runs them in the `mobile/NativeLua` C sandbox through Android JNI. When its Lua
+sources are missing, CMake runs `scripts/fetch-lua.sh mobile` (pinned, checksum-verified
+Lua 5.4.7). The bundled plugins are shared with macOS; the Lua bridge is not.
 Android uses OkHttp for the shared `host.request` API, including GET, POST,
 PUT, PATCH and DELETE. [Lua network contract](../docs/plugins/plugin.md#lua-runtime-and-network-access)
 

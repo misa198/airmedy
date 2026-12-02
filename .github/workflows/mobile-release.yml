@@ -81,6 +81,9 @@ jobs:
             mobile/androidApp/src/main/jniLibs
           key: ffmpeg-android-arm64-v1-${{ hashFiles('scripts/build-ffmpeg-android.sh') }}
 
+      - name: Fetch Lua
+        run: bash scripts/fetch-lua.sh mobile
+
       - name: Build signed ARM64 APK
         env:
           MOBILE_KEYSTORE_FILE: ${{ runner.temp }}/mobile-release.jks

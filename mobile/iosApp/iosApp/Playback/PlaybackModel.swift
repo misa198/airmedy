@@ -10,6 +10,8 @@ final class PlaybackModel {
     /// Titles and artwork for the queue panel, loaded for the active order.
     private(set) var queueEntries: [String: QueueEntry] = [:]
 
+    /// When `snapshot.position` was last sampled, so lyrics can extrapolate between ticks.
+    @ObservationIgnored private(set) var positionSampledAt = ContinuousClock.now
     @ObservationIgnored let service: PlaybackService
     @ObservationIgnored private var updates: Task<Void, Never>?
     @ObservationIgnored private var entriesTask: Task<Void, Never>?
@@ -20,6 +22,11 @@ final class PlaybackModel {
             for await snapshot in await service.updates() {
                 guard let self else { return }
                 let queueChanged = snapshot.queue.trackIDs != self.snapshot.queue.trackIDs
+                // Other publishes repeat the last sample; restarting the clock would step lyrics back.
+                if snapshot.position != self.snapshot.position || snapshot.status != self.snapshot.status
+                    || snapshot.item?.trackID != self.snapshot.item?.trackID {
+                    self.positionSampledAt = .now
+                }
                 self.snapshot = snapshot
                 if queueChanged { self.loadQueueEntries() }
             }
@@ -41,6 +48,15 @@ final class PlaybackModel {
     var item: PlaybackItem? { snapshot.item }
     var isPlaying: Bool { Self.showsPause(for: snapshot.status) }
     var hasItem: Bool { snapshot.item != nil }
+
+    /// Seconds into the current track at `now`, advancing from the last sample while playing.
+    func position(at now: ContinuousClock.Instant) -> Double {
+        guard snapshot.status == .playing else { return snapshot.position }
+        let elapsed = now - positionSampledAt
+        let seconds = Double(elapsed.components.seconds) + Double(elapsed.components.attoseconds) / 1e18
+        let position = snapshot.position + max(0, seconds)
+        return snapshot.duration > 0 ? min(position, snapshot.duration) : position
+    }
 
     static func showsPause(for status: PlaybackSnapshot.Status) -> Bool {
         status == .playing || status == .preparing(startPaused: false)
@@ -65,6 +81,7 @@ final class PlaybackModel {
 
     func seek(to seconds: Double) {
         let trackID = snapshot.item?.trackID
+        positionSampledAt = .now
         snapshot.position = seconds
         Task { await service.seek(to: seconds, trackID: trackID) }
     }
