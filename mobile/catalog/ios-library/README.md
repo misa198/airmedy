@@ -16,5 +16,5 @@ square [ArtworkCard](../../iosApp/iosApp/Components/ArtworkCard.swift), shared
 with the fullscreen player. The card uses
 [LocalArtworkImage](../../iosApp/iosApp/Components/LocalArtworkImage.swift) to
 decode the thumbnail off the main actor. The title and subtitle are exposed together to
-VoiceOver. Tapping a card plays Recently Added from that track; its context
-menu offers Play Next and Add to Queue. See the [iOS player](../ios-player/README.md).
+VoiceOver. Tapping a card plays Recently Added from that track. See the
+[iOS player](../ios-player/README.md).

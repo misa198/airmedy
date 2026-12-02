@@ -413,6 +413,18 @@ The session key is encrypted with Android Keystore before DataStore persistence.
 Now Playing, scrobbling, and individual favorite love/unlove requests are sent
 directly from Android; they never depend on a paired desktop.
 
+### iOS setup
+
+Copy [LastFmSecrets.plist.example](iosApp/Configuration/LastFmSecrets.plist.example)
+to `iosApp/Configuration/LastFmSecrets.plist`, fill in `APIKey` and
+`APISecret`, and rebuild. Git ignores the local file. Xcode adds it to the
+app bundle when it exists.
+
+Open Settings → Integrations → Last.fm to connect through the browser.
+Without both values the Connect action is disabled. iOS stores its account
+session in Keychain and sends Now Playing and scrobbles directly to Last.fm.
+See the [iOS Last.fm contract](catalog/ios-lastfm/README.md).
+
 ## Listening tracking
 
 Android independently records actual playing time, qualified plays, and

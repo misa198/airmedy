@@ -15,11 +15,13 @@ struct iOSApp: App {
                 .environment(themePreferences)
                 .environment(dependencies.syncModel)
                 .environment(dependencies.playback)
+                .environment(dependencies.lastFm)
                 .environment(dependencies.playbackPreferences)
                 .environment(dependencies.lyricsPreferences)
                 .environment(dependencies.lyricsPluginSettings)
                 .environment(dependencies.lyrics)
                 .airmedyTheme(themePreferences.themeMode)
+                .task { await dependencies.lastFm.restore() }
                 .onOpenURL(perform: open)
                 .onChange(of: dependencies.syncModel.libraryRevision) {
                     dependencies.playback.libraryChanged()
@@ -39,6 +41,10 @@ struct iOSApp: App {
 
     /// An `airmedy://pair/v2` link copied from the desktop opens Sync Settings and pairs.
     private func open(_ url: URL) {
+        if LastFmClient.isCallback(url) {
+            Task { await dependencies.lastFm.completeAuthorization(url) }
+            return
+        }
         guard url.scheme == "airmedy", url.host == "pair" else { return }
         router.select(.settings)
         router.popToRoot(.settings)
@@ -53,6 +59,7 @@ struct iOSApp: App {
 final class AppDependencies {
     let syncModel: SyncModel
     let playback: PlaybackModel
+    let lastFm: IOSLastFmService
     let playbackPreferences: PlaybackPreferences
     let lyricsPreferences: LyricsPreferences
     /// Shared lyrics plugin management and lookup, backed by the Lua sandbox.
@@ -67,7 +74,8 @@ final class AppDependencies {
         syncModel = SyncModel(identity: identity, session: SyncSession(), discovery: TrustedDesktopDiscovery(), store: store)
         playbackPreferences = PlaybackPreferences()
         let library: any PlaybackLibrary = store ?? UnavailablePlaybackLibrary()
-        let service = PlaybackService(library: library, controls: NowPlayingControls()) {
+        lastFm = IOSLastFmService(client: LastFmClient(bundle: .main), store: LastFmSessionStore())
+        let service = PlaybackService(library: library, controls: NowPlayingControls(), lastFm: lastFm) {
             try? identity.mobileID()
         }
         playback = PlaybackModel(service: service)

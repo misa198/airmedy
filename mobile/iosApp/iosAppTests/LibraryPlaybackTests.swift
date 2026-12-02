@@ -40,6 +40,16 @@ final class LibraryPlaybackTests: XCTestCase {
         XCTAssertTrue(try store.hasLoudnessAnalysis())
     }
 
+    func testLastFmUsesFirstStructuredArtistWithoutSplittingItsName() throws {
+        try store.database.execute("UPDATE sync_tracks SET rawJson = ? WHERE trackId = 't1'", .text("""
+            {"title":"Song", "artists":[{"name":"Earth, Wind & Fire"},{"name":"Guest"}],
+            "album_artists":[{"name":"First Band"},{"name":"Second Band"}]}
+            """))
+        let track = try XCTUnwrap(store.playbackItem(trackID: "t1")?.lastFmTrack)
+        XCTAssertEqual(track, LastFmTrack(id: "t1", title: "Song", artist: "Earth, Wind & Fire", album: "Album",
+                                          albumArtist: "First Band", number: 1))
+    }
+
     func testResolvesAudioQualityFromSyncedMetadata() throws {
         let cases: [(String, PlaybackItem.AudioQuality.Tier?)] = [
             (#"{"format":"flac","bit_depth":16,"sample_rate":48000}"#, .lossless),

@@ -35,6 +35,15 @@
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				Info.plist,
+				LastFm/LastFmSecrets.plist,
+			);
+			target = 5F6650B4B5D6F4E470F8D93A /* iosApp */;
+		};
+		A1F6D187DB254B518CF2B52B /* PBXFileSystemSynchronizedBuildFileExceptionSet */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Config.xcconfig,
+				LastFmSecrets.plist.example,
 			);
 			target = 5F6650B4B5D6F4E470F8D93A /* iosApp */;
 		};
@@ -43,6 +52,9 @@
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		45C3B43BB36E3E4C12A38481 /* Configuration */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				A1F6D187DB254B518CF2B52B /* PBXFileSystemSynchronizedBuildFileExceptionSet */,
+			);
 			explicitFileTypes = {
 			};
 			explicitFolders = (
@@ -131,6 +143,7 @@
 			dependencies = (
 			);
 			fileSystemSynchronizedGroups = (
+				45C3B43BB36E3E4C12A38481 /* Configuration */,
 				4AF35456A8E1FB0B17773D2E /* iosApp */,
 			);
 			name = iosApp;

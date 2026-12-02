@@ -72,26 +72,6 @@ private struct RecentlyAddedGrid: View {
                             .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
-                    .contextMenu {
-                        Button {
-                            playback?.playNext([track.id])
-                        } label: {
-                            Label {
-                                Text("track_context_play_next")
-                            } icon: {
-                                Image(systemName: "text.line.first.and.arrowtriangle.forward")
-                            }
-                        }
-                        Button {
-                            playback?.append([track.id])
-                        } label: {
-                            Label {
-                                Text("track_context_add_to_queue")
-                            } icon: {
-                                Image(systemName: "text.line.last.and.arrowtriangle.forward")
-                            }
-                        }
-                    }
                     .accessibilityIdentifier("library.recentlyAdded.\(track.id)")
                 }
             }

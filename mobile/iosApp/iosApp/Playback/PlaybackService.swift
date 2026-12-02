@@ -107,6 +107,8 @@ actor PlaybackService {
     private let sessionStore: PlaybackSessionStore
     private let deviceID: @Sendable () -> String?
     private let controls: NowPlayingControls
+    private let lastFm: IOSLastFmService?
+    private var lastFmPlayback: LastFmPlayback?
     private let queue = PlaybackQueue(random: KotlinRandom.Default.shared)
     private var audioSession: PlaybackAudioSession?
     private var graph: AudioEngineGraph?
@@ -129,10 +131,11 @@ actor PlaybackService {
     private var onNormalizationUnavailable: (@Sendable () -> Void)?
 
     init(library: any PlaybackLibrary, sessionStore: PlaybackSessionStore = PlaybackSessionStore(),
-         controls: NowPlayingControls, deviceID: @escaping @Sendable () -> String?) {
+         controls: NowPlayingControls, lastFm: IOSLastFmService? = nil, deviceID: @escaping @Sendable () -> String?) {
         self.library = library
         self.sessionStore = sessionStore
         self.controls = controls
+        self.lastFm = lastFm
         self.deviceID = deviceID
     }
 
@@ -331,11 +334,13 @@ actor PlaybackService {
         guard audioSession?.activate() == true, graph.play() else {
             // The engine may have been invalidated by the system; reload at the same position.
             loaded = false
-            await playCurrent(startPosition: state.position)
+            let attempt = lastFmPlayback
+            await playCurrent(startPosition: state.position, lastFmAttempt: attempt)
             return
         }
         state.status = .playing
         let position = graph.position()
+        if lastFmPlayback == nil { lastFmPlayback = LastFmPlayback(positionMs: Int64(position * 1000)) }
         if tracker?.activeTrackId == item.trackID {
             tracker?.resume(wallMs: Self.wallMs(), elapsedMs: Self.elapsedMs())
         } else {
@@ -376,6 +381,7 @@ actor PlaybackService {
         clearArtworkTransition()
         let target = state.duration > 0 ? min(max(seconds, 0), state.duration) : max(seconds, 0)
         graph.seek(target)
+        lastFmPlayback?.seek(positionMs: Int64(target * 1000))
         state.position = target
         publish()
         Task { await updateNowPlaying() }
@@ -428,7 +434,8 @@ actor PlaybackService {
     }
 
     /// Hard-loads the queue's current item, discarding any fade or pre-load.
-    private func playCurrent(startPosition: Double = 0, startPaused: Bool = false, startTracking: Bool = true) async {
+    private func playCurrent(startPosition: Double = 0, startPaused: Bool = false, startTracking: Bool = true,
+                             lastFmAttempt: LastFmPlayback? = nil) async {
         finishFadeTracking()
         clearArtworkTransition()
         guard let trackID = queue.snapshot().currentTrackId else { return stopPlayback() }
@@ -466,6 +473,7 @@ actor PlaybackService {
             graph.seek(target)
             state.position = target
         }
+        if startTracking { lastFmPlayback = nil }
         if startPaused {
             state.status = .paused
         } else {
@@ -473,6 +481,7 @@ actor PlaybackService {
             state.status = .playing
             let positionMs = Int64(state.position * 1000)
             if startTracking {
+                lastFmPlayback = lastFmAttempt ?? LastFmPlayback(positionMs: positionMs)
                 record(tracker?.start(trackId: trackID, positionMs: positionMs, wallMs: Self.wallMs(), elapsedMs: Self.elapsedMs()))
             } else {
                 tracker?.resumeAfterInterruption(elapsedMs: Self.elapsedMs())
@@ -609,6 +618,7 @@ actor PlaybackService {
         }
         record(tracker?.finish(reason: .completed, wallMs: Self.wallMs(), elapsedMs: Self.elapsedMs()))
         record(tracker?.start(trackId: id, positionMs: 0, wallMs: Self.wallMs(), elapsedMs: Self.elapsedMs()))
+        lastFmPlayback = LastFmPlayback(positionMs: 0)
         state.item = next
         state.position = graph.position()
         state.duration = graph.duration() > 0 ? graph.duration() : next.durationHint
@@ -647,6 +657,7 @@ actor PlaybackService {
             state.artworkTransition = .init(id: nextTransitionID, from: current.artworkURL, to: next.artworkURL,
                                             duration: duration, startedElapsedMs: startedElapsedMs)
         }
+        lastFmPlayback = LastFmPlayback(positionMs: 0)
         state.item = next
         state.position = 0
         state.duration = graph.duration() > 0 ? graph.duration() : next.durationHint
@@ -716,8 +727,10 @@ actor PlaybackService {
         let duration = graph.duration()
         state.position = duration > 0 ? min(position, duration) : position
         if duration > 0 { state.duration = duration }
+        let positionMs = Int64(state.position * 1000)
+        let durationMs = Int64(state.duration * 1000)
         if state.item != nil {
-            record(tracker?.tick(positionMs: Int64(state.position * 1000), durationMs: Int64(state.duration * 1000),
+            record(tracker?.tick(positionMs: positionMs, durationMs: durationMs,
                                  wallMs: Self.wallMs(), elapsedMs: Self.elapsedMs()))
         }
         if fade != nil, !graph.isCrossfading {
@@ -726,6 +739,11 @@ actor PlaybackService {
             preloadNext()
         }
         if state.artworkTransition != nil, fade == nil { state.artworkTransition = nil }
+        if let lastFm, let lastFmPlayback, let item = state.item {
+            await lastFm.reportPlayback(item.lastFmTrack, attempt: lastFmPlayback,
+                                        positionMs: positionMs, durationMs: durationMs)
+            guard !Task.isCancelled else { return }
+        }
         await maybeCrossfade()
         ticks += 1
         // Persist the position now and then, so a terminated app resumes close to it.
@@ -751,7 +769,7 @@ actor PlaybackService {
         pauseCurrent(listenedUntil: stall.lastProgressAt)
         let position = state.position
         discardEngine()
-        await playCurrent(startPosition: position, startPaused: true)
+        await playCurrent(startPosition: position, startPaused: true, startTracking: false)
         if shouldResume, loaded { await resume() }
     }
 

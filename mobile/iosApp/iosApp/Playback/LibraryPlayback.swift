@@ -9,6 +9,7 @@ struct PlaybackItem: Equatable, Sendable {
     let album: String
     let albumArtist: String
     let albumID: String
+    let lastFmTrack: LastFmTrack
     let audioURL: URL
     let artworkURL: URL?
     /// The desktop's duration in seconds; the decoder's length wins once loaded.
@@ -82,7 +83,7 @@ protocol PlaybackLibrary: Sendable {
 
 extension IOSLibrarySyncStore: PlaybackLibrary {
     private static let trackColumns = """
-        SELECT t.trackId, t.title, t.artists, t.album, t.albumId, t.rawJson,
+        SELECT t.trackId, t.title, t.artists, t.album, t.albumId, t.trackNumber, t.rawJson,
             audio.relativePath AS audioPath,
             COALESCE(artwork.relativePath, legacy.relativePath) AS artworkPath,
             analysis.rawJson AS analysisJson
@@ -104,13 +105,21 @@ extension IOSLibrarySyncStore: PlaybackLibrary {
         let document = playbackJSONObject(row["rawJson"]?.string)
         let albumArtist = ((document?["album_artists"] as? [Any])?.first as? [String: Any])?["name"] as? String
             ?? document?["raw_album_artist_names"] as? String ?? ""
+        let artist = row["artists"]?.string ?? ""
+        let title = row["title"]?.string ?? ""
+        let album = row["album"]?.string ?? ""
         return PlaybackItem(
             trackID: trackID,
-            title: row["title"]?.string ?? "",
-            artist: row["artists"]?.string ?? "",
-            album: row["album"]?.string ?? "",
+            title: title,
+            artist: artist,
+            album: album,
             albumArtist: albumArtist,
             albumID: row["albumId"]?.string ?? "",
+            lastFmTrack: LastFmTrack(
+                id: trackID, title: document?["title"] as? String ?? title,
+                artist: lastFmArtist(document, key: "artists", fallback: artist),
+                album: album, albumArtist: lastFmArtist(document, key: "album_artists", fallback: albumArtist),
+                number: row["trackNumber"]?.int ?? 0),
             audioURL: filesDirectory.appendingPathComponent(audioPath),
             artworkURL: cachedPath(row["artworkPath"]?.string).map { filesDirectory.appendingPathComponent($0) },
             durationHint: playbackDouble(document?["duration"]) ?? 0,
@@ -305,6 +314,14 @@ func splitListeningByDate(startedAt: Int64, endedAt: Int64, seconds: Int, calend
 func localDate(_ epochMs: Int64, calendar: Calendar = .current) -> String {
     let parts = calendar.dateComponents([.year, .month, .day], from: Date(timeIntervalSince1970: Double(epochMs) / 1000))
     return String(format: "%04d-%02d-%02d", parts.year ?? 1970, parts.month ?? 1, parts.day ?? 1)
+}
+
+private func lastFmArtist(_ document: [String: Any]?, key: String, fallback: String) -> String {
+    if let first = (document?[key] as? [[String: Any]])?.first?["name"] as? String,
+       !first.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+        return first
+    }
+    return fallback.components(separatedBy: ",").first?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
 }
 
 private func playbackJSONObject(_ json: String?) -> [String: Any]? {
