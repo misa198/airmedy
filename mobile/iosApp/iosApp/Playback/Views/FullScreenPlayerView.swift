@@ -124,7 +124,7 @@ struct FullScreenPlayerView: View {
     @State private var metadataReturn: FullScreenPlayerMetadataReturn?
     @State private var resolvedArtworkURL: URL?
     @State private var hasEntered = false
-    @State private var isQueuePresented = false
+    @State private var isQueueReordering = false
     @State private var airPlayOutput: PlayerAirPlayOutput?
     @State private var dragOffset: CGFloat = 0
 
@@ -139,7 +139,8 @@ struct FullScreenPlayerView: View {
             let insets = proxy.safeAreaInsets
             let height = proxy.size.height + insets.top + insets.bottom
             let artworkReady = resolvedArtworkURL == playback?.item?.artworkURL
-            content(size: proxy.size)
+            let drag = playerDrag(height: height, contentOrigin: proxy.frame(in: .global).origin)
+            content(size: proxy.size, drag: drag)
                 .coordinateSpace(.named("fullScreenPlayerContent"))
                 .contentShape(.rect)
                 .background {
@@ -152,7 +153,7 @@ struct FullScreenPlayerView: View {
                 }
                 .offset(y: hasEntered || reduceMotion ? 0 : height)
                 .offset(y: dragOffset)
-                .gesture(playerDrag(height: height, contentOrigin: proxy.frame(in: .global).origin))
+                .gesture(drag, including: panel == .queue ? .subviews : .all)
                 .onChange(of: isDragging) { _, dragging in
                     guard !dragging, dragAxis != nil else { return }
                     resetDrag(verticalVelocity: 0)
@@ -184,10 +185,6 @@ struct FullScreenPlayerView: View {
             try? await Task.sleep(for: .seconds(FullScreenPlayerMetadataReturn.duration))
             guard !Task.isCancelled, metadataReturn?.start == start else { return }
             metadataReturn = nil
-        }
-        .sheet(isPresented: $isQueuePresented) {
-            PlayerQueueSheet()
-                .presentationDetents([.medium, .large])
         }
         .accessibilityIdentifier("fullScreenPlayer")
         .accessibilityAction(.escape) { dismiss() }
@@ -262,15 +259,22 @@ struct FullScreenPlayerView: View {
         trackDragOffset = 0
     }
 
-    private func content(size: CGSize) -> some View {
+    private func content(size: CGSize, drag: some Gesture) -> some View {
         let short = size.height < 640
         let wide = short && size.width > size.height
-        let layout = wide ? AnyLayout(HStackLayout(spacing: 24)) : AnyLayout(VStackLayout(spacing: short ? 6 : 12))
+        let maxWidth: CGFloat = wide ? 960 : 560
+        let queueInset = 16 + max(size.width - maxWidth, 0) / 2
+        let queueInsets = EdgeInsets(top: 0, leading: queueInset, bottom: 0, trailing: wide ? 16 : queueInset)
+        let spacing: CGFloat = wide ? 24 : isQueueReordering ? 0 : short ? 6 : 12
+        let layout = wide ? AnyLayout(HStackLayout(spacing: spacing)) : AnyLayout(VStackLayout(spacing: spacing))
+        let headerDrag: GestureMask = panel == .queue && !isQueueReordering ? .all : .subviews
 
         return VStack(spacing: 0) {
             grabber
+                .contentShape(.rect)
+                .gesture(drag, including: headerDrag)
             layout {
-                mediaArea(short: short)
+                mediaArea(short: short, drag: drag, headerDrag: headerDrag, queueInsets: queueInsets)
                 VStack(spacing: short ? 6 : 18) {
                     PlayerProgressBar()
                         .id(playback?.item?.trackID)
@@ -278,18 +282,25 @@ struct FullScreenPlayerView: View {
                     SystemVolumeSlider()
                     secondaryActions
                 }
-                .frame(maxWidth: wide ? size.width * 0.4 : .infinity)
+                .frame(width: wide ? size.width * 0.4 : nil)
+                .fixedSize(horizontal: false, vertical: true)
+                .geometryGroup()
+                .offset(y: wide && isQueueReordering && !reduceMotion ? size.height : 0)
+                .frame(height: !wide && isQueueReordering ? 0 : nil, alignment: .topLeading)
+                .opacity(isQueueReordering ? 0 : 1)
+                .allowsHitTesting(!isQueueReordering)
+                .accessibilityHidden(isQueueReordering)
                 .disabled(playback?.hasItem != true)
             }
         }
         .padding(.horizontal, 16)
         .padding(.bottom, short ? 0 : 12)
-        .frame(maxWidth: wide ? 960 : 560)
+        .frame(maxWidth: maxWidth)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .foregroundStyle(.white)
     }
 
-    private func mediaArea(short: Bool) -> some View {
+    private func mediaArea(short: Bool, drag: some Gesture, headerDrag: GestureMask, queueInsets: EdgeInsets) -> some View {
         GeometryReader { proxy in
             let size = proxy.size
             let compact = panel != nil
@@ -301,9 +312,11 @@ struct FullScreenPlayerView: View {
 
             ZStack(alignment: .topLeading) {
                 if let panel {
-                    panelPlaceholder(panel)
+                    panelContent(panel, queueInsets: queueInsets)
                         .frame(height: max(size.height - compactSize - 8, 0), alignment: .top)
                         .clipped()
+                        .padding(.leading, panel == .queue ? -queueInsets.leading : 0)
+                        .padding(.trailing, panel == .queue ? -queueInsets.trailing : 0)
                         .padding(.top, compactSize + 8)
                         .transition(.opacity)
                 }
@@ -318,6 +331,7 @@ struct FullScreenPlayerView: View {
                     .accessibilityIdentifier("fullScreenPlayer.compactArtwork")
                     .frame(width: cover.width, height: cover.height)
                     .geometryGroup()
+                    .simultaneousGesture(drag, including: headerDrag)
                     .offset(x: coverX, y: cover.minY)
                     .animation(reduceMotion || compact ? nil : .timingCurve(0.4, 0, 0.2, 1, duration: 0.5),
                                value: status.isPaused)
@@ -327,6 +341,8 @@ struct FullScreenPlayerView: View {
                     metadata(compact: true)
                         .padding(.leading, compactSize + 14)
                         .frame(height: compactSize)
+                        .contentShape(.rect)
+                        .simultaneousGesture(drag, including: headerDrag)
                         .transition(metadataTransition(offset: 12, entranceDuration: 0.20))
                         .zIndex(1)
                 } else {
@@ -361,6 +377,7 @@ struct FullScreenPlayerView: View {
         // Match the Android phone player's artwork size and position tween.
         withAnimation(reduceMotion ? nil : .timingCurve(0.4, 0, 0.2, 1, duration: 0.32)) {
             panel = selection?.toggled(from: panel)
+            isQueueReordering = false
         }
     }
 
@@ -455,24 +472,22 @@ struct FullScreenPlayerView: View {
         let height: CGFloat = short ? 50 : 64
         let isPlaying = playback?.isPlaying == true
         return HStack(spacing: 12) {
-            transportButton("backward.fill", size: 30, height: height, label: "player_previous") { playback?.previous() }
+            transportButton("backward.fill", label: "player_previous") { playback?.previous() }
                 .accessibilityIdentifier("fullScreenPlayer.previous")
             Button {
                 playback?.togglePlayPause()
             } label: {
                 PlayerPlayPauseIcon(isPlaying: isPlaying)
                     .font(.system(size: 44))
-                    .frame(minWidth: 44, maxWidth: 64)
-                    .frame(height: height)
-                    .contentShape(.rect)
             }
-            .buttonStyle(PlayPausePressStyle())
+            .buttonStyle(TransportTapStyle(showsPressFeedback: true))
             .accessibilityLabel(isPlaying ? Text("player_pause") : Text("player_play"))
             .accessibilityIdentifier("fullScreenPlayer.playPause")
-            transportButton("forward.fill", size: 30, height: height, label: "player_next") { playback?.next() }
+            transportButton("forward.fill", label: "player_next") { playback?.next() }
                 .accessibilityIdentifier("fullScreenPlayer.next")
         }
         .frame(maxWidth: .infinity)
+        .frame(height: height)
     }
 
     private var secondaryActions: some View {
@@ -563,28 +578,13 @@ struct FullScreenPlayerView: View {
         .frame(maxWidth: .infinity)
     }
 
-    private func panelPlaceholder(_ panel: FullScreenPlayerPanel) -> some View {
+    private func panelContent(_ panel: FullScreenPlayerPanel, queueInsets: EdgeInsets) -> some View {
         let queue = playback?.snapshot.queue ?? PlaybackSnapshot.Queue()
-        return VStack(alignment: .leading, spacing: 0) {
+        return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
-                if panel == .lyrics {
-                    Text(panel.title)
-                        .font(.headline)
-                        .accessibilityAddTraits(.isHeader)
-                } else {
-                    Button { isQueuePresented = true } label: {
-                        Label {
-                            Text(panel.title)
-                        } icon: {
-                            Image(systemName: "chevron.forward")
-                        }
-                        .labelStyle(.titleAndIcon)
-                        .font(.headline)
-                        .frame(minHeight: 44)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("fullScreenPlayer.openQueue")
-                }
+                Text(panel.title)
+                    .font(.headline)
+                    .accessibilityAddTraits(.isHeader)
                 Spacer()
                 if panel == .queue {
                     toggleButton("shuffle", active: queue.shuffle, label: "player_shuffle") { playback?.toggleShuffle() }
@@ -594,7 +594,17 @@ struct FullScreenPlayerView: View {
                         .accessibilityIdentifier("fullScreenPlayer.repeat")
                 }
             }
-            Spacer(minLength: 0)
+            .padding(.leading, panel == .queue ? queueInsets.leading : 0)
+            .padding(.trailing, panel == .queue ? queueInsets.trailing : 0)
+            if panel == .queue, let playback {
+                PlayerQueuePanel(playback: playback, queue: queue, entries: playback.queueEntries,
+                                 isPlaying: playback.isPlaying, rowInsets: queueInsets) { dragging in
+                    guard panel == self.panel else { return }
+                    withAnimation(reduceMotion ? nil : .timingCurve(0.4, 0, 0.2, 1, duration: 0.28)) {
+                        isQueueReordering = dragging
+                    }
+                }
+            }
         }
         .frame(maxHeight: .infinity, alignment: .topLeading)
         .accessibilityIdentifier(panel == .lyrics ? "fullScreenPlayer.lyricsPanel" : "fullScreenPlayer.queuePanel")
@@ -610,16 +620,13 @@ struct FullScreenPlayerView: View {
 
     // MARK: Building blocks
 
-    private func transportButton(_ symbol: String, size: CGFloat, height: CGFloat, label: LocalizedStringResource,
+    private func transportButton(_ symbol: String, label: LocalizedStringResource,
                                  action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: size))
-                .frame(minWidth: 44, maxWidth: 64)
-                .frame(height: height)
-                .contentShape(.rect)
+                .font(.system(size: 30))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(TransportTapStyle())
         .accessibilityLabel(Text(label))
     }
 

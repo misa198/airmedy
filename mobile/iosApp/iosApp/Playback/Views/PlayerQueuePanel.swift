@@ -1,0 +1,415 @@
+import SwiftUI
+import UIKit
+
+struct PlayerQueueDragGeometry {
+    static func rowFrame(touchY: CGFloat, grabOffset: CGFloat, height: CGFloat, in viewport: CGRect) -> CGRect {
+        let top = min(max(touchY - grabOffset, 0), max(viewport.height - height, 0))
+        return CGRect(x: viewport.minX, y: viewport.minY + top, width: viewport.width, height: height)
+    }
+
+    static func scrollSpeed(touchY: CGFloat, height: CGFloat) -> CGFloat {
+        let edge = min(52, height / 2)
+        guard edge > 0 else { return 0 }
+        let above = max(edge - touchY, 0)
+        let below = max(touchY - (height - edge), 0)
+        return min(max((below - above) / edge, -1), 1) * 520
+    }
+
+    static func canMove(from source: Int, to target: Int, centerY: CGFloat, targetMidY: CGFloat,
+                        scrollSpeed: CGFloat) -> Bool {
+        if target < source { return scrollSpeed <= 0 && centerY <= targetMidY }
+        return target > source && scrollSpeed >= 0 && centerY >= targetMidY
+    }
+}
+
+/// Inline queue with vertical long-press reordering and swipe-to-remove rows.
+struct PlayerQueuePanel: UIViewRepresentable {
+    @Environment(\.locale) private var locale
+    @Environment(\.layoutDirection) private var layoutDirection
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ScaledMetric(relativeTo: .subheadline) private var rowTextHeight: CGFloat = 38
+
+    let playback: PlaybackModel
+    let queue: PlaybackSnapshot.Queue
+    let entries: [String: QueueEntry]
+    let isPlaying: Bool
+    let rowInsets: EdgeInsets
+    let onReorderDragChanged: (Bool) -> Void
+
+    private var rowHeight: CGFloat { max(44, ceil(rowTextHeight)) + 8 }
+
+    func makeCoordinator() -> Coordinator { Coordinator(panel: self) }
+
+    func makeUIView(context: Context) -> Viewport {
+        let viewport = Viewport(frame: .zero)
+        let table = viewport.table
+        table.register(UITableViewCell.self, forCellReuseIdentifier: "track")
+        table.dataSource = context.coordinator
+        table.delegate = context.coordinator
+        let reorder = UILongPressGestureRecognizer(target: context.coordinator,
+                                                    action: #selector(Coordinator.handleReorder(_:)))
+        reorder.delegate = context.coordinator
+        table.addGestureRecognizer(reorder)
+        table.backgroundColor = .clear
+        table.overrideUserInterfaceStyle = .dark
+        table.separatorStyle = .none
+        table.contentInsetAdjustmentBehavior = .never
+        table.accessibilityIdentifier = "playerQueue"
+        return viewport
+    }
+
+    func updateUIView(_ viewport: Viewport, context: Context) {
+        let table = viewport.table
+        table.semanticContentAttribute = layoutDirection == .rightToLeft ? .forceRightToLeft : .forceLeftToRight
+        context.coordinator.update(self, in: table)
+    }
+
+    static func dismantleUIView(_ viewport: Viewport, coordinator: Coordinator) {
+        coordinator.stopReordering()
+    }
+
+    final class Viewport: UIView {
+        static let rowSlideKey = "queueRowSlide"
+        let table = UITableView(frame: .zero, style: .plain)
+
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            clipsToBounds = true
+            table.frame = bounds
+            table.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            table.estimatedRowHeight = 0
+            addSubview(table)
+        }
+
+        required init?(coder: NSCoder) { nil }
+
+        func showDragPreview(_ content: UIView, forRow row: CGRect) -> UIView {
+            // The preview stays in viewport coordinates while the rows scroll beneath it.
+            let preview = UIView(frame: table.convert(row, to: self))
+            preview.backgroundColor = UIColor.white.withAlphaComponent(0.20)
+            preview.isUserInteractionEnabled = false
+            preview.accessibilityElementsHidden = true
+            content.frame = preview.bounds
+            preview.addSubview(content)
+            addSubview(preview)
+            return preview
+        }
+
+        func moveRowDuringAutoscroll(from source: IndexPath, to destination: IndexPath, animated: Bool) {
+            guard source != destination else { return }
+            let translations = animated ? table.visibleCells.reduce(into: [String: CGFloat]()) { result, cell in
+                if let id = cell.accessibilityIdentifier, let layer = cell.contentView.layer.presentation() {
+                    result[id] = layer.affineTransform().ty
+                }
+            } : [:]
+            let offset = table.contentOffset
+            UIView.performWithoutAnimation {
+                table.moveRow(at: source, to: destination)
+                table.layoutIfNeeded()
+                if table.contentOffset != offset {
+                    table.contentOffset = offset
+                    table.layoutIfNeeded()
+                }
+            }
+            guard animated else { return }
+
+            // Animate only cell contents so the table's scroll position stays under the drag's control.
+            let movingUp = destination.row < source.row
+            let shiftedRows = movingUp ? (destination.row + 1)...source.row : source.row...(destination.row - 1)
+            let shift = movingUp ? -table.rowHeight : table.rowHeight
+            for index in table.indexPathsForVisibleRows ?? [] where shiftedRows.contains(index.row) {
+                guard let cell = table.cellForRow(at: index) else { continue }
+                let translation = cell.accessibilityIdentifier.flatMap { translations[$0] } ?? 0
+                let slide = CABasicAnimation(keyPath: "transform.translation.y")
+                slide.fromValue = shift + translation
+                slide.toValue = 0
+                slide.duration = 0.16
+                slide.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                cell.contentView.layer.add(slide, forKey: Self.rowSlideKey)
+            }
+        }
+    }
+
+    final class Coordinator: NSObject, UITableViewDataSource, UITableViewDelegate, UIGestureRecognizerDelegate {
+        private struct Drag {
+            let originalOrder: [String]
+            let source: IndexPath
+            let preview: UIView
+            let grabOffset: CGFloat
+            var destination: IndexPath
+            var touchY: CGFloat
+
+            var trackID: String { originalOrder[source.row] }
+        }
+
+        private static let handleWidth: CGFloat = 56
+        private var panel: PlayerQueuePanel
+        private var rendered: PlayerQueuePanel?
+        private var trackIDs: [String] = []
+        private var hasPositioned = false
+        private var drag: Drag?
+        private var scrollLink: CADisplayLink?
+        private weak var dragTable: UITableView?
+
+        init(panel: PlayerQueuePanel) {
+            self.panel = panel
+        }
+
+        func update(_ panel: PlayerQueuePanel, in table: UITableView) {
+            self.panel = panel
+            // The table previews the new order locally until the drop commits.
+            guard drag == nil else { return }
+            let previous = rendered
+            rendered = panel
+            if trackIDs != panel.queue.trackIDs || table.rowHeight != panel.rowHeight {
+                table.rowHeight = panel.rowHeight
+                trackIDs = panel.queue.trackIDs
+                table.reloadData()
+            } else if previous?.queue != panel.queue || previous?.isPlaying != panel.isPlaying
+                        || previous?.entries != panel.entries || previous?.locale != panel.locale
+                        || previous?.layoutDirection != panel.layoutDirection || previous?.rowInsets != panel.rowInsets {
+                for index in table.indexPathsForVisibleRows ?? [] {
+                    if let cell = table.cellForRow(at: index) { configure(cell, at: index, in: table) }
+                }
+            }
+            if !hasPositioned, !trackIDs.isEmpty {
+                hasPositioned = true
+                let current = panel.queue.currentIndex
+                if trackIDs.indices.contains(current), current > 0 {
+                    table.layoutIfNeeded()
+                    table.scrollToRow(at: IndexPath(row: current, section: 0), at: .top, animated: false)
+                }
+            }
+        }
+
+        func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { trackIDs.count }
+
+        func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+            let cell = tableView.dequeueReusableCell(withIdentifier: "track", for: indexPath)
+            cell.contentView.layer.removeAnimation(forKey: Viewport.rowSlideKey)
+            configure(cell, at: indexPath, in: tableView)
+            return cell
+        }
+
+        private func configure(_ cell: UITableViewCell, at index: IndexPath, in table: UITableView) {
+            let trackID = trackIDs[index.row]
+            let state = rendered ?? panel
+            let entry = state.entries[trackID]
+            let isCurrent = state.queue.currentTrackID == trackID
+            let title = entry?.title ?? String(localized: "player_queue_unknown_track", locale: state.locale)
+            cell.contentConfiguration = UIHostingConfiguration {
+                PlayerQueueRow(title: title, entry: entry, isCurrent: isCurrent, isPlaying: state.isPlaying,
+                               showsHandle: trackIDs.count > 1, handleWidth: Self.handleWidth)
+                    .padding(state.rowInsets)
+                    .environment(\.layoutDirection, state.layoutDirection)
+            }
+            .margins(.all, 0)
+            cell.backgroundColor = .clear
+            cell.contentView.alpha = drag?.trackID == trackID ? 0 : 1
+            cell.selectionStyle = .none
+            cell.isAccessibilityElement = true
+            cell.accessibilityIdentifier = "playerQueue.\(trackID)"
+            cell.accessibilityLabel = [title, entry?.artist].compactMap { $0 }.joined(separator: ", ")
+            cell.accessibilityValue = isCurrent ? String(localized: "player_queue_current", locale: state.locale) : nil
+            cell.accessibilityTraits = isCurrent ? [.button, .selected] : .button
+            cell.accessibilityCustomActions = [-1, 1].compactMap { step in
+                guard trackIDs.indices.contains(index.row + step) else { return nil }
+                let label: LocalizedStringResource = step < 0 ? "player_queue_move_up" : "player_queue_move_down"
+                var localized = label
+                localized.locale = state.locale
+                return UIAccessibilityCustomAction(name: String(localized: localized)) { [weak self, weak table] _ in
+                    guard let self, self.drag == nil, let table, let source = self.trackIDs.firstIndex(of: trackID),
+                          self.move(from: source, to: source + step) else { return false }
+                    table.moveRow(at: IndexPath(row: source, section: 0), to: IndexPath(row: source + step, section: 0))
+                    return true
+                }
+            }
+        }
+
+        func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
+            tableView.deselectRow(at: indexPath, animated: false)
+            guard drag == nil else { return }
+            panel.playback.select(trackIDs[indexPath.row])
+        }
+
+        func tableView(_ tableView: UITableView, trailingSwipeActionsConfigurationForRowAt indexPath: IndexPath)
+            -> UISwipeActionsConfiguration? {
+            let trackID = trackIDs[indexPath.row]
+            let remove = UIContextualAction(style: .destructive,
+                                            title: String(localized: "track_context_remove_from_queue", locale: panel.locale)) {
+                [weak self] _, _, complete in
+                guard let self, self.drag == nil else { complete(false); return }
+                self.panel.playback.remove(trackID)
+                complete(true)
+            }
+            remove.image = UIImage(systemName: "minus.circle")
+            return UISwipeActionsConfiguration(actions: [remove])
+        }
+
+        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            guard drag == nil, trackIDs.count > 1, let table = gestureRecognizer.view as? UITableView else { return false }
+            let point = gestureRecognizer.location(in: table)
+            guard table.indexPathForRow(at: point) != nil else { return false }
+            let distanceFromTrailing = panel.layoutDirection == .rightToLeft
+                ? point.x - table.bounds.minX : table.bounds.maxX - point.x
+            return distanceFromTrailing <= Self.handleWidth + panel.rowInsets.trailing
+        }
+
+        @objc func handleReorder(_ gesture: UILongPressGestureRecognizer) {
+            guard let table = gesture.view as? UITableView, let viewport = table.superview as? Viewport else { return }
+            let point = gesture.location(in: viewport)
+            switch gesture.state {
+            case .began:
+                beginReorder(in: viewport, at: point)
+            case .changed:
+                drag?.touchY = point.y
+            case .ended:
+                drag?.touchY = point.y
+                let speed = PlayerQueueDragGeometry.scrollSpeed(touchY: point.y, height: viewport.bounds.height)
+                updateDrag(in: table, scrollSpeed: speed)
+                finishReorder(in: table, commit: true)
+            case .cancelled, .failed:
+                finishReorder(in: table, commit: false)
+            default:
+                break
+            }
+        }
+
+        private func beginReorder(in viewport: Viewport, at point: CGPoint) {
+            let table = viewport.table
+            guard let source = table.indexPathForRow(at: viewport.convert(point, to: table)),
+                  let cell = table.cellForRow(at: source),
+                  let content = cell.contentView.snapshotView(afterScreenUpdates: false) else { return }
+            table.setContentOffset(table.contentOffset, animated: false)
+            let preview = viewport.showDragPreview(content, forRow: table.rectForRow(at: source))
+            cell.contentView.alpha = 0
+
+            drag = Drag(originalOrder: trackIDs, source: source, preview: preview,
+                        grabOffset: point.y - preview.frame.minY, destination: source, touchY: point.y)
+            dragTable = table
+            let link = CADisplayLink(target: self, selector: #selector(scrollDrag(_:)))
+            link.add(to: .main, forMode: .common)
+            scrollLink = link
+            UISelectionFeedbackGenerator().selectionChanged()
+            panel.onReorderDragChanged(true)
+        }
+
+        @objc private func scrollDrag(_ link: CADisplayLink) {
+            guard let table = dragTable, let drag else { return }
+            let speed = PlayerQueueDragGeometry.scrollSpeed(touchY: drag.touchY, height: table.bounds.height)
+            if speed != 0 {
+                let bottom = max(0, table.contentSize.height - table.bounds.height)
+                let y = table.contentOffset.y + speed * (link.targetTimestamp - link.timestamp)
+                let offset = min(max(y, 0), bottom)
+                if offset != table.contentOffset.y {
+                    table.contentOffset.y = offset
+                }
+            }
+            updateDrag(in: table, scrollSpeed: speed)
+        }
+
+        private func updateDrag(in table: UITableView, scrollSpeed: CGFloat) {
+            guard let drag, let viewport = drag.preview.superview as? Viewport else { return }
+            let frame = PlayerQueueDragGeometry.rowFrame(touchY: drag.touchY, grabOffset: drag.grabOffset,
+                                                         height: drag.preview.bounds.height, in: viewport.bounds)
+            drag.preview.frame.origin = frame.origin
+            let center = viewport.convert(CGPoint(x: frame.midX, y: frame.midY), to: table)
+            guard let target = table.indexPathForRow(at: center) else { return }
+            let midpoint = table.rectForRow(at: target).midY
+            guard PlayerQueueDragGeometry.canMove(from: drag.destination.row, to: target.row, centerY: center.y,
+                                                  targetMidY: midpoint, scrollSpeed: scrollSpeed) else { return }
+
+            self.drag?.destination = target
+            let moved = trackIDs.remove(at: drag.destination.row)
+            trackIDs.insert(moved, at: target.row)
+            if scrollSpeed == 0 {
+                table.moveRow(at: drag.destination, to: target)
+            } else {
+                viewport.moveRowDuringAutoscroll(from: drag.destination, to: target, animated: !panel.reduceMotion)
+            }
+        }
+
+        private func finishReorder(in table: UITableView, commit: Bool) {
+            guard let drag else { return }
+            let moved = drag.source != drag.destination
+            let committed = commit && moved && panel.playback.moveQueueTrack(from: drag.source.row, to: drag.destination.row,
+                                                                              in: drag.originalOrder)
+            stopReordering()
+            if moved, !committed {
+                trackIDs = drag.originalOrder
+                table.moveRow(at: drag.destination, to: drag.source)
+            }
+            let row = committed ? drag.destination : drag.source
+            table.cellForRow(at: row)?.contentView.alpha = 1
+            panel.onReorderDragChanged(false)
+        }
+
+        func stopReordering() {
+            drag?.preview.removeFromSuperview()
+            drag = nil
+            scrollLink?.invalidate()
+            scrollLink = nil
+            dragTable = nil
+        }
+
+        private func move(from source: Int, to destination: Int) -> Bool {
+            let order = trackIDs
+            guard panel.playback.moveQueueTrack(from: source, to: destination, in: order) else { return false }
+            trackIDs = panel.playback.snapshot.queue.trackIDs
+            return true
+        }
+    }
+}
+
+private struct PlayerQueueRow: View {
+    let title: String
+    let entry: QueueEntry?
+    let isCurrent: Bool
+    let isPlaying: Bool
+    let showsHandle: Bool
+    let handleWidth: CGFloat
+
+    var body: some View {
+        HStack(spacing: 10) {
+            LocalArtworkImage(url: entry?.artworkURL, maxPixelSize: 144) {
+                ZStack {
+                    Rectangle().fill(.white.opacity(0.1))
+                    Image(systemName: "music.note")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.white.opacity(0.6))
+                }
+            }
+            .frame(width: 44, height: 44)
+            .overlay {
+                if isCurrent {
+                    Color.black.opacity(0.52)
+                    Image(systemName: isPlaying ? "waveform" : "pause.fill")
+                        .font(.body.weight(.semibold))
+                }
+            }
+            .clipShape(.rect(cornerRadius: 7))
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: title)
+                    .font(.subheadline.weight(.semibold))
+                if let entry {
+                    Text(verbatim: entry.artist)
+                        .font(.footnote)
+                        .foregroundStyle(.white.opacity(0.6))
+                }
+            }
+            .lineLimit(1)
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            if showsHandle {
+                Image(systemName: "line.3.horizontal")
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(.white.opacity(0.4))
+                    .frame(width: handleWidth, alignment: .trailing)
+            }
+        }
+        .foregroundStyle(.white)
+        .padding(.vertical, 4)
+        .accessibilityHidden(true)
+    }
+}

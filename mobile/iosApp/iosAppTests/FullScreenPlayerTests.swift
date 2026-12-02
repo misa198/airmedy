@@ -3,6 +3,20 @@ import XCTest
 @testable import Airmedy
 
 final class FullScreenPlayerTests: XCTestCase {
+    func testTransportTapStaysInsideTheButtonTarget() {
+        XCTAssertTrue(TransportTapStyle.containsTap(at: CGPoint(x: 22, y: 22)))
+        XCTAssertTrue(TransportTapStyle.containsTap(at: CGPoint(x: 43, y: 43)))
+        XCTAssertFalse(TransportTapStyle.containsTap(at: CGPoint(x: 22, y: -1)))
+        XCTAssertFalse(TransportTapStyle.containsTap(at: CGPoint(x: 22, y: 45)))
+        XCTAssertFalse(TransportTapStyle.containsTap(at: CGPoint(x: 45, y: 22)))
+    }
+
+    func testTransportTapRejectsADragThatStaysInsideTheButton() {
+        let start = CGPoint(x: 11, y: 22)
+        XCTAssertTrue(TransportTapStyle.isTapMovement(from: start, to: CGPoint(x: 13, y: 23)))
+        XCTAssertFalse(TransportTapStyle.isTapMovement(from: start, to: CGPoint(x: 33, y: 22)))
+    }
+
     func testAirPlayOutputUsesRecognizableDeviceSymbols() {
         let routes = [
             ("Thành’s MAC MINI", "macmini"),
@@ -39,6 +53,134 @@ final class FullScreenPlayerTests: XCTestCase {
     func testSwitchingPanelsKeepsASelection() {
         XCTAssertEqual(FullScreenPlayerPanel.lyrics.toggled(from: .queue), .lyrics)
         XCTAssertEqual(FullScreenPlayerPanel.queue.toggled(from: .lyrics), .queue)
+    }
+
+    func testQueueDragKeepsItsWidthAndStaysInsideTheVisibleRows() {
+        let viewport = CGRect(x: 0, y: 120, width: 393, height: 420)
+        let row = PlayerQueueDragGeometry.rowFrame(touchY: 100, grabOffset: 15, height: 52, in: viewport)
+        XCTAssertEqual(row, CGRect(x: 0, y: 205, width: 393, height: 52))
+
+        let above = PlayerQueueDragGeometry.rowFrame(touchY: -20, grabOffset: 15, height: 52, in: viewport)
+        let below = PlayerQueueDragGeometry.rowFrame(touchY: 510, grabOffset: 15, height: 52, in: viewport)
+        XCTAssertEqual(above.minY, viewport.minY)
+        XCTAssertEqual(below.maxY, viewport.maxY)
+        XCTAssertEqual(above.width, row.width)
+        XCTAssertEqual(below.width, row.width)
+    }
+
+    func testQueueDragOnlyAutoscrollsNearTheVerticalEdges() {
+        XCTAssertLessThan(PlayerQueueDragGeometry.scrollSpeed(touchY: 25, height: 400), 0)
+        XCTAssertEqual(PlayerQueueDragGeometry.scrollSpeed(touchY: 200, height: 400), 0)
+        XCTAssertGreaterThan(PlayerQueueDragGeometry.scrollSpeed(touchY: 375, height: 400), 0)
+    }
+
+    func testQueueReorderCannotBounceBackAgainstAutoscroll() {
+        XCTAssertTrue(PlayerQueueDragGeometry.canMove(from: 9, to: 8, centerY: 410, targetMidY: 442, scrollSpeed: -240))
+        XCTAssertFalse(PlayerQueueDragGeometry.canMove(from: 8, to: 9, centerY: 496, targetMidY: 494, scrollSpeed: -240))
+        XCTAssertTrue(PlayerQueueDragGeometry.canMove(from: 8, to: 9, centerY: 496, targetMidY: 494, scrollSpeed: 240))
+        XCTAssertFalse(PlayerQueueDragGeometry.canMove(from: 9, to: 8, centerY: 410, targetMidY: 442, scrollSpeed: 240))
+        XCTAssertTrue(PlayerQueueDragGeometry.canMove(from: 8, to: 9, centerY: 496, targetMidY: 494, scrollSpeed: 0))
+    }
+
+    @MainActor
+    func testQueueReorderKeepsTheTablesScrollOffsetDuringUpwardAutoscroll() {
+        let viewport = PlayerQueuePanel.Viewport(frame: CGRect(x: 0, y: 0, width: 393, height: 400))
+        let table = viewport.table
+        let rows = QueueTableRows()
+        table.dataSource = rows
+        table.rowHeight = 52
+        table.reloadData()
+        table.layoutIfNeeded()
+        let start = table.contentSize.height
+        XCTAssertEqual(start, 52 * CGFloat(rows.ids.count))
+
+        for destination in stride(from: 17, through: 8, by: -1) {
+            table.contentOffset.y = CGFloat(destination) * 52
+            let offset = table.contentOffset
+            let moved = rows.ids.remove(at: destination + 1)
+            rows.ids.insert(moved, at: destination)
+            viewport.moveRowDuringAutoscroll(from: IndexPath(row: destination + 1, section: 0),
+                                             to: IndexPath(row: destination, section: 0), animated: false)
+            XCTAssertEqual(table.contentOffset, offset)
+            XCTAssertEqual(table.contentSize.height, start)
+            XCTAssertEqual(table.indexPathsForVisibleRows?.first?.row, destination)
+        }
+        XCTAssertEqual(rows.ids[8], 18)
+    }
+
+    @MainActor
+    func testQueueReorderSlidesTheRowEnteringFromEitherEdgeWithoutMovingTheViewport() throws {
+        for destination in [8, 10] {
+            let viewport = PlayerQueuePanel.Viewport(frame: CGRect(x: 0, y: 0, width: 393, height: 416))
+            let table = viewport.table
+            let rows = QueueTableRows()
+            table.dataSource = rows
+            table.rowHeight = 52
+            table.reloadData()
+            table.layoutIfNeeded()
+            table.contentOffset.y = CGFloat(destination == 8 ? 9 : 2) * 52
+            let offset = table.contentOffset
+            let source = IndexPath(row: 9, section: 0)
+            let target = IndexPath(row: destination, section: 0)
+            let moved = rows.ids.remove(at: source.row)
+            rows.ids.insert(moved, at: destination)
+
+            viewport.moveRowDuringAutoscroll(from: source, to: target, animated: true)
+
+            XCTAssertEqual(table.contentOffset, offset)
+            let entering = try XCTUnwrap(table.cellForRow(at: source))
+            XCTAssertEqual(entering.accessibilityIdentifier, String(destination))
+            let slide = try XCTUnwrap(
+                entering.contentView.layer.animation(forKey: PlayerQueuePanel.Viewport.rowSlideKey) as? CABasicAnimation
+            )
+            XCTAssertEqual((slide.fromValue as? NSNumber)?.doubleValue, destination == 8 ? -52 : 52)
+            XCTAssertEqual((slide.toValue as? NSNumber)?.doubleValue, 0)
+        }
+    }
+
+    @MainActor
+    func testQueueDragPreviewStaysAtTopWhileTheTableCorrectsItsScrollOffset() {
+        let viewport = PlayerQueuePanel.Viewport(frame: CGRect(x: 0, y: 0, width: 393, height: 400))
+        let table = viewport.table
+        table.contentSize = CGSize(width: 393, height: 1_200)
+        table.contentOffset.y = 240
+        let preview = viewport.showDragPreview(UIView(), forRow: CGRect(x: 0, y: 240, width: 393, height: 52))
+        let restingFrame = CGRect(x: 0, y: 0, width: 393, height: 52)
+        let previewCenter = CGPoint(x: restingFrame.midX, y: restingFrame.midY)
+
+        // Scrolling up can expose rows whose measured heights correct the offset in either direction.
+        for offset: CGFloat in [240, 230, 238, 214, 225, 0] {
+            table.contentOffset.y = offset
+            XCTAssertEqual(preview.convert(preview.bounds, to: viewport), restingFrame)
+            XCTAssertEqual(viewport.convert(previewCenter, to: table).y, previewCenter.y + offset)
+        }
+    }
+
+    func testQueueReorderKeepsTheCurrentTrackWhenRowsMoveAcrossIt() {
+        var queue = PlaybackSnapshot.Queue(trackIDs: ["a", "b", "c"], currentIndex: 1)
+
+        XCTAssertTrue(queue.moveTrack(from: 0, to: 2))
+        XCTAssertEqual(queue.trackIDs, ["b", "c", "a"])
+        XCTAssertEqual(queue.currentIndex, 0)
+
+        XCTAssertTrue(queue.moveTrack(from: 0, to: 1))
+        XCTAssertEqual(queue.trackIDs, ["c", "b", "a"])
+        XCTAssertEqual(queue.currentTrackID, "b")
+        XCTAssertEqual(queue.currentIndex, 1)
+    }
+
+    func testQueueReorderRejectsInvalidRowsAndPreservesAnEmptySelection() {
+        var queue = PlaybackSnapshot.Queue(trackIDs: ["a", "b"])
+
+        XCTAssertFalse(queue.moveTrack(from: 0, to: 2))
+        XCTAssertFalse(queue.moveTrack(from: -1, to: 0))
+        XCTAssertFalse(queue.moveTrack(from: 0, to: 0))
+        XCTAssertEqual(queue.trackIDs, ["a", "b"])
+
+        XCTAssertTrue(queue.moveTrack(from: 1, to: 0))
+        XCTAssertEqual(queue.trackIDs, ["b", "a"])
+        XCTAssertNil(queue.currentTrackID)
+        XCTAssertEqual(queue.currentIndex, -1)
     }
 
     func testPanelArtworkMovesBetweenCenterAndTopLeading() {
@@ -167,5 +309,18 @@ final class FullScreenPlayerTests: XCTestCase {
             playerHeight: 800,
             startsInMediaArea: startsInMediaArea
         )
+    }
+}
+
+@MainActor
+private final class QueueTableRows: NSObject, UITableViewDataSource {
+    var ids = Array(0..<30)
+
+    func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { ids.count }
+
+    func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+        let cell = UITableViewCell()
+        cell.accessibilityIdentifier = String(ids[indexPath.row])
+        return cell
     }
 }

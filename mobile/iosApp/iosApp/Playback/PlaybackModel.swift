@@ -7,7 +7,7 @@ import Observation
 @Observable
 final class PlaybackModel {
     private(set) var snapshot = PlaybackSnapshot()
-    /// Titles and artwork for the queue sheet, loaded for the active order.
+    /// Titles and artwork for the queue panel, loaded for the active order.
     private(set) var queueEntries: [String: QueueEntry] = [:]
 
     @ObservationIgnored let service: PlaybackService
@@ -69,11 +69,12 @@ final class PlaybackModel {
         Task { await service.seek(to: seconds, trackID: trackID) }
     }
 
-    func move(fromOffsets source: IndexSet, toOffset destination: Int) {
-        var order = snapshot.queue.trackIDs
-        order.move(fromOffsets: source, toOffset: destination)
-        snapshot.queue.trackIDs = order
-        Task { await service.reorder(order) }
+    func moveQueueTrack(from source: Int, to destination: Int, in expectedOrder: [String]) -> Bool {
+        guard snapshot.queue.trackIDs == expectedOrder,
+              snapshot.queue.moveTrack(from: source, to: destination) else { return false }
+        let order = snapshot.queue.trackIDs
+        Task { await service.reorder(order, replacing: expectedOrder) }
+        return true
     }
 
     func libraryChanged() { Task { await service.libraryChanged() } }

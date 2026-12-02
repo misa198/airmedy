@@ -7,7 +7,7 @@ This page maps iOS playback ownership, command flow and invariants. The
 ## Architecture boundary
 
 ```text
-SwiftUI (MiniPlayerView, FullScreenPlayerView, PlayerQueueSheet, Settings)
+SwiftUI (MiniPlayerView, FullScreenPlayerView, PlayerQueuePanel, Settings)
         │  intents; observes PlaybackSnapshot
         ▼
 PlaybackModel (@MainActor @Observable)
@@ -89,6 +89,8 @@ The mini player shows the current track with play/pause and, when expanded,
 Next. The [fullscreen player](../../iosApp/iosApp/Playback/Views/FullScreenPlayerView.swift)
 keeps seek, transport, system volume and AirPlay below the artwork or selected panel
 in portrait. Short landscape windows lay the controls beside the media area.
+Previous, Play/Pause and Next each have a 44 × 44 pt tap target within the
+transport row. A drag across a transport button leaves playback as it was.
 Automatic crossfades blend the cover when artwork blending is on. The fullscreen
 artwork background setting enables a darkened, blurred version of the current cover.
 When the next track has an artwork file, the players keep the last decoded cover
@@ -104,11 +106,20 @@ metadata fades out as it moves slightly up, then the compact metadata fades
 in with a short upward motion beside the artwork. Tap the selected button or
 compact artwork to restore the large cover and reverse the metadata motion.
 Reduce Motion swaps the metadata immediately. Switching directly between
-panels keeps the compact header in place. Both panels are
-placeholders for inline content. The Queue header exposes shuffle and repeat
-(off → all → one) and opens the existing queue sheet, which plays a tapped row,
-removes with a swipe and reorders in Edit mode. A horizontal drag across the
-media area moves the title and artist with the finger, including when it crosses
+panels keeps the compact header in place. Lyrics is a placeholder. The
+[inline Queue panel](../../iosApp/iosApp/Playback/Views/PlayerQueuePanel.swift)
+shows the active order, starting at the current track when the panel opens.
+Its header exposes shuffle and repeat (off → all → one). Tap a row to play it
+or swipe to remove it. Touch and hold a trailing handle to reorder. The
+controls slide down during the drag. The row stays at its original size and
+moves vertically with a translucent highlight that reaches both edges in
+portrait. Holding near the top or bottom scrolls the queue. Dropping a row commits the new order and keeps the same current track. A
+cancelled drag or a queue order changed elsewhere discards the move and
+restores the controls. VoiceOver offers Move up and Move down actions.
+Reduce Motion applies the control layout change immediately.
+
+A horizontal drag across the artwork or metadata moves the title and artist
+with the finger, including when it crosses
 the starting point. A swipe past the threshold sends Previous or Next and
 holds the release position until the track updates. The incoming title and
 artist slide from that position back to their resting position. For example,

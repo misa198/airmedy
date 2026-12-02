@@ -50,6 +50,20 @@ struct PlaybackSnapshot: Equatable, Sendable {
         var currentIndex = -1
         var shuffle = false
         var repeatMode = PlayerRepeatMode.off
+
+        var currentTrackID: String? {
+            trackIDs.indices.contains(currentIndex) ? trackIDs[currentIndex] : nil
+        }
+
+        mutating func moveTrack(from source: Int, to destination: Int) -> Bool {
+            guard source != destination, trackIDs.indices.contains(source),
+                  trackIDs.indices.contains(destination) else { return false }
+            let currentTrackID = currentTrackID
+            let moved = trackIDs.remove(at: source)
+            trackIDs.insert(moved, at: destination)
+            currentIndex = currentTrackID.flatMap { trackIDs.firstIndex(of: $0) } ?? -1
+            return true
+        }
     }
 
     /// An automatic crossfade, so the full screen player can blend artwork with the audio.
@@ -250,9 +264,11 @@ actor PlaybackService {
         publishQueue()
     }
 
-    func reorder(_ trackIDs: [String]) {
-        _ = queue.reorderQueue(trackIds: trackIDs)
-        resyncPreload()
+    func reorder(_ trackIDs: [String], replacing expectedOrder: [String]) {
+        if queue.snapshot().activeTrackIds == expectedOrder {
+            _ = queue.reorderQueue(trackIds: trackIDs)
+            resyncPreload()
+        }
         publishQueue()
     }
 
