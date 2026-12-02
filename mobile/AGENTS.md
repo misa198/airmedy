@@ -119,6 +119,15 @@ intent using native Android Compose.
 - New screens should compose inside the existing shell and preserve the
   selected destination; do not put app navigation state into `sharedLogic`.
 
+### iOS SwiftUI controls
+
+- For option lists opened from a navigation-bar button (sort, filter, view
+  options), use a native `Menu` with an inline `Picker` and `Button`s, not
+  `.popover`. On iOS 26 a toolbar popover ignores outside taps until its
+  Liquid Glass transition settles, so it cannot be dismissed for about a
+  second. A `Menu` keeps the glass morph animation and dismisses at once.
+  Example: Sort By in `Features/Library/LibraryTracksView.swift`.
+
 ## Kotlin and Android conventions
 
 - Use the Gradle version catalog in `gradle/libs.versions.toml`; do not hardcode

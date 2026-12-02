@@ -253,6 +253,44 @@ final class IOSLibrarySyncStore: NSObject, SharedLogic.LibrarySyncStore, Playlis
             }
     }
 
+    @concurrent func libraryTracks() async throws -> [LibraryTrack] {
+        try database.query("""
+            SELECT t.trackId, t.title, t.artists, t.album, t.playCount, t.createdAt, t.discNumber, t.trackNumber, t.rawJson,
+                COALESCE(artwork.relativePath, legacy.relativePath) AS artworkPath
+            FROM sync_tracks t
+            INNER JOIN sync_plans p ON p.planId = t.planId AND p.active = 1
+            LEFT JOIN sync_assets artwork ON artwork.planId = t.planId
+                AND artwork.assetId = ('artwork:' || t.artworkKey)
+            LEFT JOIN sync_assets legacy ON legacy.planId = t.planId AND legacy.assetId = t.artworkKey
+            """).compactMap { row in
+                try Task.checkCancellation()
+                guard let id = row["trackId"]?.string, let title = row["title"]?.string,
+                      let artists = row["artists"]?.string else { return nil }
+                let metadata = row["rawJson"]?.string.flatMap(jsonObject) ?? [:]
+                let album = metadata["album"] as? [String: Any] ?? [:]
+                let artistSortNames = (metadata["artists"] as? [[String: Any]] ?? [])
+                    .compactMap { nonBlankText($0["sort_name"]) }.joined(separator: ", ")
+                let artworkURL = cachedPath(row["artworkPath"]?.string).map { filesDirectory.appendingPathComponent($0) }
+                let releaseDate = nonBlankText(metadata["release_date"])
+                let originalDate = nonBlankText(metadata["original_date"])
+                let albumReleaseDate = nonBlankText(album["release_date"])
+                let effectiveReleaseDate = releaseDate ?? originalDate ?? albumReleaseDate
+                return LibraryTrack(id: id, title: title, artists: artists, artworkURL: artworkURL,
+                                    sortTitle: nonBlankText(metadata["sort_title"]) ?? title,
+                                    sortArtists: nonBlankText(artistSortNames) ?? artists,
+                                    duration: jsonInt(metadata["duration"]),
+                                    album: nonBlankText(album["sort_title"]) ?? row["album"]?.string ?? "",
+                                    year: effectiveReleaseDate.map { String($0.prefix(4)) } ?? "",
+                                    releaseDate: effectiveReleaseDate ?? "",
+                                    originalDate: originalDate ?? releaseDate ?? nonBlankText(album["original_date"]) ?? albumReleaseDate ?? "",
+                                    playCount: row["playCount"]?.int ?? 0, discNumber: row["discNumber"]?.int ?? 0,
+                                    trackNumber: row["trackNumber"]?.int ?? 0,
+                                    albumArtist: nonBlankText(metadata["raw_album_artist_names"]) ?? "",
+                                    composer: nonBlankText(metadata["raw_composer_names"]) ?? "",
+                                    dateAdded: row["createdAt"]?.string ?? "")
+            }
+    }
+
     /// Track IDs in the active library snapshot.
     func activeTrackCount() throws -> Int {
         try database.query("""
@@ -472,6 +510,11 @@ struct PlaylistRow {
 
 private func jsonObject(_ json: String) -> [String: Any]? {
     (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String: Any]
+}
+
+private func nonBlankText(_ value: Any?) -> String? {
+    guard let text = (value as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
+    return text
 }
 
 /// Desktop numbers may arrive as JSON numbers or numeric strings; anything else counts as zero.

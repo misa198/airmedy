@@ -40,6 +40,49 @@ final class LibraryPlaybackTests: XCTestCase {
         XCTAssertTrue(try store.hasLoudnessAnalysis())
     }
 
+    func testTrackSearchAndIndexFollowVisibleTextAndSortNames() async throws {
+        try store.database.execute("""
+            UPDATE sync_tracks SET title = 'Đi Giữa Trời', artists = 'Ngô Lan Hương',
+                rawJson = '{"sort_title":"Đi Giữa Trời","artists":[{"sort_name":"Hương"}]}' WHERE trackId = 't1'
+            """)
+        try store.database.execute("UPDATE sync_tracks SET title = '99 Songs' WHERE trackId = 't2'")
+        let tracks = try await store.libraryTracks()
+
+        let byName = try await LibraryTrackResults.make(from: tracks, query: "", sort: .name, ascending: true)
+        XCTAssertEqual(byName.sections.compactMap(\.label), ["D", "S", "#"])
+        XCTAssertEqual(byName.trackIDs, ["t1", "t3", "t2"])
+
+        let byArtist = try await LibraryTrackResults.make(from: tracks, query: "Ngo Lan Huong", sort: .artist, ascending: false)
+        XCTAssertEqual(byArtist.sections.compactMap(\.label), ["H"])
+        XCTAssertEqual(byArtist.trackIDs, ["t1"])
+
+        let byTitle = try await LibraryTrackResults.make(from: tracks, query: " di giua ", sort: .name, ascending: true)
+        XCTAssertEqual(byTitle.trackIDs, ["t1"])
+    }
+
+    func testEmptyTrackSearchCommitsAfterDragging48PointsInEitherDirection() {
+        XCTAssertFalse(LibraryTrackSearchSnap.opens(offset: 5, slotHeight: 52, wasOpen: false))
+        XCTAssertTrue(LibraryTrackSearchSnap.opens(offset: 4, slotHeight: 52, wasOpen: false))
+        XCTAssertTrue(LibraryTrackSearchSnap.opens(offset: 47, slotHeight: 52, wasOpen: true))
+        XCTAssertFalse(LibraryTrackSearchSnap.opens(offset: 48, slotHeight: 52, wasOpen: true))
+    }
+
+    func testTrackSortReadsActiveSnapshotAndLocalPlayCounts() async throws {
+        try store.database.execute("INSERT INTO sync_plans VALUES('staging', 'desk', '{}', 'staging', 0)")
+        try store.database.execute("UPDATE sync_tracks SET planId = 'staging' WHERE trackId = 't3'")
+        try store.database.execute("UPDATE sync_tracks SET playCount = 10 WHERE trackId = 't2'")
+
+        let tracks = try await store.libraryTracks()
+        let result = try await LibraryTrackResults.make(from: tracks, query: "", sort: .playCount, ascending: false)
+        XCTAssertEqual(result.trackIDs, ["t2", "t1"])
+        XCTAssertEqual(result.sections.count, 1)
+        XCTAssertNil(result.sections.first?.label)
+
+        try store.clearAll()
+        let cleared = try await store.libraryTracks()
+        XCTAssertTrue(cleared.isEmpty)
+    }
+
     func testLastFmUsesFirstStructuredArtistWithoutSplittingItsName() throws {
         try store.database.execute("UPDATE sync_tracks SET rawJson = ? WHERE trackId = 't1'", .text("""
             {"title":"Song", "artists":[{"name":"Earth, Wind & Fire"},{"name":"Guest"}],

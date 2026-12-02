@@ -33,9 +33,15 @@ struct LibraryView: View {
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
         .background(colors.background)
-        .rootTabHeader(.library)
+        // Keep the system bar visible across the stack so it can animate its items in place.
+        .navigationTitle(Text(AppTab.library.title))
+        .toolbarTitleDisplayMode(.inlineLarge)
         .navigationDestination(for: LibraryRoute.self) { route in
-            LibraryPlaceholderView(route: route)
+            if route == .tracks {
+                LibraryTracksView()
+            } else {
+                LibraryPlaceholderView(route: route)
+            }
         }
         .accessibilityIdentifier("screen.library")
         .task(id: syncModel?.libraryRevision) {

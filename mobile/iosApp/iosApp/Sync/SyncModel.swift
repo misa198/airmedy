@@ -166,6 +166,11 @@ final class SyncModel {
         return try await Task.detached { try store.recentlyAddedTracks() }.value
     }
 
+    func libraryTracks() async throws -> [LibraryTrack] {
+        guard let store else { return [] }
+        return try await store.libraryTracks()
+    }
+
     // MARK: Lifecycle triggers
 
     /// Opening Sync Settings doubles as a manual reconnect.

@@ -39,15 +39,16 @@ open page in every other stack. Stack changes within a destination use the
 standard page transition; switching destination stacks changes the title and
 content together while the floating navigation remains in place.
 
-On iOS, Home, Insight, Library, and Settings have pinned large-title headers
-that blur the content scrolling underneath. Pushed pages use the system
-navigation bar.
+On iOS, Home, Insight, and Settings have pinned large-title headers that blur
+the content scrolling underneath. The Library stack uses the system navigation
+bar throughout, with a pinned large title at its root. Pushed pages use the
+system navigation bar.
 
 The iOS Library tab opens a plain list with Search, Artists, Albums,
-Tracks, Genres, Composers, and Playlists. Each row pushes a placeholder onto
-the Library tab's own navigation stack. Recently Added appears below these
-links when the active library snapshot contains tracks. See the [iOS Library
-UI contract](catalog/ios-library/README.md).
+Tracks, Genres, Composers, and Playlists. Tracks opens the synced track list on
+the Library tab's navigation stack. The other links open placeholders. Recently
+Added appears below these links when the active library snapshot contains tracks.
+See the [iOS Library UI contract](catalog/ios-library/README.md).
 
 iOS plays synced tracks with AVAudioEngine and SFBAudioEngine 0.14.0 (a Swift
 package dependency of the iOS target). It shares the queue, listening and
