@@ -38,6 +38,20 @@ final class PlaybackPreferencesTests: XCTestCase {
         XCTAssertEqual(PlaybackPreferences(defaults: defaults).crossfadeSeconds, 9)
     }
 
+    func testFullscreenBackgroundRemembersLivingStyleWhileSolidIsSelected() {
+        let preferences = PlaybackPreferences(defaults: defaults)
+        XCTAssertTrue(preferences.livingArtworkBackground)
+        XCTAssertEqual(preferences.livingArtworkStyle, .mesh)
+
+        preferences.livingArtworkStyle = .blurred
+        preferences.livingArtworkBackground = false
+
+        let reloaded = PlaybackPreferences(defaults: defaults)
+        XCTAssertFalse(reloaded.livingArtworkBackground)
+        reloaded.livingArtworkBackground = true
+        XCTAssertEqual(PlaybackPreferences(defaults: defaults).livingArtworkStyle, .blurred)
+    }
+
     func testEqualizerEditsBelongToTheirPresetAndPersist() {
         let preferences = PlaybackPreferences(defaults: defaults)
         preferences.equalizerPresetKey = "rock"

@@ -30,17 +30,7 @@ struct LocalArtworkImage<Placeholder: View>: View {
                 state.resolve(nil, for: nil)
                 return
             }
-            let size = maxPixelSize
-            let image = await Task.detached(priority: .utility) { () -> CGImage? in
-                guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
-                let options = [
-                    kCGImageSourceCreateThumbnailFromImageAlways: true,
-                    kCGImageSourceCreateThumbnailWithTransform: true,
-                    kCGImageSourceThumbnailMaxPixelSize: size,
-                    kCGImageSourceShouldCacheImmediately: true,
-                ] as CFDictionary
-                return CGImageSourceCreateThumbnailAtIndex(source, 0, options)
-            }.value
+            let image = await LocalArtworkImageState.thumbnail(at: url, maxPixelSize: maxPixelSize)
             guard !Task.isCancelled else { return }
             withAnimation(reduceMotion ? nil : replacementAnimation) {
                 state.resolve(image, for: url)
@@ -52,6 +42,17 @@ struct LocalArtworkImage<Placeholder: View>: View {
 
 struct LocalArtworkImageState {
     private var loaded: (url: URL, image: CGImage)?
+
+    @concurrent static func thumbnail(at url: URL, maxPixelSize: Int) async -> CGImage? {
+        guard !Task.isCancelled, let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        let options = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
+            kCGImageSourceShouldCacheImmediately: true,
+        ] as CFDictionary
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, options)
+    }
 
     func displayed(for url: URL?, retainsArtworkWhileLoading: Bool) -> (url: URL, image: CGImage)? {
         guard let url, let loaded, loaded.url == url || retainsArtworkWhileLoading else { return nil }

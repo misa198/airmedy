@@ -3,6 +3,7 @@ import SwiftUI
 /// Playback options persisted in `PlaybackPreferences`; the player applies them live.
 struct PlaybackSettingsView: View {
     @Environment(PlaybackPreferences.self) private var preferences
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         @Bindable var preferences = preferences
@@ -57,7 +58,7 @@ struct PlaybackSettingsView: View {
                 }
             }
         }
-        .animation(.easeInOut(duration: 0.25), value: preferences.livingArtworkBackground)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: preferences.livingArtworkBackground)
         .settingsPage(.playback)
     }
 }

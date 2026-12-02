@@ -39,7 +39,7 @@ enum FullScreenPlayerPanel {
 
     var symbol: String {
         switch self {
-        case .lyrics: "text.bubble"
+        case .lyrics: "quote.bubble"
         case .queue: "list.bullet"
         }
     }
@@ -115,6 +115,7 @@ struct FullScreenPlayerView: View {
     @Environment(PlaybackModel.self) private var playback: PlaybackModel?
     @Environment(PlaybackPreferences.self) private var preferences: PlaybackPreferences?
     @State private var panel: FullScreenPlayerPanel?
+    @State private var queueBadgeVisible = true
     @State private var expandedMetadataHeight: CGFloat = 54
     @State private var mediaFrame = CGRect.null
     @GestureState private var isDragging = false
@@ -133,6 +134,7 @@ struct FullScreenPlayerView: View {
     private static let metadataButtonHitSize: CGFloat = 44
     private static let metadataButtonTrailingInset =
         (metadataButtonHitSize + metadataButtonContentWidth) / 2 - metadataButtonDiameter
+    private static let panelButtonSelectionDuration = 0.22
 
     var body: some View {
         GeometryReader { proxy in
@@ -146,7 +148,8 @@ struct FullScreenPlayerView: View {
                 .background {
                     // Keep the backdrop's full bounds as the player moves away from the safe area edges.
                     FullScreenPlayerBackdrop(
-                        artworkURL: preferences?.livingArtworkBackground == false ? nil : playback?.item?.artworkURL
+                        artworkURL: playback?.item?.artworkURL,
+                        livingStyle: preferences?.livingArtworkBackground == false ? nil : preferences?.livingArtworkStyle ?? .mesh
                     )
                         .padding(EdgeInsets(top: -insets.top, leading: -insets.leading,
                                             bottom: -insets.bottom, trailing: -insets.trailing))
@@ -185,6 +188,15 @@ struct FullScreenPlayerView: View {
             try? await Task.sleep(for: .seconds(FullScreenPlayerMetadataReturn.duration))
             guard !Task.isCancelled, metadataReturn?.start == start else { return }
             metadataReturn = nil
+        }
+        .task(id: panel == .queue) { [queueSelected = panel == .queue] in
+            guard !queueSelected, !queueBadgeVisible else { return }
+            if !reduceMotion {
+                // Give the selected background one frame to clear after the fade.
+                try? await Task.sleep(for: .seconds(Self.panelButtonSelectionDuration + 0.016))
+            }
+            guard !Task.isCancelled, panel != .queue else { return }
+            queueBadgeVisible = true
         }
         .accessibilityIdentifier("fullScreenPlayer")
         .accessibilityAction(.escape) { dismiss() }
@@ -322,7 +334,7 @@ struct FullScreenPlayerView: View {
                 }
                 Color.clear.overlay(alignment: .topLeading) {
                     Button { selectPanel(nil) } label: {
-                        artwork(size: cover.width)
+                        artwork(compact: compact)
                     }
                     .buttonStyle(.plain)
                     .allowsHitTesting(compact)
@@ -377,6 +389,7 @@ struct FullScreenPlayerView: View {
         // Match the Android phone player's artwork size and position tween.
         withAnimation(reduceMotion ? nil : .timingCurve(0.4, 0, 0.2, 1, duration: 0.32)) {
             panel = selection?.toggled(from: panel)
+            if panel == .queue { queueBadgeVisible = false }
             isQueueReordering = false
         }
     }
@@ -402,16 +415,12 @@ struct FullScreenPlayerView: View {
             .accessibilityHidden(true)
     }
 
-    private func artwork(size: CGFloat) -> some View {
-        let transition = playback?.snapshot.artworkTransition
-        return ArtworkCard(url: playback?.item?.artworkURL, maxPixelSize: 1024, cornerRadius: 14,
-                           placeholderSize: size * 0.25, retainsArtworkWhileLoading: true,
-                           replacementAnimation: transition.map { .easeInOut(duration: $0.duration) }) { url in
+    private func artwork(compact: Bool) -> some View {
+        FullScreenPlayerArtwork(url: playback?.item?.artworkURL, compact: compact,
+                                blendArtwork: preferences?.blendArtworkDuringCrossfade ?? true,
+                                transition: playback?.snapshot.artworkTransition) { url in
             if !hasEntered { resolvedArtworkURL = url }
         }
-        .environment(\.airmedyColors, .dark)
-        .compositingGroup()
-        .shadow(color: .black.opacity(0.35), radius: 24, y: 12)
     }
 
     private func metadata(compact: Bool) -> some View {
@@ -471,19 +480,17 @@ struct FullScreenPlayerView: View {
     private func transport(short: Bool) -> some View {
         let height: CGFloat = short ? 50 : 64
         let isPlaying = playback?.isPlaying == true
-        return HStack(spacing: 12) {
-            transportButton("backward.fill", label: "player_previous") { playback?.previous() }
+        return HStack(spacing: 20) {
+            PlayerTransportButton(control: .previous, iconSize: 30) { playback?.previous() }
+                .frame(minWidth: TransportTapStyle.hitSize, maxWidth: 64)
                 .accessibilityIdentifier("fullScreenPlayer.previous")
-            Button {
+            PlayerTransportButton(control: .playPause, iconSize: 44, isPlaying: isPlaying) {
                 playback?.togglePlayPause()
-            } label: {
-                PlayerPlayPauseIcon(isPlaying: isPlaying)
-                    .font(.system(size: 44))
             }
-            .buttonStyle(TransportTapStyle(showsPressFeedback: true))
-            .accessibilityLabel(isPlaying ? Text("player_pause") : Text("player_play"))
+            .frame(minWidth: TransportTapStyle.hitSize, maxWidth: 64)
             .accessibilityIdentifier("fullScreenPlayer.playPause")
-            transportButton("forward.fill", label: "player_next") { playback?.next() }
+            PlayerTransportButton(control: .next, iconSize: 30) { playback?.next() }
+                .frame(minWidth: TransportTapStyle.hitSize, maxWidth: 64)
                 .accessibilityIdentifier("fullScreenPlayer.next")
         }
         .frame(maxWidth: .infinity)
@@ -554,20 +561,19 @@ struct FullScreenPlayerView: View {
                 .foregroundStyle(selected ? Color.black.opacity(0.7) : .white.opacity(0.6))
                 .frame(width: 48, height: 48)
                 .background(Color.white.opacity(selected ? 0.8 : 0), in: .circle)
-                .animation(reduceMotion ? nil : .timingCurve(0.4, 0, 0.2, 1, duration: 0.22), value: selected)
+                .animation(reduceMotion ? nil : .timingCurve(0.4, 0, 0.2, 1, duration: Self.panelButtonSelectionDuration), value: selected)
                 .contentShape(.rect)
                 .overlay(alignment: .topTrailing) {
-                    if target == .queue, !selected, queue.shuffle || queue.repeatMode != .off {
-                        HStack(spacing: 3) {
-                            if queue.shuffle { Image(systemName: "shuffle") }
-                            if queue.repeatMode != .off {
-                                Image(systemName: queue.repeatMode == .one ? "repeat.1" : "repeat")
-                            }
-                        }
-                        .font(.system(size: 9, weight: .semibold))
-                        .padding(5)
-                        .background(.white.opacity(0.12), in: .capsule)
-                        .accessibilityHidden(true)
+                    if target == .queue, !selected, queueBadgeVisible || reduceMotion,
+                       let symbol = Self.queueStatusBadgeSymbol(for: queue) {
+                        Image(systemName: symbol)
+                            .font(.system(size: 9, weight: .semibold))
+                            .frame(width: 15, height: 15)
+                            .background(.white.opacity(0.12), in: .circle)
+                            .offset(x: layoutDirection == .leftToRight ? 3 : -3, y: -3)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                            .transition(.identity)
                     }
                 }
         }
@@ -576,6 +582,15 @@ struct FullScreenPlayerView: View {
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityIdentifier(target == .lyrics ? "fullScreenPlayer.lyrics" : "fullScreenPlayer.queue")
         .frame(maxWidth: .infinity)
+    }
+
+    static func queueStatusBadgeSymbol(for queue: PlaybackSnapshot.Queue) -> String? {
+        if queue.shuffle { return "shuffle" }
+        switch queue.repeatMode {
+        case .off: return nil
+        case .all: return "repeat"
+        case .one: return "repeat.1"
+        }
     }
 
     private func panelContent(_ panel: FullScreenPlayerPanel, queueInsets: EdgeInsets) -> some View {
@@ -619,16 +634,6 @@ struct FullScreenPlayerView: View {
     }
 
     // MARK: Building blocks
-
-    private func transportButton(_ symbol: String, label: LocalizedStringResource,
-                                 action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: 30))
-        }
-        .buttonStyle(TransportTapStyle())
-        .accessibilityLabel(Text(label))
-    }
 
     private func toggleButton(_ symbol: String, active: Bool, label: LocalizedStringResource,
                               action: @escaping () -> Void) -> some View {
@@ -724,26 +729,6 @@ private struct RoutePickerButton: UIViewRepresentable {
     }
 
     func updateUIView(_ uiView: AVRoutePickerView, context: Context) {}
-}
-
-/// A darkened version of the current cover behind the player controls.
-private struct FullScreenPlayerBackdrop: View {
-    let artworkURL: URL?
-
-    var body: some View {
-        GeometryReader { proxy in
-            LocalArtworkImage(url: artworkURL, maxPixelSize: 64, retainsArtworkWhileLoading: true) {
-                LinearGradient(colors: [Color(white: 0.28), Color(white: 0.12)],
-                               startPoint: .top, endPoint: .bottom)
-            }
-            .frame(width: proxy.size.width, height: proxy.size.height)
-            .clipped()
-            .blur(radius: 55, opaque: true)
-            .overlay(.black.opacity(0.55))
-        }
-        .clipped()
-        .accessibilityHidden(true)
-    }
 }
 
 #Preview {

@@ -119,6 +119,7 @@ actor PlaybackService {
     private var ticker: Task<Void, Never>?
     private var ticks = 0
     private var resumeAfterInterruption = false
+    private var stall = PlaybackStallMonitor()
     private var lastHardLoad = 0.0
     private var onNormalizationUnavailable: (@Sendable () -> Void)?
 
@@ -307,6 +308,10 @@ actor PlaybackService {
             if !queue.snapshot().activeTrackIds.isEmpty { await handle(queue.restart(), ending: .stopped) }
             return
         }
+        if state.status == .playing, stall.isStalled(at: Self.elapsedMs()) {
+            // e.g. Play from Control Center after iOS stopped audio output in the background.
+            return await recoverStalledPlayback(resume: true)
+        }
         guard state.status != .playing, !state.status.isPreparing else { return }
         guard loaded, let graph, let item = state.item, item.trackID == queue.snapshot().currentTrackId else {
             let completed = state.duration > 0 && state.position >= state.duration
@@ -475,13 +480,16 @@ actor PlaybackService {
         persist()
     }
 
-    private func pauseCurrent() {
+    /// `listenedUntil` is the monotonic time audio was last heard, when it stopped earlier than now.
+    private func pauseCurrent(listenedUntil: Int64? = nil) {
         guard state.status == .playing || state.status.isPreparing else { return }
         finishFadeTracking()
         clearArtworkTransition()
         stopTicker()
         graph?.pause()
-        record(tracker?.pause(wallMs: Self.wallMs(), elapsedMs: Self.elapsedMs()))
+        let now = Self.elapsedMs()
+        let heard = min(listenedUntil ?? now, now)
+        record(tracker?.pause(wallMs: Self.wallMs() - (now - heard), elapsedMs: heard))
         state.position = currentPosition()
         state.status = .paused
         publish()
@@ -675,6 +683,7 @@ actor PlaybackService {
     // MARK: Ticker
 
     private func startTicker() {
+        stall.begin(at: Self.elapsedMs())
         ticker?.cancel()
         ticker = Task { [weak self] in
             while !Task.isCancelled {
@@ -693,6 +702,11 @@ actor PlaybackService {
     private func tick() async {
         guard state.status == .playing, let graph else { return }
         let position = graph.position()
+        switch stall.observe(position: position, at: Self.elapsedMs()) {
+        case .none: break
+        case .restart: return await recoverStalledPlayback(resume: true)
+        case .reloadPaused: return await recoverStalledPlayback(resume: false)
+        }
         let duration = graph.duration()
         state.position = duration > 0 ? min(position, duration) : position
         if duration > 0 { state.duration = duration }
@@ -719,6 +733,31 @@ actor PlaybackService {
     }
 
     // MARK: Native events
+
+    /// The engine reports playing but its position stopped, for example when iOS
+    /// stopped audio I/O in the background or a restart after a configuration
+    /// change failed. Rebuild the graph at the same position; `resume` plays it
+    /// again, otherwise it stays paused for the user to resume.
+    private func recoverStalledPlayback(resume shouldResume: Bool) async {
+        guard state.status == .playing, state.item != nil else { return }
+        Log.playback.notice("Playback stalled; rebuilding the audio engine (resume: \(shouldResume, privacy: .public))")
+        // The silence since the last rendered frame is not listening time.
+        pauseCurrent(listenedUntil: stall.lastProgressAt)
+        let position = state.position
+        discardEngine()
+        await playCurrent(startPosition: position, startPaused: true)
+        if shouldResume, loaded { await resume() }
+    }
+
+    /// Drops every engine, node and decoder; the next load builds a new graph.
+    private func discardEngine() {
+        stopTicker()
+        graph?.close()
+        graph = nil
+        loaded = false
+        preloadedID = nil
+        fade = nil
+    }
 
     private func makeGraph() -> AudioEngineGraph? {
         if let graph { return graph }
@@ -762,12 +801,7 @@ actor PlaybackService {
             let wasPlaying = state.status == .playing
             let position = currentPosition()
             if wasPlaying { tracker?.suspendForInterruption(elapsedMs: Self.elapsedMs()) }
-            stopTicker()
-            graph?.close()
-            graph = nil
-            loaded = false
-            preloadedID = nil
-            fade = nil
+            discardEngine()
             guard state.item != nil else { return }
             await playCurrent(startPosition: position, startPaused: !wasPlaying, startTracking: false)
         }

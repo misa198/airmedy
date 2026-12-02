@@ -77,6 +77,13 @@ detection; DSD falls back to `DSDPCMDecoder`.
   and reloads the current track at its position.
 - `AVAudioEngineConfigurationChange` reconnects the master chain at the new
   hardware rate and restarts rendering if a deck was running.
+- While playing, a rendered position that stays still for 2 seconds counts as
+  a stall, for example when iOS stopped audio output in the background. The
+  service rebuilds the engine at that position and plays again. If the rebuilt
+  engine stalls too, or the process was suspended in silence, the track is
+  reloaded paused, so Play, Pause and seek work on return. Play from Control
+  Center during a stall rebuilds and plays. The silence is not counted as
+  listening time. [Stall monitor](../../iosApp/iosApp/Playback/PlaybackStallMonitor.swift)
 - Remote commands cover play, pause, toggle, next, previous and scrubbing.
   Now Playing shows title, artist, album, artwork, duration, elapsed time and
   queue position.
@@ -85,14 +92,47 @@ detection; DSD falls back to `DSDPCMDecoder`.
 
 ## UI
 
-The mini player shows the current track with play/pause and, when expanded,
-Next. The [fullscreen player](../../iosApp/iosApp/Playback/Views/FullScreenPlayerView.swift)
-keeps seek, transport, system volume and AirPlay below the artwork or selected panel
+The mini player shows the current track alongside Previous, Play/Pause and Next
+when expanded. When it sits inline beside the minimized tab bar, it shows
+Play/Pause and Next. Both placements keep the same icon sizes and adjacent
+38 × 44 pt tap targets. They use the same transport
+animations as the [fullscreen player](../../iosApp/iosApp/Playback/Views/FullScreenPlayerView.swift),
+which keeps seek, transport, system volume and AirPlay below the artwork or selected panel
 in portrait. Short landscape windows lay the controls beside the media area.
 Previous, Play/Pause and Next each have a 44 × 44 pt tap target within the
-transport row. A drag across a transport button leaves playback as it was.
-Automatic crossfades blend the cover when artwork blending is on. The fullscreen
-artwork background setting enables a darkened, blurred version of the current cover.
+transport row. Each icon shrinks on touch-down and a circular ripple expands
+and fades on release. For example, tapping Next fades the outgoing icon while
+its replacement slides in from the left. Previous mirrors the direction.
+Play and Pause crossfade and scale as playback changes. A drag across a
+transport button leaves playback as it was. With Reduce Motion, the pressed
+highlight stays static and the playback icon updates immediately.
+UIKit displays the cover, and Core Animation blends in the next cover during
+an automatic crossfade when artwork blending is on. [Fullscreen cover](../../iosApp/iosApp/Playback/Views/FullScreenPlayerArtwork.swift)
+
+In either mini player placement, swiping left across the title or artist sends
+Next and swiping right sends Previous with a selection haptic. The text
+follows the swipe, holds at the release offset until the track updates, and
+slides the incoming title and artist back into place with the fullscreen
+player's timing. For example, releasing 36 pt to the left starts Next and the
+new text slides 36 pt to the right. Short swipes and commands that keep the
+same track slide the current text back. Tap the track area to open the
+fullscreen player. Reduce Motion skips the drag and return motion. VoiceOver
+exposes Previous on the inline track area.
+
+Settings → Playback → Fullscreen background offers Solid and Living Artwork.
+Solid uses a single dark color tinted by the current cover. Living Artwork
+defaults to Mesh Gradient, which animates a cover-derived mesh. Blurred
+animates layered, blurred copies of the cover. The iOS target owns the Metal
+renderers and shaders for both modes. [iOS backdrop renderers](../../iosApp/iosApp/Playback/Views/ArtworkBackdrop)
+The choice and the last Living Artwork style persist locally. For example,
+selecting Blurred, switching to Solid and returning to Living Artwork restores
+Blurred. The background keeps the outgoing artwork while a new file loads
+and falls back to the dark player surface if the cover is missing or
+unreadable. Reduce Motion lets a cover transition settle and then stops the
+animation. The renderer pauses when the scene becomes inactive.
+[Backdrop](../../iosApp/iosApp/Playback/Views/FullScreenPlayerBackdrop.swift) ·
+[Settings](../../iosApp/iosApp/Features/Settings/PlaybackSettingsView.swift)
+
 When the next track has an artwork file, the players keep the last decoded cover
 visible until the new file finishes decoding. A missing or unreadable cover shows
 the fallback. Pausing shrinks the large cover to 75% around its center.
@@ -109,6 +149,8 @@ Reduce Motion swaps the metadata immediately. Switching directly between
 panels keeps the compact header in place. Lyrics is a placeholder. The
 [inline Queue panel](../../iosApp/iosApp/Playback/Views/PlayerQueuePanel.swift)
 shows the active order, starting at the current track when the panel opens.
+Three animated bars overlay the current track's artwork. The bars settle when
+playback pauses and stay still when Reduce Motion is enabled.
 Its header exposes shuffle and repeat (off → all → one). Tap a row to play it
 or swipe to remove it. Touch and hold a trailing handle to reorder. The
 controls slide down during the drag. The row stays at its original size and
@@ -117,6 +159,13 @@ portrait. Holding near the top or bottom scrolls the queue. Dropping a row commi
 cancelled drag or a queue order changed elsewhere discards the move and
 restores the controls. VoiceOver offers Move up and Move down actions.
 Reduce Motion applies the control layout change immediately.
+
+The Queue button shows one status icon when the Queue panel is closed.
+Shuffle takes precedence over Repeat All or Repeat One. For example, enabling
+Shuffle and Repeat One shows the Shuffle icon. When both modes are off, the
+button has no status icon. Opening Queue hides the icon immediately. Closing
+Queue restores it after the selected background fades out, or immediately
+with Reduce Motion enabled.
 
 A horizontal drag across the artwork or metadata moves the title and artist
 with the finger, including when it crosses
@@ -152,9 +201,11 @@ otherwise uses the system icon. If the audio session reports only `AirPlay`,
 the line stays hidden and the system picker shows the selected device's name
 and icon. Showing or hiding the line keeps the controls and artwork in place.
 
-Long track titles and artist names scroll in both header sizes. With Reduce
-Motion enabled, overflowing text truncates visually and VoiceOver can still read
-the full metadata. Favorites and overflow actions remain disabled.
+Long track titles and artist names scroll in both fullscreen header sizes and
+in both mini player placements. The mini player gives the title and artist
+one line each. With Reduce Motion enabled, overflowing text truncates
+visually and VoiceOver can still read the full metadata. Favorites and overflow
+actions remain disabled.
 
 ## Verification
 

@@ -5,6 +5,7 @@ struct PlayerMarqueeText: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.layoutDirection) private var layoutDirection
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.tabViewBottomAccessoryPlacement) private var accessoryPlacement
     @State private var textWidth: CGFloat = 0
     @State private var availableWidth: CGFloat = 0
     @State private var start = Date.now
@@ -24,6 +25,9 @@ struct PlayerMarqueeText: View {
             }
             .overlay(alignment: .leading) {
                 if scrolls { marquee(width: availableWidth) }
+            }
+            .onChange(of: scrolls) { _, scrolls in
+                if scrolls { start = .now }
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text(verbatim: text))
@@ -57,7 +61,8 @@ struct PlayerMarqueeText: View {
                 }
             }
         }
-        .onAppear { start = .now }
+        // Refresh the animation schedule when the tab bar moves its accessory.
+        .id(accessoryPlacement)
         .onChange(of: textWidth) { start = .now }
     }
 }

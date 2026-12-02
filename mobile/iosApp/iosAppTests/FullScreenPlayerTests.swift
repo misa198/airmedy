@@ -3,6 +3,39 @@ import XCTest
 @testable import Airmedy
 
 final class FullScreenPlayerTests: XCTestCase {
+    @MainActor
+    func testNativeArtworkKeepsItsBlendWhileResizingAndClearsItWhenMotionIsDisabled() throws {
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: 4, height: 4))
+        let first = try XCTUnwrap(renderer.image { _ in }.cgImage)
+        let second = try XCTUnwrap(renderer.image { context in
+            UIColor.red.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 4, height: 4))
+        }.cgImage)
+        let view = FullScreenArtworkView(frame: CGRect(x: 0, y: 0, width: 300, height: 300))
+        let cover = try XCTUnwrap(view.subviews.first)
+        let picture = try XCTUnwrap(cover.subviews.first as? UIImageView)
+        let placeholder = try XCTUnwrap(cover.subviews.last as? UIImageView)
+
+        view.setArtwork(first, allowsBlend: true, duration: 4)
+        XCTAssertNil(cover.layer.animation(forKey: kCATransition))
+        XCTAssertTrue(placeholder.isHidden)
+
+        view.setArtwork(second, allowsBlend: true, duration: 4)
+        view.frame.size = CGSize(width: 72, height: 72)
+        view.setNeedsLayout()
+        view.layoutIfNeeded()
+        view.setArtwork(second, allowsBlend: true, duration: nil)
+        XCTAssertEqual(picture.frame, view.bounds)
+        XCTAssertTrue(picture.image?.cgImage === second)
+        XCTAssertEqual(cover.layer.animation(forKey: kCATransition)?.duration, 4)
+
+        view.setArtwork(second, allowsBlend: false, duration: 4)
+        XCTAssertNil(cover.layer.animation(forKey: kCATransition))
+        view.setArtwork(nil, allowsBlend: true, duration: nil)
+        XCTAssertNil(picture.image)
+        XCTAssertFalse(placeholder.isHidden)
+    }
+
     func testTransportTapStaysInsideTheButtonTarget() {
         XCTAssertTrue(TransportTapStyle.containsTap(at: CGPoint(x: 22, y: 22)))
         XCTAssertTrue(TransportTapStyle.containsTap(at: CGPoint(x: 43, y: 43)))
@@ -53,6 +86,49 @@ final class FullScreenPlayerTests: XCTestCase {
     func testSwitchingPanelsKeepsASelection() {
         XCTAssertEqual(FullScreenPlayerPanel.lyrics.toggled(from: .queue), .lyrics)
         XCTAssertEqual(FullScreenPlayerPanel.queue.toggled(from: .lyrics), .queue)
+    }
+
+    @MainActor
+    func testQueueStatusBadgeShowsOneSymbolWithShuffleTakingPrecedence() {
+        let cases: [(PlaybackSnapshot.Queue, String?)] = [
+            (.init(), nil),
+            (.init(repeatMode: .all), "repeat"),
+            (.init(repeatMode: .one), "repeat.1"),
+            (.init(shuffle: true), "shuffle"),
+            (.init(shuffle: true, repeatMode: .all), "shuffle"),
+            (.init(shuffle: true, repeatMode: .one), "shuffle")
+        ]
+        for (queue, expected) in cases {
+            let symbol = FullScreenPlayerView.queueStatusBadgeSymbol(for: queue)
+            XCTAssertEqual(symbol, expected)
+            if let symbol { XCTAssertNotNil(UIImage(systemName: symbol)) }
+        }
+    }
+
+    @MainActor
+    func testQueuePlayingBarsFollowPlaybackReduceMotionAndWindowAttachment() throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        let indicator = PlayerQueuePlayingBarsView()
+        let bars = try XCTUnwrap(indicator.layer.sublayers)
+        let scaleKey = "transform.scale.y"
+        XCTAssertEqual(bars.count, 3)
+
+        indicator.setPlayback(isPlaying: true, reduceMotion: false)
+        XCTAssertTrue(bars.allSatisfy { $0.animationKeys()?.isEmpty ?? true })
+        window.addSubview(indicator)
+        XCTAssertTrue(bars.allSatisfy { $0.animation(forKey: scaleKey) is CAKeyframeAnimation })
+
+        indicator.setPlayback(isPlaying: false, reduceMotion: false)
+        XCTAssertTrue(bars.allSatisfy { $0.animation(forKey: scaleKey) is CABasicAnimation })
+
+        indicator.setPlayback(isPlaying: true, reduceMotion: true)
+        XCTAssertTrue(bars.allSatisfy { $0.animationKeys()?.isEmpty ?? true })
+        indicator.setPlayback(isPlaying: true, reduceMotion: false)
+        XCTAssertTrue(bars.allSatisfy { $0.animation(forKey: scaleKey) is CAKeyframeAnimation })
+
+        indicator.removeFromSuperview()
+        XCTAssertTrue(bars.allSatisfy { $0.animationKeys()?.isEmpty ?? true })
     }
 
     func testQueueDragKeepsItsWidthAndStaysInsideTheVisibleRows() {

@@ -166,6 +166,7 @@ struct PlayerQueuePanel: UIViewRepresentable {
                 trackIDs = panel.queue.trackIDs
                 table.reloadData()
             } else if previous?.queue != panel.queue || previous?.isPlaying != panel.isPlaying
+                        || previous?.reduceMotion != panel.reduceMotion
                         || previous?.entries != panel.entries || previous?.locale != panel.locale
                         || previous?.layoutDirection != panel.layoutDirection || previous?.rowInsets != panel.rowInsets {
                 for index in table.indexPathsForVisibleRows ?? [] {
@@ -199,6 +200,7 @@ struct PlayerQueuePanel: UIViewRepresentable {
             let title = entry?.title ?? String(localized: "player_queue_unknown_track", locale: state.locale)
             cell.contentConfiguration = UIHostingConfiguration {
                 PlayerQueueRow(title: title, entry: entry, isCurrent: isCurrent, isPlaying: state.isPlaying,
+                               reduceMotion: state.reduceMotion,
                                showsHandle: trackIDs.count > 1, handleWidth: Self.handleWidth)
                     .padding(state.rowInsets)
                     .environment(\.layoutDirection, state.layoutDirection)
@@ -366,10 +368,13 @@ private struct PlayerQueueRow: View {
     let entry: QueueEntry?
     let isCurrent: Bool
     let isPlaying: Bool
+    let reduceMotion: Bool
     let showsHandle: Bool
     let handleWidth: CGFloat
 
     var body: some View {
+        let artworkShape = RoundedRectangle(cornerRadius: 7)
+
         HStack(spacing: 10) {
             LocalArtworkImage(url: entry?.artworkURL, maxPixelSize: 144) {
                 ZStack {
@@ -383,11 +388,15 @@ private struct PlayerQueueRow: View {
             .overlay {
                 if isCurrent {
                     Color.black.opacity(0.52)
-                    Image(systemName: isPlaying ? "waveform" : "pause.fill")
-                        .font(.body.weight(.semibold))
+                    PlayerQueuePlayingBars(isPlaying: isPlaying, reduceMotion: reduceMotion)
+                        .frame(width: 10, height: 12)
+                        .allowsHitTesting(false)
                 }
             }
-            .clipShape(.rect(cornerRadius: 7))
+            .clipShape(artworkShape)
+            .overlay {
+                artworkShape.strokeBorder(AirmedyColors.dark.borderGlass, lineWidth: 1)
+            }
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: title)
@@ -411,5 +420,88 @@ private struct PlayerQueueRow: View {
         .foregroundStyle(.white)
         .padding(.vertical, 4)
         .accessibilityHidden(true)
+    }
+}
+
+private struct PlayerQueuePlayingBars: UIViewRepresentable {
+    let isPlaying: Bool
+    let reduceMotion: Bool
+
+    func makeUIView(context: Context) -> PlayerQueuePlayingBarsView { PlayerQueuePlayingBarsView() }
+
+    func updateUIView(_ view: PlayerQueuePlayingBarsView, context: Context) {
+        view.setPlayback(isPlaying: isPlaying, reduceMotion: reduceMotion)
+    }
+}
+
+final class PlayerQueuePlayingBarsView: UIView {
+    private static let scaleKey = "transform.scale.y"
+    private static let riseKey = "rise"
+    private static let rest: CGFloat = 0.3
+    private static let rhythms: [(start: CGFloat, peak: CGFloat, duration: CFTimeInterval)] = [
+        (0.3, 0.8, 0.8), (1.0, 0.4, 0.6), (0.6, 0.9, 0.7),
+    ]
+    private let bars = (0..<3).map { _ in CALayer() }
+    private var isPlaying = false
+    private var reduceMotion = false
+
+    init() {
+        super.init(frame: .zero)
+        isUserInteractionEnabled = false
+        for (index, bar) in bars.enumerated() {
+            bar.bounds = CGRect(x: 0, y: 0, width: 2, height: 12)
+            bar.anchorPoint = CGPoint(x: 0, y: 1)
+            bar.position = CGPoint(x: CGFloat(index * 4), y: 12)
+            bar.backgroundColor = UIColor.white.cgColor
+            bar.transform = CATransform3DMakeScale(1, Self.rest, 1)
+            layer.addSublayer(bar)
+        }
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        updateMotion()
+    }
+
+    func setPlayback(isPlaying: Bool, reduceMotion: Bool) {
+        guard self.isPlaying != isPlaying || self.reduceMotion != reduceMotion else { return }
+        self.isPlaying = isPlaying
+        self.reduceMotion = reduceMotion
+        updateMotion()
+    }
+
+    private func updateMotion() {
+        let ease = CAMediaTimingFunction(name: .easeInEaseOut)
+        for (bar, rhythm) in zip(bars, Self.rhythms) {
+            guard window != nil, !reduceMotion else {
+                bar.removeAllAnimations()
+                continue
+            }
+            let isLooping = bar.animation(forKey: Self.scaleKey) is CAKeyframeAnimation
+            guard isPlaying != isLooping else { continue }
+
+            let transition = CABasicAnimation(keyPath: Self.scaleKey)
+            transition.fromValue = bar.presentation()?.transform.m22 ?? Self.rest
+            transition.toValue = isPlaying ? rhythm.start : Self.rest
+            transition.duration = isPlaying ? 0.22 : 0.4
+            transition.timingFunction = ease
+            if isPlaying {
+                transition.beginTime = bar.convertTime(CACurrentMediaTime(), from: nil)
+                bar.add(transition, forKey: Self.riseKey)
+
+                let loop = CAKeyframeAnimation(keyPath: Self.scaleKey)
+                loop.values = [rhythm.start, rhythm.peak, rhythm.start]
+                loop.timingFunctions = [ease, ease]
+                loop.beginTime = transition.beginTime + transition.duration
+                loop.duration = rhythm.duration
+                loop.repeatCount = .infinity
+                bar.add(loop, forKey: Self.scaleKey)
+            } else {
+                bar.removeAnimation(forKey: Self.riseKey)
+                bar.add(transition, forKey: Self.scaleKey)
+            }
+        }
     }
 }

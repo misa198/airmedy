@@ -19,13 +19,14 @@ struct LibraryView: View {
                 }
                 .listRowBackground(Color.clear)
                 .listRowSeparator(route == LibraryRoute.allCases.first ? .hidden : .automatic, edges: .top)
+                .listRowSeparator(route == .playlists ? .visible : .automatic, edges: .bottom)
                 .accessibilityIdentifier("library.\(route.rawValue)")
             }
 
             if !recentTracks.isEmpty {
                 RecentlyAddedGrid(tracks: recentTracks)
                     .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
+                    .listRowSeparator(.hidden, edges: .bottom)
                     .listRowInsets(EdgeInsets(top: 20, leading: 20, bottom: 16, trailing: 20))
             }
         }
