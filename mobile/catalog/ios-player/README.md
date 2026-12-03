@@ -165,7 +165,15 @@ shows the active order, starting at the current track when the panel opens.
 Three animated bars overlay the current track's artwork. The bars settle when
 playback pauses and stay still when Reduce Motion is enabled.
 Its header exposes shuffle and repeat (off → all → one). Tap a row to play it
-or swipe to remove it. Touch and hold a trailing handle to reorder. The
+or swipe to remove it. Touch and hold the artwork or title of a track with
+synced metadata to open the [Library track menu](../ios-library/README.md#track-menus).
+The full row lifts into the same rounded preview used in Tracks, with artwork,
+title and artist. The preview uses the app theme and the menu uses the
+system label tint for standard actions. The row lift and return are transparent.
+For example, an upcoming track offers Play Next and Remove from Queue, while
+the current track omits both. All queue row menus omit Add to Queue.
+The menu opens track sheets over the player and closes it when navigating to
+a linked album or artist. Touch and hold a trailing handle to reorder. The
 controls slide down during the drag. The row stays at its original size and
 moves vertically with a translucent highlight that reaches both edges in
 portrait. Holding near the top or bottom scrolls the queue. Dropping a row commits the new order and keeps the same current track. A
@@ -323,7 +331,7 @@ reads linked metadata and local Favorites edits from the active snapshot.
 selection, automatic lookup, provider lyric persistence and migration, the
 Swift timeline snapshot and row styling. `LyricsControlsAutoHideTests` cover
 the idle delay, held touches, cancellation and reveal. `FullScreenPlayerTests`
-covers when the Lyrics panel requests the screen to stay on. Check actual
-auto-lock on a device. Preferences and session persistence have
+covers queue menu command visibility and when the Lyrics panel requests the
+screen to stay on. Check actual auto-lock on a device. Preferences and session persistence have
 their own tests. Interruptions, route changes, remote commands and audible
 gapless or crossfade transitions need a device check.

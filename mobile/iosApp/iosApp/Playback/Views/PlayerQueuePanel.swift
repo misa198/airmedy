@@ -1,3 +1,4 @@
+import OSLog
 import SwiftUI
 import UIKit
 
@@ -47,10 +48,15 @@ struct PlayerQueueDragGeometry {
 
 /// Inline queue with vertical long-press reordering and swipe-to-remove rows.
 struct PlayerQueuePanel: UIViewRepresentable {
+    @Environment(\.airmedyColors) private var colors
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.locale) private var locale
     @Environment(\.layoutDirection) private var layoutDirection
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.playerPanelStableHeight) private var stableHeight
+    @Environment(SyncModel.self) private var syncModel: SyncModel?
+    @Environment(PlayerLyricsModel.self) private var lyrics: PlayerLyricsModel?
+    @Environment(AppRouter.self) private var router: AppRouter?
     @ScaledMetric(relativeTo: .subheadline) private var rowTextHeight: CGFloat = 38
 
     let playback: PlaybackModel
@@ -58,6 +64,8 @@ struct PlayerQueuePanel: UIViewRepresentable {
     let entries: [String: QueueEntry]
     let isPlaying: Bool
     let rowInsets: EdgeInsets
+    @Binding var menu: LibraryTrackMenuState
+    let onNavigate: (LibraryTrackDestination) -> Void
     let onReorderDragChanged: (Bool) -> Void
     /// While a row is dragged the controls collapse and the panel grows; the list keeps its layout.
     var isReordering = false
@@ -77,7 +85,7 @@ struct PlayerQueuePanel: UIViewRepresentable {
         reorder.delegate = context.coordinator
         table.addGestureRecognizer(reorder)
         table.backgroundColor = .clear
-        table.overrideUserInterfaceStyle = .dark
+        table.tintColor = .label
         table.separatorStyle = .none
         table.contentInsetAdjustmentBehavior = .never
         table.accessibilityIdentifier = "playerQueue"
@@ -86,6 +94,7 @@ struct PlayerQueuePanel: UIViewRepresentable {
 
     func updateUIView(_ viewport: Viewport, context: Context) {
         let table = viewport.table
+        table.overrideUserInterfaceStyle = colorScheme == .dark ? .dark : .light
         table.semanticContentAttribute = layoutDirection == .rightToLeft ? .forceRightToLeft : .forceLeftToRight
         viewport.stableHeight = stableHeight
         viewport.holdsRestingHeight = isReordering
@@ -148,6 +157,12 @@ struct PlayerQueuePanel: UIViewRepresentable {
         }
 
         required init?(coder: NSCoder) { nil }
+
+        static func menuLiftPreview(for row: UIView) -> UITargetedPreview {
+            let parameters = UIPreviewParameters()
+            parameters.backgroundColor = .clear
+            return UITargetedPreview(view: row, parameters: parameters)
+        }
 
         func showDragPreview(_ content: UIView, forRow row: CGRect) -> UIView {
             // The preview stays in viewport coordinates while the rows scroll beneath it.
@@ -234,7 +249,8 @@ struct PlayerQueuePanel: UIViewRepresentable {
             } else if previous?.queue != panel.queue || previous?.isPlaying != panel.isPlaying
                         || previous?.reduceMotion != panel.reduceMotion
                         || previous?.entries != panel.entries || previous?.locale != panel.locale
-                        || previous?.layoutDirection != panel.layoutDirection || previous?.rowInsets != panel.rowInsets {
+                        || previous?.layoutDirection != panel.layoutDirection || previous?.rowInsets != panel.rowInsets
+                        || previous?.colors != panel.colors || previous?.colorScheme != panel.colorScheme {
                 for index in table.indexPathsForVisibleRows ?? [] {
                     if let cell = table.cellForRow(at: index) { configure(cell, at: index, in: table) }
                 }
@@ -266,9 +282,9 @@ struct PlayerQueuePanel: UIViewRepresentable {
             let title = entry?.title ?? String(localized: "player_queue_unknown_track", locale: state.locale)
             cell.contentConfiguration = UIHostingConfiguration {
                 PlayerQueueRow(title: title, entry: entry, isCurrent: isCurrent, isPlaying: state.isPlaying,
-                               reduceMotion: state.reduceMotion,
+                               reduceMotion: state.reduceMotion, rowInsets: state.rowInsets,
                                showsHandle: trackIDs.count > 1, handleWidth: Self.handleWidth)
-                    .padding(state.rowInsets)
+                    .id(trackID)
                     .environment(\.layoutDirection, state.layoutDirection)
             }
             .margins(.all, 0)
@@ -314,13 +330,144 @@ struct PlayerQueuePanel: UIViewRepresentable {
             return UISwipeActionsConfiguration(actions: [remove])
         }
 
-        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-            guard drag == nil, trackIDs.count > 1, let table = gestureRecognizer.view as? UITableView else { return false }
-            let point = gestureRecognizer.location(in: table)
-            guard table.indexPathForRow(at: point) != nil else { return false }
+        private func isReorderHandle(_ point: CGPoint, in table: UITableView) -> Bool {
+            guard trackIDs.count > 1 else { return false }
             let distanceFromTrailing = panel.layoutDirection == .rightToLeft
                 ? point.x - table.bounds.minX : table.bounds.maxX - point.x
             return distanceFromTrailing <= Self.handleWidth + panel.rowInsets.trailing
+        }
+
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+            guard drag == nil, let table = gestureRecognizer.view as? UITableView else { return false }
+            let point = touch.location(in: table)
+            return table.indexPathForRow(at: point) != nil && isReorderHandle(point, in: table)
+        }
+
+        func tableView(_ tableView: UITableView, contextMenuConfigurationForRowAt indexPath: IndexPath,
+                       point: CGPoint) -> UIContextMenuConfiguration? {
+            guard drag == nil, trackIDs.indices.contains(indexPath.row), !isReorderHandle(point, in: tableView),
+                  let syncModel = panel.syncModel else { return nil }
+            let trackID = trackIDs[indexPath.row]
+            guard let entry = panel.entries[trackID] else { return nil }
+            let state = panel
+            let traits = tableView.traitCollection
+            return UIContextMenuConfiguration(identifier: trackID as NSString) {
+                let preview = DiscCardMenuPreview(title: entry.title, subtitle: entry.artist, artworkURL: entry.artworkURL)
+                    .background(state.colors.card)
+                    .environment(\.airmedyColors, state.colors)
+                    .environment(\.colorScheme, state.colorScheme)
+                    .environment(\.layoutDirection, state.layoutDirection)
+                let controller = UIHostingController(rootView: preview)
+                controller.view.backgroundColor = UIColor(state.colors.card)
+                controller.preferredContentSize = controller.sizeThatFits(in: UIView.layoutFittingExpandedSize)
+                return controller
+            } actionProvider: { [weak self] _ in
+                let deferred = UIDeferredMenuElement.uncached { completion in
+                    Task { @MainActor in
+                        guard let self else { completion([]); return }
+                        do {
+                            let context = try await syncModel.trackMenuContext(trackID: trackID)
+                            guard let context, self.panel.queue.trackIDs.contains(trackID) else { completion([]); return }
+                            completion(self.trackMenuItems(context.track, isFavorite: context.isFavorite, traits: traits))
+                        } catch {
+                            Log.sync.error("Unable to load queue track menu: \(String(describing: error))")
+                            completion([])
+                        }
+                    }
+                }
+                return UIMenu(children: [deferred])
+            }
+        }
+
+        func tableView(_ tableView: UITableView, previewForHighlightingContextMenuWithConfiguration configuration: UIContextMenuConfiguration)
+            -> UITargetedPreview? {
+            liftPreview(for: configuration, in: tableView)
+        }
+
+        func tableView(_ tableView: UITableView, previewForDismissingContextMenuWithConfiguration configuration: UIContextMenuConfiguration)
+            -> UITargetedPreview? {
+            liftPreview(for: configuration, in: tableView)
+        }
+
+        private func liftPreview(for configuration: UIContextMenuConfiguration, in table: UITableView) -> UITargetedPreview? {
+            guard let trackID = configuration.identifier as? String, let row = trackIDs.firstIndex(of: trackID),
+                  let cell = table.cellForRow(at: IndexPath(row: row, section: 0)), cell.window != nil else { return nil }
+            return Viewport.menuLiftPreview(for: cell.contentView)
+        }
+
+        private func trackMenuItems(_ track: LibraryDetailTrack, isFavorite: Bool, traits: UITraitCollection) -> [UIMenuElement] {
+            let state = panel
+            let playback = state.playback
+            let queueActions = LibraryDetailTrackActions.queueActions(for: track.id, in: playback.snapshot.queue, isQueueRow: true)
+            let menu = state.$menu
+            let iconColor = UIColor.label.resolvedColor(with: traits)
+
+            func action(_ title: LocalizedStringResource, _ symbol: String, destructive: Bool = false,
+                        perform: @escaping () -> Void) -> UIAction {
+                var title = title
+                title.locale = state.locale
+                let color = destructive ? UIColor.systemRed.resolvedColor(with: traits) : iconColor
+                let icon = UIImage(systemName: symbol)?.withTintColor(color, renderingMode: .alwaysOriginal)
+                return UIAction(title: String(localized: title), image: icon, attributes: destructive ? .destructive : []) { _ in
+                    perform()
+                }
+            }
+
+            var sections: [UIMenuElement] = []
+            if queueActions.remove {
+                sections.append(UIMenu(options: .displayInline, children: [
+                    action("track_context_remove_from_queue", "minus.circle", destructive: true) {
+                        guard playback.snapshot.queue.currentTrackID != track.id else { return }
+                        playback.remove(track.id)
+                    }
+                ]))
+            }
+            var trackActions: [UIMenuElement] = []
+            if queueActions.playNext {
+                trackActions.append(action("track_context_play_next", "text.line.first.and.arrowtriangle.forward") {
+                    playback.playNext([track.id])
+                })
+            }
+            trackActions.append(action("track_context_track_info", "info.circle") { menu.wrappedValue.sheet = .info(track.id) })
+            if state.lyrics != nil {
+                trackActions.append(action("track_context_find_lyrics", "magnifyingglass") {
+                    let snapshot = playback.snapshot
+                    let duration = snapshot.queue.currentTrackID == track.id && snapshot.duration > 0
+                        ? snapshot.duration : Double(track.duration)
+                    menu.wrappedValue.sheet = .lyrics(FindLyricsTrack(id: track.id, title: track.title, artist: track.lyricsArtist,
+                                                                     durationSeconds: duration))
+                })
+            }
+            sections.append(UIMenu(options: .displayInline, children: trackActions))
+            if let syncModel = state.syncModel {
+                sections.append(UIMenu(options: .displayInline, children: [
+                    action(isFavorite ? "track_context_remove_from_favorites" : "track_context_add_to_favorites",
+                           isFavorite ? "star.slash" : "star") {
+                        LibraryTrackMenuState.updateMembership(syncModel, trackID: track.id, playlistID: LibraryPlaylist.favoritesID,
+                                                               isMember: !isFavorite, menu: menu)
+                    },
+                    action("track_context_add_to_playlist", "text.badge.plus") { menu.wrappedValue.sheet = .playlist(track.id) }
+                ]))
+            }
+            if state.router != nil {
+                var destinations: [UIMenuElement] = []
+                if let albumID = track.links.albumID {
+                    destinations.append(action("track_context_go_to_album", "opticaldisc") { state.onNavigate(.album(albumID)) })
+                }
+                let artists = track.links.artists
+                if artists.count == 1, let artist = artists.first {
+                    destinations.append(action("track_context_go_to_artist", "person") { state.onNavigate(.artist(artist)) })
+                } else if !artists.isEmpty {
+                    let choices = artists.map { artist in
+                        UIAction(title: artist.name) { _ in state.onNavigate(.artist(artist)) }
+                    }
+                    let image = UIImage(systemName: "person.2")?.withTintColor(iconColor, renderingMode: .alwaysOriginal)
+                    destinations.append(UIMenu(title: String(localized: "track_context_go_to_artists", locale: state.locale),
+                                               image: image, children: choices))
+                }
+                if !destinations.isEmpty { sections.append(UIMenu(options: .displayInline, children: destinations)) }
+            }
+            return sections
         }
 
         @objc func handleReorder(_ gesture: UILongPressGestureRecognizer) {
@@ -457,6 +604,7 @@ private struct PlayerQueueRow: View {
     let isCurrent: Bool
     let isPlaying: Bool
     let reduceMotion: Bool
+    let rowInsets: EdgeInsets
     let showsHandle: Bool
     let handleWidth: CGFloat
 
@@ -507,6 +655,7 @@ private struct PlayerQueueRow: View {
         }
         .foregroundStyle(.white)
         .padding(.vertical, 4)
+        .padding(rowInsets)
         .accessibilityHidden(true)
     }
 }

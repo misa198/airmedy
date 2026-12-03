@@ -355,6 +355,40 @@ final class FullScreenPlayerTests: XCTestCase {
         }
     }
 
+    @MainActor
+    func testQueueMenuLiftsTheFullRowWithATransparentBackground() {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 393, height: 400))
+        let row = UIView(frame: CGRect(x: 0, y: 80, width: 393, height: 52))
+        window.addSubview(row)
+
+        let preview = PlayerQueuePanel.Viewport.menuLiftPreview(for: row)
+
+        XCTAssertEqual(preview.parameters.backgroundColor, .clear)
+        XCTAssertTrue(preview.view === row)
+        XCTAssertEqual(preview.size, row.bounds.size)
+    }
+
+    @MainActor
+    func testQueueTrackMenuOnlyOffersQueueEditsForNonCurrentMembers() {
+        let queue = PlaybackSnapshot.Queue(trackIDs: ["history", "current", "upcoming"], currentIndex: 1)
+        for id in ["history", "upcoming"] {
+            let actions = LibraryDetailTrackActions.queueActions(for: id, in: queue, isQueueRow: true)
+            XCTAssertTrue(actions.playNext)
+            XCTAssertTrue(actions.remove)
+            XCTAssertFalse(actions.add)
+        }
+        for id in ["current", "removed"] {
+            let actions = LibraryDetailTrackActions.queueActions(for: id, in: queue, isQueueRow: true)
+            XCTAssertFalse(actions.playNext)
+            XCTAssertFalse(actions.remove)
+            XCTAssertFalse(actions.add)
+        }
+        let libraryActions = LibraryDetailTrackActions.queueActions(for: "removed", in: queue, isQueueRow: false)
+        XCTAssertTrue(libraryActions.playNext)
+        XCTAssertTrue(libraryActions.add)
+        XCTAssertFalse(libraryActions.remove)
+    }
+
     func testQueueReorderKeepsTheCurrentTrackWhenRowsMoveAcrossIt() {
         var queue = PlaybackSnapshot.Queue(trackIDs: ["a", "b", "c"], currentIndex: 1)
 

@@ -24,8 +24,11 @@ struct LibraryDetailTrackActions: View {
 
     var body: some View {
         Section {
-            if showsQueueActions, let queue = playback?.snapshot.queue, queue.currentTrackID != track.id {
-                LibraryQueueActions(trackIDs: [track.id], showAddToQueue: !queue.trackIDs.contains(track.id))
+            if showsQueueActions {
+                let actions = Self.queueActions(for: track.id, in: playback?.snapshot.queue, isQueueRow: false)
+                if actions.playNext {
+                    LibraryQueueActions(trackIDs: [track.id], showAddToQueue: actions.add)
+                }
             }
             Button("track_context_track_info", systemImage: "info.circle") { menu.sheet = .info(track.id) }
             if lyrics != nil {
@@ -89,6 +92,13 @@ struct LibraryDetailTrackActions: View {
                 }
             }
         }
+    }
+
+    static func queueActions(for trackID: String, in queue: PlaybackSnapshot.Queue?, isQueueRow: Bool)
+        -> (playNext: Bool, add: Bool, remove: Bool) {
+        guard let queue, queue.currentTrackID != trackID else { return (false, false, false) }
+        let isQueued = queue.trackIDs.contains(trackID)
+        return (isQueued || !isQueueRow, !isQueueRow && !isQueued, isQueueRow && isQueued)
     }
 
     private func navigate(_ destination: LibraryTrackDestination, with router: AppRouter) {

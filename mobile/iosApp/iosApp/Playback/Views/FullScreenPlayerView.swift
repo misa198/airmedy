@@ -242,8 +242,8 @@ struct FullScreenPlayerView: View {
         .accessibilityIdentifier("fullScreenPlayer")
         .accessibilityAction(.escape) { dismiss() }
         .modifier(LibraryTrackMenuPresentation(menu: $trackMenu))
-        .task(id: TrackContextRequest(trackID: trackID, libraryRevision: syncModel?.libraryRevision,
-                                      playlistRevision: syncModel?.playlistRevision)) {
+        .task(id: PlayerTrackContextRequest(trackID: trackID, libraryRevision: syncModel?.libraryRevision,
+                                            playlistRevision: syncModel?.playlistRevision)) {
             guard let trackID, let syncModel else {
                 trackContext = nil
                 return
@@ -259,12 +259,6 @@ struct FullScreenPlayerView: View {
                 Log.sync.error("Unable to load player track menu: \(String(describing: error))")
             }
         }
-    }
-
-    private struct TrackContextRequest: Equatable {
-        let trackID: String?
-        let libraryRevision: Int?
-        let playlistRevision: Int?
     }
 
     static func lyricsAreVisible(panel: FullScreenPlayerPanel?, scenePhase: ScenePhase) -> Bool {
@@ -719,12 +713,14 @@ struct FullScreenPlayerView: View {
             }
             if panel == .queue, let playback {
                 PlayerQueuePanel(playback: playback, queue: queue, entries: playback.queueEntries,
-                                 isPlaying: playback.isPlaying, rowInsets: queueInsets, onReorderDragChanged: { dragging in
+                                 isPlaying: playback.isPlaying, rowInsets: queueInsets,
+                                 menu: $trackMenu, onNavigate: openLibraryDestination, onReorderDragChanged: { dragging in
                     guard panel == self.panel else { return }
                     withAnimation(reduceMotion ? nil : .timingCurve(0.4, 0, 0.2, 1, duration: 0.28)) {
                         isQueueReordering = dragging
                     }
                 }, isReordering: isQueueReordering)
+                    .environment(\.colorScheme, colorScheme)
             }
         }
         .frame(maxHeight: .infinity, alignment: .topLeading)
@@ -827,6 +823,12 @@ struct FullScreenPlayerView: View {
         .accessibilityIdentifier("fullScreenPlayer.favorite")
     }
 
+}
+
+struct PlayerTrackContextRequest: Equatable {
+    let trackID: String?
+    let libraryRevision: Int?
+    let playlistRevision: Int?
 }
 
 /// Playback position with drag-to-seek. While dragging it shows the target
