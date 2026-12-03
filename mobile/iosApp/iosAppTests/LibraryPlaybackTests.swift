@@ -88,6 +88,36 @@ final class LibraryPlaybackTests: XCTestCase {
         XCTAssertNil(staging)
     }
 
+    @MainActor
+    func testNowPlayingChangesFavoritesOnlyForThePublishedTrack() async throws {
+        let store = try XCTUnwrap(self.store)
+        let controls = NowPlayingControls(
+            favoriteMembership: { try await store.trackMenuContext(trackID: $0)?.isFavorite },
+            updateFavoriteMembership: { trackID, isFavorite in
+                try await store.updateTrackMembership([trackID], playlistID: LibraryPlaylist.favoritesID,
+                                                      isMember: isFavorite)
+            })
+        defer { controls.clear() }
+        var info = NowPlayingInfo(trackID: "t1", title: "Song", artist: "Artist", album: "Album", duration: 215,
+                                  position: 0, playing: true, queueIndex: 0, queueCount: 2)
+        controls.update(info)
+        await controls.setFavorite(true, for: "t1")
+        let added = try await store.favoriteTrackIDs()
+        XCTAssertEqual(added, ["t1"])
+
+        await controls.setFavorite(false, for: "t1")
+        let removed = try await store.favoriteTrackIDs()
+        XCTAssertTrue(removed.isEmpty)
+
+        info.trackID = "t2"
+        controls.update(info)
+        await controls.setFavorite(true, for: "t1")
+        controls.clear()
+        await controls.setFavorite(true, for: "t2")
+        let afterStaleCommands = try await store.favoriteTrackIDs()
+        XCTAssertTrue(afterStaleCommands.isEmpty)
+    }
+
     func testTrackSearchAndIndexFollowVisibleTextAndSortNames() async throws {
         try store.database.execute("""
             UPDATE sync_tracks SET title = 'Đi Giữa Trời', artists = 'Ngô Lan Hương',

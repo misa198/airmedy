@@ -906,7 +906,7 @@ actor PlaybackService {
             return
         }
         let info = NowPlayingInfo(
-            title: item.title, artist: item.artist, album: item.album, artworkURL: item.artworkURL,
+            trackID: item.trackID, title: item.title, artist: item.artist, album: item.album, artworkURL: item.artworkURL,
             duration: state.duration, position: currentPosition(), playing: state.status == .playing,
             queueIndex: max(state.queue.currentIndex, 0), queueCount: state.queue.trackIDs.count)
         await controls.update(info)

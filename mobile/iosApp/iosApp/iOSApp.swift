@@ -26,6 +26,10 @@ struct iOSApp: App {
                 .onChange(of: dependencies.syncModel.libraryRevision) {
                     dependencies.playback.libraryChanged()
                     dependencies.lyrics.reload()
+                    dependencies.nowPlayingControls.refreshFavorite()
+                }
+                .onChange(of: dependencies.syncModel.playlistRevision) {
+                    dependencies.nowPlayingControls.refreshFavorite()
                 }
                 .onChange(of: dependencies.playback.item?.trackID, initial: true) { _, trackID in
                     dependencies.lyrics.setTrack(trackID)
@@ -59,6 +63,7 @@ struct iOSApp: App {
 final class AppDependencies {
     let syncModel: SyncModel
     let playback: PlaybackModel
+    let nowPlayingControls: NowPlayingControls
     let lastFm: IOSLastFmService
     let playbackPreferences: PlaybackPreferences
     let lyricsPreferences: LyricsPreferences
@@ -75,7 +80,15 @@ final class AppDependencies {
         playbackPreferences = PlaybackPreferences()
         let library: any PlaybackLibrary = store ?? UnavailablePlaybackLibrary()
         lastFm = IOSLastFmService(client: LastFmClient(bundle: .main), store: LastFmSessionStore())
-        let service = PlaybackService(library: library, controls: NowPlayingControls(), lastFm: lastFm) {
+        nowPlayingControls = NowPlayingControls(
+            favoriteMembership: { [syncModel] trackID in
+                try await syncModel.trackMenuContext(trackID: trackID)?.isFavorite
+            },
+            updateFavoriteMembership: { [syncModel] trackID, isFavorite in
+                try await syncModel.updateTrackMembership(trackID, playlistID: LibraryPlaylist.favoritesID,
+                                                          isMember: isFavorite)
+            })
+        let service = PlaybackService(library: library, controls: nowPlayingControls, lastFm: lastFm) {
             try? identity.mobileID()
         }
         playback = PlaybackModel(service: service)

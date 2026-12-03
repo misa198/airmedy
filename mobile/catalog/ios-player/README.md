@@ -87,6 +87,13 @@ detection; DSD falls back to `DSDPCMDecoder`.
 - Remote commands cover play, pause, toggle, next, previous and scrubbing.
   Now Playing shows title, artist, album, artwork, duration, elapsed time and
   queue position.
+- When iOS presents the Favorites feedback command, using it adds or removes
+  the Now Playing track through the same offline membership flow as the
+  fullscreen star. For example, adding an unfavorited track while locked
+  fills its star in the app and queues the change for the next library sync.
+  The feedback state follows the current track and effective library
+  membership. iOS determines where and when the control appears.
+  [Now Playing controls](../../iosApp/iosApp/Playback/System/NowPlayingControls.swift)
 - Volume is the system volume (`MPVolumeView`); the AirPlay button is an
   `AVRoutePickerView`.
 
