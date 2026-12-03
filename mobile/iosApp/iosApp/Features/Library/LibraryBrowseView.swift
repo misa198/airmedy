@@ -6,7 +6,7 @@ struct LibraryBrowseView<Status: View, Rows: View>: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @Binding var query: String
-    let trackIDs: [String]
+    var trackIDs: [String] = []
     let indexEntries: [LibraryIndexEntry]
     @ViewBuilder let status: () -> Status
     @ViewBuilder let rows: () -> Rows
@@ -15,7 +15,7 @@ struct LibraryBrowseView<Status: View, Rows: View>: View {
     @State private var didSetInitialPosition = false
     @State private var initialPositionReady = false
     @State private var searchInViewport = false
-    @State private var scrolledPastPlaybackActions = false
+    @State private var scrolledPastResultsStart = false
     @State private var searchDrag = LibrarySearchDrag()
     @FocusState private var searchFocused: Bool
 
@@ -33,7 +33,7 @@ struct LibraryBrowseView<Status: View, Rows: View>: View {
                 }
         }
         .background(colors.background)
-        .toolbarBackgroundVisibility(scrolledPastPlaybackActions ? .automatic : .hidden, for: .navigationBar)
+        .toolbarBackgroundVisibility(scrolledPastResultsStart ? .automatic : .hidden, for: .navigationBar)
     }
 
     private func scrollContent(scroll: ScrollViewProxy) -> some View {
@@ -60,14 +60,14 @@ struct LibraryBrowseView<Status: View, Rows: View>: View {
                             LibraryPlaybackActions(trackIDs: trackIDs).padding(.vertical, 8)
                         }
                     }
-                    .accessibilityAction(named: Text("library_search")) {
-                        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
-                            scroll.scrollTo(HeaderRow.search, anchor: .top)
-                        }
-                    }
                     .id(HeaderRow.results)
 
                     rows()
+                }
+                .accessibilityAction(named: Text("library_search")) {
+                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
+                        scroll.scrollTo(HeaderRow.search, anchor: .top)
+                    }
                 }
                 .padding(.horizontal, 16)
                 .frame(minHeight: viewport.size.height + searchSlotHeight, alignment: .top)
@@ -77,7 +77,7 @@ struct LibraryBrowseView<Status: View, Rows: View>: View {
             .scrollBounceBehavior(.always)
             .scrollDismissesKeyboard(.interactively)
             .scrollIndicators(.hidden)
-            .scrollEdgeEffectHidden(!scrolledPastPlaybackActions, for: .top)
+            .scrollEdgeEffectHidden(!scrolledPastResultsStart, for: .top)
             .onScrollGeometryChange(for: Bool.self) { geometry in
                 geometry.containerSize.height > 0 && geometry.contentSize.height >= geometry.containerSize.height
             } action: { _, laidOut in
@@ -109,8 +109,8 @@ struct LibraryBrowseView<Status: View, Rows: View>: View {
                 }
 
                 let scrolled = offset > searchSlotHeight + 1
-                if scrolledPastPlaybackActions != scrolled {
-                    scrolledPastPlaybackActions = scrolled
+                if scrolledPastResultsStart != scrolled {
+                    scrolledPastResultsStart = scrolled
                 }
             }
             .opacity(initialPositionReady ? 1 : 0)

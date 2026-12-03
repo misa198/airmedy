@@ -282,7 +282,57 @@ final class IOSLibrarySyncStore: NSObject, SharedLogic.LibrarySyncStore, Playlis
         return (track, row["isFavorite"]?.int == 1)
     }
 
-    @concurrent func libraryTracks(artistID: String? = nil) async throws -> [LibraryTrack] {
+    @concurrent func libraryEntities(_ kind: LibraryEntityKind) async throws -> [LibraryEntity] {
+        let rows = try database.query("""
+            WITH metadata AS (
+                SELECT t.planId, t.trackId, t.syncOrder, t.createdAt, entry.key AS position,
+                    CASE WHEN entry.type = 'object' THEN entry.value END AS entity
+                FROM sync_tracks t
+                INNER JOIN sync_plans p ON p.planId = t.planId AND p.active = 1
+                JOIN json_each(CASE WHEN json_valid(t.rawJson) THEN t.rawJson END, ?1) entry
+            ), entities AS (
+                SELECT *, COALESCE(NULLIF(trim(entity ->> 'artwork_key'), ''),
+                    NULLIF(trim(entity ->> 'artwork_key_manual'), ''),
+                    NULLIF(trim(entity ->> 'artwork_key_local'), ''),
+                    NULLIF(trim(entity ->> 'artwork_key_online'), '')) AS artworkKey
+                FROM metadata WHERE entity IS NOT NULL
+            )
+            SELECT e.trackId, e.createdAt, e.entity, artwork.relativePath AS artworkPath,
+                legacy.relativePath AS legacyArtworkPath
+            FROM entities e
+            LEFT JOIN sync_assets artwork ON artwork.planId = e.planId
+                AND artwork.assetId = ('artwork:' || e.artworkKey) AND artwork.kind = 'artwork'
+            LEFT JOIN sync_assets legacy ON legacy.planId = e.planId
+                AND legacy.assetId = e.artworkKey AND legacy.kind = 'artwork'
+            ORDER BY e.syncOrder, e.trackId, e.position
+            """, .text(kind.metadataPath))
+
+        var entities: [String: LibraryEntity] = [:]
+        for row in rows {
+            try Task.checkCancellation()
+            guard let trackID = row["trackId"]?.string, let metadata = row["entity"]?.string.flatMap(jsonObject),
+                  let id = nonBlankText(metadata["id"]),
+                  let name = nonBlankText(metadata["name"]) ?? nonBlankText(metadata["title"]) else { continue }
+            let sortName = nonBlankText(metadata[kind == .artists ? "sort_name" : "normalization_key"])
+            let date = nonBlankText(metadata["created_at"]) ?? (kind == .artists ? nil : nonBlankText(row["createdAt"]?.string))
+            var entity = entities.removeValue(forKey: id) ?? LibraryEntity(id: id, name: name)
+            entity.sortName = entity.sortName ?? sortName
+            if let date, entity.dateAdded.map({ date < $0 }) ?? true {
+                entity.dateAdded = date
+            }
+            if entity.artworkURL == nil,
+               let path = cachedPath(row["artworkPath"]?.string) ?? cachedPath(row["legacyArtworkPath"]?.string) {
+                entity.artworkURL = filesDirectory.appendingPathComponent(path)
+            }
+            if entity.trackIDs.last != trackID {
+                entity.trackIDs.append(trackID)
+            }
+            entities[id] = entity
+        }
+        return Array(entities.values)
+    }
+
+    @concurrent func libraryTracks(kind: LibraryEntityKind = .artists, entityID: String? = nil) async throws -> [LibraryTrack] {
         try database.query("""
             SELECT t.trackId, t.title, t.artists, t.album, t.albumId, t.playCount, t.createdAt, t.discNumber, t.trackNumber, t.rawJson,
                 COALESCE(artwork.relativePath, legacy.relativePath) AS artworkPath
@@ -292,10 +342,10 @@ final class IOSLibrarySyncStore: NSObject, SharedLogic.LibrarySyncStore, Playlis
                 AND artwork.assetId = ('artwork:' || t.artworkKey)
             LEFT JOIN sync_assets legacy ON legacy.planId = t.planId AND legacy.assetId = t.artworkKey
             WHERE ?1 IS NULL OR EXISTS (
-                SELECT 1 FROM json_each(t.rawJson, '$.artists') artist
-                WHERE CASE WHEN artist.type = 'object' THEN trim(json_extract(artist.value, '$.id')) END = ?1
+                SELECT 1 FROM json_each(CASE WHEN json_valid(t.rawJson) THEN t.rawJson END, ?2) entry
+                WHERE CASE WHEN entry.type = 'object' THEN trim(entry.value ->> 'id') END = ?1
             )
-            """, SQLiteValue(artistID)).compactMap { row in
+            """, SQLiteValue(entityID), .text(kind.metadataPath)).compactMap { row in
                 try Task.checkCancellation()
                 guard let id = row["trackId"]?.string, let title = row["title"]?.string,
                       let artists = row["artists"]?.string else { return nil }

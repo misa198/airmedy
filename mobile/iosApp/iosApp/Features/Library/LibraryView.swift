@@ -31,16 +31,19 @@ struct LibraryView: View {
         .toolbarTitleDisplayMode(.inlineLarge)
         .navigationDestination(for: LibraryRoute.self) { route in
             switch route {
+            case .artists: LibraryEntitiesView(kind: .artists)
             case .tracks: LibraryTracksView()
             case .albums: LibraryAlbumsView()
+            case .genres: LibraryEntitiesView(kind: .genres)
+            case .composers: LibraryEntitiesView(kind: .composers)
             case .playlists: LibraryPlaylistsView()
-            default: LibraryPlaceholderView(route: route)
+            case .search: LibraryPlaceholderView(route: route)
             }
         }
         .navigationDestination(for: LibraryTrackDestination.self) { route in
             switch route {
             case .album(let id): LibraryLinkedAlbumView(albumID: id)
-            case .artist(let artist): LibraryTracksView(artist: artist)
+            case .artist(let artist): LibraryTracksView(entityID: artist.id, entityName: artist.name)
             }
         }
         .modifier(LibraryTrackMenuPresentation(menu: $trackMenu))

@@ -218,13 +218,73 @@ final class LibraryPlaybackTests: XCTestCase {
                 {"id":"a2","name":"Artist Two"},{"id":"a3","name":"  "}]}'
             WHERE trackId = 't1'
             """)
-        let tracks = try await store.libraryTracks(artistID: "a2")
+        let tracks = try await store.libraryTracks(entityID: "a2")
         XCTAssertEqual(tracks.map(\.id), ["t1"])
         XCTAssertEqual(tracks.first?.links.albumID, "al1")
         XCTAssertEqual(tracks.first?.links.artists.map(\.name), ["Artist One", "Artist Two"])
         let albums = try await store.libraryAlbums(albumID: "al1")
         XCTAssertEqual(albums.map(\.id), ["al1"])
         XCTAssertEqual(albums.first?.tracks.first { $0.id == "t1" }?.links.artists.map(\.id), ["a1", "a2"])
+    }
+
+    func testEntityListsUseActiveSnapshotIdentitiesAndArtwork() async throws {
+        let relativePath = "\(IOSLibrarySyncStore.assetsDirectory)/artist.jpg"
+        let artworkURL = directory.appendingPathComponent(relativePath)
+        try Data([0]).write(to: artworkURL)
+        try store.database.execute("""
+            INSERT INTO sync_assets VALUES ('plan', 'artwork:portrait', 'artwork', 'hash', 1, ?)
+            """, .text(relativePath))
+        try store.database.execute("""
+            UPDATE sync_tracks SET rawJson = '{
+                "artists":["legacy",{"id":"a1","name":"Điệp"},{"id":"a1","name":"Duplicate"},{"id":"a2","name":"Điệp"}],
+                "composers":[{"id":"c1","name":"Điệp"}],"genres":[{"id":"g1","title":"Rock"}]
+            }' WHERE trackId = 't1'
+            """)
+        try store.database.execute("""
+            UPDATE sync_tracks SET rawJson = '{
+                "artists":[{"id":"a1","name":"Điệp","sort_name":"Zed","artwork_key_local":"portrait"}],
+                "genres":[{"id":"g1","name":"Rock"}]
+            }' WHERE trackId = 't2'
+            """)
+        try store.database.execute("INSERT INTO sync_plans VALUES ('staging', 'desk', '{}', 'staging', 0)")
+        try store.database.execute("""
+            UPDATE sync_tracks SET planId = 'staging', rawJson = '{"artists":[{"id":"a3","name":"Staged"}]}'
+            WHERE trackId = 't3'
+            """)
+
+        let artists = try await store.libraryEntities(.artists)
+        XCTAssertEqual(Set(artists.map(\.id)), ["a1", "a2"])
+        let artist = try XCTUnwrap(artists.first { $0.id == "a1" })
+        XCTAssertEqual(artist.name, "Điệp")
+        XCTAssertEqual(artist.sortName, "Zed")
+        XCTAssertEqual(artist.artworkURL, artworkURL)
+        XCTAssertEqual(artist.trackIDs, ["t1", "t2"])
+        XCTAssertNil(artists.first { $0.id == "a2" }?.artworkURL)
+
+        let composers = try await store.libraryEntities(.composers)
+        let genres = try await store.libraryEntities(.genres)
+        XCTAssertEqual(composers.map(\.id), ["c1"])
+        XCTAssertEqual(genres.map(\.name), ["Rock"])
+        let composerTracks = try await store.libraryTracks(kind: .composers, entityID: "c1")
+        let genreTracks = try await store.libraryTracks(kind: .genres, entityID: "g1")
+        XCTAssertEqual(composerTracks.map(\.id), ["t1"])
+        XCTAssertEqual(Set(genreTracks.map(\.id)), ["t1", "t2"])
+    }
+
+    func testEntityIndexUsesSortNamesAndFollowsFilteredRows() async throws {
+        let rows = [
+            LibraryEntity(id: "one", name: "Điệp"),
+            LibraryEntity(id: "two", name: "The Điệp Band", sortName: "Band", dateAdded: "2026-12-01"),
+            LibraryEntity(id: "three", name: "99 Songs", dateAdded: "2026-11-01")
+        ]
+        let all = try await LibraryEntityResults.make(from: rows, query: "", sort: .name, ascending: true)
+        XCTAssertEqual(all.indexEntries.map(\.label), ["B", "D", "#"])
+        let filtered = try await LibraryEntityResults.make(from: rows, query: " diep ", sort: .name, ascending: false)
+        XCTAssertEqual(filtered.rows.map(\.id), ["one", "two"])
+        XCTAssertEqual(filtered.indexEntries.map(\.targetID), ["one", "two"])
+        let newest = try await LibraryEntityResults.make(from: rows, query: "", sort: .dateAdded, ascending: false)
+        XCTAssertEqual(newest.rows.map(\.id), ["two", "three", "one"])
+        XCTAssertTrue(newest.indexEntries.isEmpty)
     }
 
     private func restoreLegacyPlaylistSchema(version: Int) throws {

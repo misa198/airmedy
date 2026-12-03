@@ -23,6 +23,31 @@ track title and artist alongside it.
 See the
 [iOS player](../ios-player/README.md).
 
+## Artists, Composers, and Genres
+
+[LibraryEntitiesView](../../iosApp/iosApp/Features/Library/LibraryEntitiesView.swift)
+shares the list, pull-down search, sort menu, and trailing alphabetical index
+across the three Library destinations. Each destination saves its own Name or
+Date Added sort and direction. Search matches displayed names without regard to
+case or accents. For example, `diep` finds `Điệp`. Name uses the synced sort
+name when available and shows an index for the visible results. Date Added hides
+the index.
+
+[IOSLibrarySyncStore](../../iosApp/iosApp/Sync/Library/LibrarySyncStore.swift)
+reads entity memberships from the active snapshot and groups them by synced ID.
+Two artists with the same name remain separate. Artists show local artwork
+or a person icon. Composer and genre rows show their names. Tapping a row
+opens Tracks scoped to that entity ID. Touch and hold to play the entity's
+tracks next, add them to the queue, or add them to a manual playlist. These
+actions use the unfiltered membership in snapshot order. For example, an
+artist on two tracks in the active snapshot can add both to a playlist in
+one action.
+
+[LibraryPlaybackTests](../../iosApp/iosAppTests/LibraryPlaybackTests.swift)
+cover active-snapshot membership, artwork lookup, scoped tracks, search, and
+index targets. Check row navigation, index gestures, and context menus with a
+synced library on iOS Simulator or a device.
+
 ## Tracks
 
 [LibraryTracksView](../../iosApp/iosApp/Features/Library/LibraryTracksView.swift)

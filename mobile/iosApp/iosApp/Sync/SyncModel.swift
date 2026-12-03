@@ -166,9 +166,12 @@ final class SyncModel {
         try await store?.recentlyAddedTracks() ?? []
     }
 
-    func libraryTracks(artistID: String? = nil) async throws -> [LibraryTrack] {
-        guard let store else { return [] }
-        return try await store.libraryTracks(artistID: artistID)
+    func libraryTracks(kind: LibraryEntityKind = .artists, entityID: String? = nil) async throws -> [LibraryTrack] {
+        try await store?.libraryTracks(kind: kind, entityID: entityID) ?? []
+    }
+
+    func libraryEntities(_ kind: LibraryEntityKind) async throws -> [LibraryEntity] {
+        try await store?.libraryEntities(kind) ?? []
     }
 
     func libraryAlbums(albumID: String? = nil) async throws -> [LibraryAlbum] {
