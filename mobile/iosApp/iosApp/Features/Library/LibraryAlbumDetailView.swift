@@ -34,7 +34,7 @@ struct LibraryAlbumDetailView: View {
                                 .padding(.vertical, 16)
                         }
                     }
-                    .padding(.horizontal, 24)
+                    .padding(.horizontal, LibraryDetailLayout.horizontalPadding)
                     .padding(.top, 16)
                 }
                 .background(alignment: .top) {

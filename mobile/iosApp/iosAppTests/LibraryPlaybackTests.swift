@@ -481,14 +481,29 @@ final class LibraryPlaybackTests: XCTestCase {
     func testTrackInfoReadsActiveMetadataWithoutRequiringAudio() async throws {
         try store.database.execute("""
             UPDATE sync_tracks SET rawJson = ?, playCount = 3 WHERE trackId = 't3'
-            """, .text(#"{"duration":283,"format":"flac","copyright":"© Label"}"#))
+            """, .text("""
+            {"raw_album_artist_names":" Album Artist ","duration":283,"format":"flac","copyright":"© Label",
+             "bitrate":900,"sample_rate":44100,"bit_depth":16,"bpm":120}
+            """))
         let loaded = try await store.libraryTrackInfo(trackID: "t3")
         let info = try XCTUnwrap(loaded)
         XCTAssertEqual(info.title, "Song t3")
+        XCTAssertEqual(info.subtitle, "Album Artist · Album")
+        XCTAssertEqual(info.quality, .lossless)
         XCTAssertTrue(info.fields.contains { $0.value == .duration(283) })
         XCTAssertTrue(info.fields.contains { $0.value == .text("FLAC") })
         XCTAssertTrue(info.fields.contains { $0.value == .text("© Label") })
         XCTAssertTrue(info.fields.contains { $0.value == .number(3) })
+        let locale = Locale(identifier: "en_US")
+        let displayedValues = Set(info.fields.map { $0.value.formatted(locale: locale) })
+        XCTAssertTrue(displayedValues.isSuperset(of: ["900 kbps", "44.1 kHz", "16-bit", "120 BPM"]))
+
+        try store.database.execute("""
+            UPDATE sync_tracks SET album = '', rawJson = '{"format":"mp3"}' WHERE trackId = 't3'
+            """)
+        let fallback = try await store.libraryTrackInfo(trackID: "t3")
+        XCTAssertEqual(fallback?.subtitle, "Artist")
+        XCTAssertEqual(fallback?.quality, .lossy)
 
         try store.database.execute("UPDATE sync_plans SET active = 0")
         let inactive = try await store.libraryTrackInfo(trackID: "t3")
@@ -532,19 +547,22 @@ final class LibraryPlaybackTests: XCTestCase {
                                           albumArtist: "First Band", number: 1))
     }
 
-    func testResolvesAudioQualityFromSyncedMetadata() throws {
+    func testResolvesAudioQualityFromSyncedMetadata() async throws {
         let cases: [(String, PlaybackItem.AudioQuality.Tier?)] = [
             (#"{"format":"flac","bit_depth":16,"sample_rate":48000}"#, .lossless),
             (#"{"format":"flac","sample_rate":96000}"#, .hiRes),
             (#"{"format":"dsf"}"#, .dsd),
-            (#"{"format":"mp3","sample_rate":96000}"#, nil),
-            (#"{"format":"m4a","codec":"AAC"}"#, nil),
+            (#"{"format":"mp3","sample_rate":96000}"#, .lossy),
+            (#"{"format":"m4a","codec":"AAC"}"#, .lossy),
             (#"{"format":"mp4"}"#, nil),
             ("{}", nil),
         ]
         for (document, tier) in cases {
             try store.database.execute("UPDATE sync_tracks SET rawJson = ? WHERE trackId = 't1'", .text(document))
-            XCTAssertEqual(try store.playbackItem(trackID: "t1")?.audioQuality?.tier, tier, document)
+            let info = try await store.libraryTrackInfo(trackID: "t1")
+            XCTAssertEqual(info?.quality, tier, document)
+            XCTAssertEqual(try store.playbackItem(trackID: "t1")?.audioQuality?.tier,
+                           tier == .lossy ? nil : tier, document)
         }
 
         let alac = #"{"format":"M4A","codec":" alac ","bit_depth":"24","sample_rate":44100}"#

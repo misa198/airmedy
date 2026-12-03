@@ -1,5 +1,12 @@
 import SwiftUI
 
+enum LibraryDetailLayout {
+    static let artworkWidth: CGFloat = 340
+    static let horizontalPadding: CGFloat = 24
+    static let titleFont = Font.title2.bold()
+    static let subtitleFont = Font.callout.weight(.regular)
+}
+
 struct LibraryDetailHero<Artwork: View, MenuContent: View>: View {
     @Environment(\.airmedyColors) private var colors
     @Environment(\.locale) private var locale
@@ -23,17 +30,17 @@ struct LibraryDetailHero<Artwork: View, MenuContent: View>: View {
     var body: some View {
         VStack(spacing: 8) {
             artwork()
-                .frame(maxWidth: 340)
+                .frame(maxWidth: LibraryDetailLayout.artworkWidth)
                 .padding(.bottom, 8)
                 .accessibilityHidden(true)
             title
-                .font(.title2.bold())
+                .font(LibraryDetailLayout.titleFont)
                 .lineLimit(2)
                 .foregroundStyle(colors.textMain)
                 .accessibilityAddTraits(.isHeader)
             if let subtitle {
                 Text(subtitle)
-                    .font(.callout)
+                    .font(LibraryDetailLayout.subtitleFont)
                     .lineLimit(1)
                     .foregroundStyle(colors.textMuted)
             }

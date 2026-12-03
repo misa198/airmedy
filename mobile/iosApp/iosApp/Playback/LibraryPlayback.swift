@@ -24,7 +24,7 @@ struct PlaybackItem: Equatable, Sendable {
 
     struct AudioQuality: Equatable, Sendable {
         enum Tier: Sendable {
-            case lossless, hiRes, dsd
+            case lossy, lossless, hiRes, dsd
         }
 
         let tier: Tier
@@ -39,10 +39,14 @@ struct PlaybackItem: Equatable, Sendable {
             bitDepth = Self.positiveInteger(document?["bit_depth"])
 
             switch format {
+            case "mp3", "aac", "ogg", "opus":
+                tier = .lossy
             case "dsf", "dff":
                 tier = .dsd
+            case "m4a" where codec != "ALAC", "mp4" where codec != "ALAC":
+                guard !codec.isEmpty else { return nil }
+                tier = .lossy
             case "flac", "wav", "aiff", "ape", "wv", "m4a", "mp4":
-                guard (format != "m4a" && format != "mp4") || codec == "ALAC" else { return nil }
                 tier = (bitDepth ?? 0) > 16 || (sampleRate ?? 0) > 48_000 ? .hiRes : .lossless
             default:
                 return nil
@@ -103,6 +107,7 @@ extension IOSLibrarySyncStore: PlaybackLibrary {
             return nil
         }
         let document = playbackJSONObject(row["rawJson"]?.string)
+        let quality = PlaybackItem.AudioQuality(document: document)
         let albumArtist = ((document?["album_artists"] as? [Any])?.first as? [String: Any])?["name"] as? String
             ?? document?["raw_album_artist_names"] as? String ?? ""
         let artist = row["artists"]?.string ?? ""
@@ -124,7 +129,7 @@ extension IOSLibrarySyncStore: PlaybackLibrary {
             artworkURL: cachedPath(row["artworkPath"]?.string).map { filesDirectory.appendingPathComponent($0) },
             durationHint: playbackDouble(document?["duration"]) ?? 0,
             loudness: loudness(row["analysisJson"]?.string),
-            audioQuality: PlaybackItem.AudioQuality(document: document))
+            audioQuality: quality?.tier == .lossy ? nil : quality)
     }
 
     func availableTrackIDs(_ trackIDs: [String]) throws -> Set<String> {

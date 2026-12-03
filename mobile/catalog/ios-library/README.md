@@ -98,9 +98,7 @@ its one-based position in the displayed album.
 
 Play and Shuffle use the album's ordered tracks. Tapping a row uses the same
 order and starts at the selected track.
-Track Info reads the current snapshot and can show metadata for a track without
-downloaded audio. Find Lyrics can save lyrics for track 8 while a different
-track plays.
+Find Lyrics can save lyrics for track 8 while a different track plays.
 
 ## Track menus
 
@@ -109,6 +107,13 @@ Recently Added, Tracks, Album Details, and Playlist Details share the
 Touch and hold a track to open the menu with system feedback and a rounded
 horizontal preview. Album Details uses the album cover when the track has no
 cover of its own.
+
+[Track Info](../../iosApp/iosApp/Features/Library/LibraryTrackInfoView.swift)
+reads the active snapshot and shows the track title, artist and album above
+the metadata rows, with the same artwork sizing as Album Details. The subtitle
+prefers the tagged album artist and falls back to the track artist. For
+example, a synced MP3 with an album shows `Artist · Album` and a Lossy badge
+even before its audio is downloaded. Unknown formats omit the badge.
 Tracks, Album Details, and Playlist Details also provide a More Options button. The menu offers Play Next,
 Add to Queue, Track Info, Find Lyrics, a Favorites toggle, and Add to Playlist.
 For the current track, both queue items are hidden. A different queued track

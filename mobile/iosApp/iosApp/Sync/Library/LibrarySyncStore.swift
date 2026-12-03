@@ -489,7 +489,7 @@ final class IOSLibrarySyncStore: NSObject, SharedLogic.LibrarySyncStore, Playlis
 
     @concurrent func libraryTrackInfo(trackID: String) async throws -> LibraryTrackInfo? {
         let rows = try database.query("""
-            SELECT t.title, t.artists, t.discNumber, t.trackNumber, t.playCount, t.rawJson,
+            SELECT t.title, t.artists, t.album, t.discNumber, t.trackNumber, t.playCount, t.rawJson,
                 COALESCE(artwork.relativePath, legacy.relativePath) AS artworkPath
             FROM sync_tracks t
             INNER JOIN sync_plans p ON p.planId = t.planId AND p.active = 1
@@ -508,6 +508,10 @@ final class IOSLibrarySyncStore: NSObject, SharedLogic.LibrarySyncStore, Playlis
         let disc = row["discNumber"]?.int ?? 0
         let track = row["trackNumber"]?.int ?? 0
         let playCount = row["playCount"]?.int ?? 0
+        let bitrate = number("bitrate")
+        let sampleRate = number("sample_rate")
+        let bitDepth = number("bit_depth")
+        let tempo = number("bpm")
         let fields: [(LocalizedStringResource, LibraryTrackInfo.Value?)] = [
             ("track_info_artist", (text("raw_artist_names") ?? nonBlankText(row["artists"]?.string)).map(LibraryTrackInfo.Value.text)),
             ("track_info_genre", text("raw_genre_names").map(LibraryTrackInfo.Value.text)),
@@ -523,15 +527,19 @@ final class IOSLibrarySyncStore: NSObject, SharedLogic.LibrarySyncStore, Playlis
             ("track_info_isrc", text("isrc").map(LibraryTrackInfo.Value.text)),
             ("track_info_duration", duration > 0 ? .duration(duration) : nil),
             ("track_info_format", text("format").map { .text($0.uppercased()) }),
-            ("track_info_bitrate", number("bitrate") > 0 ? .text("\(number("bitrate")) kbps") : nil),
-            ("track_info_sample_rate", number("sample_rate") > 0 ? .text("\(number("sample_rate")) Hz") : nil),
-            ("track_info_bit_depth", number("bit_depth") > 0 ? .number(number("bit_depth")) : nil),
+            ("track_info_bitrate", bitrate > 0 ? .bitrate(bitrate) : nil),
+            ("track_info_sample_rate", sampleRate > 0 ? .sampleRate(sampleRate) : nil),
+            ("track_info_bit_depth", bitDepth > 0 ? .bitDepth(bitDepth) : nil),
             ("track_info_codec", text("codec").map { .text($0.uppercased()) }),
-            ("track_info_bpm", number("bpm") > 0 ? .number(number("bpm")) : nil),
+            ("track_info_bpm", tempo > 0 ? .tempo(tempo) : nil),
             ("track_info_file_size", number("file_size") > 0 ? .bytes(number("file_size")) : nil),
         ]
         let artworkURL = cachedPath(row["artworkPath"]?.string).map { filesDirectory.appendingPathComponent($0) }
-        return LibraryTrackInfo(title: title, artworkURL: artworkURL, fields: fields.compactMap { label, value in
+        let artist = text("raw_album_artist_names") ?? nonBlankText(row["artists"]?.string)
+        let subtitle = [artist, nonBlankText(row["album"]?.string)].compactMap { $0 }.joined(separator: " · ")
+        return LibraryTrackInfo(title: title, subtitle: subtitle, artworkURL: artworkURL,
+                                quality: PlaybackItem.AudioQuality(document: metadata)?.tier,
+                                fields: fields.compactMap { label, value in
             value.map { LibraryTrackInfo.Field(label: label, value: $0) }
         })
     }

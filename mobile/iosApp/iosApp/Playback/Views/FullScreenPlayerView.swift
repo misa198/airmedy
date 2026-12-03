@@ -848,6 +848,7 @@ private struct PlayerQualityBadge: View {
 
     var body: some View {
         let (title, symbol) = switch quality.tier {
+        case .lossy: (LocalizedStringKey("track_info_quality_lossy"), "music.note")
         case .lossless: (LocalizedStringKey("track_info_quality_lossless"), "waveform")
         case .hiRes: (LocalizedStringKey("track_info_quality_hi_res"), "bolt.fill")
         case .dsd: (LocalizedStringKey("track_info_quality_dsd"), "crown.fill")
