@@ -17,7 +17,7 @@ struct LibraryAlbumDetailView: View {
                                           year: album.year, trackIDs: ids, duration: album.duration) {
                             ArtworkCard(url: album.artworkURL, maxPixelSize: 1024, cornerRadius: 16)
                         } menu: {
-                            LibraryAlbumMenu(album: album, state: $albumMenu)
+                            LibraryAlbumMenu(album: album, state: $albumMenu) { LibraryMenuItems(items: $0()) }
                         }
                         LibraryDetailTrackList(tracks: album.tracks, trackIDs: ids,
                                                accessibilityIDPrefix: "library.album.track",

@@ -69,24 +69,21 @@ struct LibrarySortMenu<Option: Hashable, Extra: View>: View {
     }
 }
 
-struct LibraryQueueActions: View {
-    @Environment(PlaybackModel.self) private var playback: PlaybackModel?
-
-    let trackIDs: [String]
-    var showPlayNext = true
-    var showAddToQueue = true
-
-    var body: some View {
-        if showPlayNext {
-            Button("track_context_play_next", systemImage: "text.line.first.and.arrowtriangle.forward") {
-                playback?.playNext(trackIDs)
+enum LibraryQueueActions {
+    @MainActor
+    static func items(playback: PlaybackModel, trackIDs: [String], showAddToQueue: Bool = true,
+                      locale: Locale) -> [LibraryMenuItem] {
+        var items: [LibraryMenuItem] = [
+            .action("track_context_play_next", "text.line.first.and.arrowtriangle.forward", locale: locale) {
+                playback.playNext(trackIDs)
             }
-        }
+        ]
         if showAddToQueue {
-            Button("track_context_add_to_queue", systemImage: "text.append") {
-                playback?.append(trackIDs)
-            }
+            items.append(.action("track_context_add_to_queue", "text.append", locale: locale) {
+                playback.append(trackIDs)
+            })
         }
+        return items
     }
 }
 

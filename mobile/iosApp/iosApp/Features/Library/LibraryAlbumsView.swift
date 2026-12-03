@@ -141,34 +141,31 @@ private struct LibraryAlbumRows: View {
 }
 
 private struct LibraryAlbumItem: View {
-    @Environment(\.airmedyColors) private var colors
-
     let album: LibraryAlbum
     let grid: Bool
     @Binding var menu: LibraryAlbumMenuState
     let open: () -> Void
 
     var body: some View {
-        Button(action: open) {
-            Group {
-                if grid {
-                    DiscCard(title: album.title, subtitle: album.displayArtist, artworkURL: album.artworkURL)
-                } else {
-                    LibraryArtworkRowLabel(title: album.title, subtitle: album.displayArtist,
-                                           artworkURL: album.artworkURL)
+        LibraryAlbumMenu(album: album, state: $menu) { items in
+            LibraryContextMenu(items: items) {
+                Button(action: open) {
+                    Group {
+                        if grid {
+                            DiscCard(title: album.title, subtitle: album.displayArtist, artworkURL: album.artworkURL)
+                        } else {
+                            LibraryArtworkRowLabel(title: album.title, subtitle: album.displayArtist,
+                                                   artworkURL: album.artworkURL)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(.rect)
                 }
+                .buttonStyle(.plain)
+            } preview: {
+                DiscCardMenuPreview(title: album.title, subtitle: album.displayArtist, artworkURL: album.artworkURL)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(.rect)
         }
-        .buttonStyle(.plain)
-        .contentShape(.contextMenuPreview, .rect)
-        .contextMenu {
-            LibraryAlbumMenu(album: album, state: $menu)
-        } preview: {
-            DiscCardMenuPreview(title: album.title, subtitle: album.displayArtist, artworkURL: album.artworkURL)
-        }
-        .tint(colors.textMain)
         .accessibilityIdentifier("library.album.\(album.id)")
     }
 }

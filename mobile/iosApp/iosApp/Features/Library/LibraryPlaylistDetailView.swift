@@ -22,7 +22,7 @@ struct LibraryPlaylistDetailView: View {
                                           showsMenuWhenEmpty: syncModel != nil && !playlist.isSmart) {
                             LibraryPlaylistArtwork(playlist: playlist, maxPixelSize: 1024, cornerRadius: 16, placeholderSize: 48)
                         } menu: {
-                            LibraryPlaylistMenu(playlist: playlist, state: $menu)
+                            LibraryPlaylistMenu(playlist: playlist, state: $menu) { LibraryMenuItems(items: $0()) }
                         }
                         LibraryDetailTrackList(tracks: playlist.tracks, trackIDs: ids,
                                                accessibilityIDPrefix: "library.playlist.track",

@@ -1,33 +1,35 @@
 import OSLog
 import SwiftUI
 
-struct LibraryCollectionPlaybackMenu: View {
+struct LibraryAlbumMenu<Content: View>: View {
     @Environment(PlaybackModel.self) private var playback: PlaybackModel?
-
-    let trackIDs: [String]
-
-    var body: some View {
-        if let playback, !trackIDs.isEmpty {
-            Button("player_play", systemImage: "play.fill") { playback.play(trackIDs) }
-            Button("player_shuffle", systemImage: "shuffle") { playback.shuffle(trackIDs) }
-            let queued = Set(playback.snapshot.queue.trackIDs)
-            LibraryQueueActions(trackIDs: trackIDs, showAddToQueue: trackIDs.contains { !queued.contains($0) })
-        }
-    }
-}
-
-struct LibraryAlbumMenu: View {
     @Environment(SyncModel.self) private var syncModel: SyncModel?
+    @Environment(\.locale) private var locale
 
     let album: LibraryAlbum
     @Binding var state: LibraryAlbumMenuState
+    @ViewBuilder let content: (@escaping () -> [LibraryMenuItem]) -> Content
 
     var body: some View {
+        content { items }
+    }
+
+    private var items: [LibraryMenuItem] {
         let trackIDs = album.tracks.map(\.id)
-        LibraryCollectionPlaybackMenu(trackIDs: trackIDs)
-        if let syncModel, !trackIDs.isEmpty {
-            Section {
-                Button("track_context_add_to_favorites", systemImage: "star") {
+        guard !trackIDs.isEmpty else { return [] }
+        var items: [LibraryMenuItem] = []
+        if let playback {
+            let queued = Set(playback.snapshot.queue.trackIDs)
+            items = [
+                .action("player_play", "play.fill", locale: locale) { playback.play(trackIDs) },
+                .action("player_shuffle", "shuffle", locale: locale) { playback.shuffle(trackIDs) }
+            ]
+            items += LibraryQueueActions.items(playback: playback, trackIDs: trackIDs,
+                                               showAddToQueue: trackIDs.contains { !queued.contains($0) }, locale: locale)
+        }
+        if let syncModel {
+            items.append(.section([
+                .action("track_context_add_to_favorites", "star", locale: locale) {
                     Task {
                         do {
                             try await addToFavorites(trackIDs, using: syncModel)
@@ -36,12 +38,13 @@ struct LibraryAlbumMenu: View {
                             state.addFailed = true
                         }
                     }
-                }
-                Button("track_context_add_to_playlist", systemImage: "text.badge.plus") {
+                },
+                .action("track_context_add_to_playlist", "text.badge.plus", locale: locale) {
                     state.playlistAlbum = album
                 }
-            }
+            ]))
         }
+        return items
     }
 }
 

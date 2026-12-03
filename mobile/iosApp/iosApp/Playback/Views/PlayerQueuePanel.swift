@@ -158,12 +158,6 @@ struct PlayerQueuePanel: UIViewRepresentable {
 
         required init?(coder: NSCoder) { nil }
 
-        static func menuLiftPreview(for row: UIView) -> UITargetedPreview {
-            let parameters = UIPreviewParameters()
-            parameters.backgroundColor = .clear
-            return UITargetedPreview(view: row, parameters: parameters)
-        }
-
         func showDragPreview(_ content: UIView, forRow row: CGRect) -> UIView {
             // The preview stays in viewport coordinates while the rows scroll beneath it.
             let preview = UIView(frame: table.convert(row, to: self))
@@ -350,7 +344,6 @@ struct PlayerQueuePanel: UIViewRepresentable {
             let trackID = trackIDs[indexPath.row]
             guard let entry = panel.entries[trackID] else { return nil }
             let state = panel
-            let traits = tableView.traitCollection
             return UIContextMenuConfiguration(identifier: trackID as NSString) {
                 let preview = DiscCardMenuPreview(title: entry.title, subtitle: entry.artist, artworkURL: entry.artworkURL)
                     .background(state.colors.card)
@@ -368,7 +361,13 @@ struct PlayerQueuePanel: UIViewRepresentable {
                         do {
                             let context = try await syncModel.trackMenuContext(trackID: trackID)
                             guard let context, self.panel.queue.trackIDs.contains(trackID) else { completion([]); return }
-                            completion(self.trackMenuItems(context.track, isFavorite: context.isFavorite, traits: traits))
+                            let state = self.panel
+                            let items = LibraryTrackMenuItems.make(
+                                track: context.track, playback: state.playback, syncModel: syncModel,
+                                hasLyrics: state.lyrics != nil, isFavorite: context.isFavorite, locale: state.locale,
+                                menu: state.$menu, isQueueRow: true, onNavigate: state.router == nil ? nil : state.onNavigate
+                            )
+                            completion(items.map { $0.nativeElement(colorScheme: state.colorScheme) })
                         } catch {
                             Log.sync.error("Unable to load queue track menu: \(String(describing: error))")
                             completion([])
@@ -392,82 +391,7 @@ struct PlayerQueuePanel: UIViewRepresentable {
         private func liftPreview(for configuration: UIContextMenuConfiguration, in table: UITableView) -> UITargetedPreview? {
             guard let trackID = configuration.identifier as? String, let row = trackIDs.firstIndex(of: trackID),
                   let cell = table.cellForRow(at: IndexPath(row: row, section: 0)), cell.window != nil else { return nil }
-            return Viewport.menuLiftPreview(for: cell.contentView)
-        }
-
-        private func trackMenuItems(_ track: LibraryDetailTrack, isFavorite: Bool, traits: UITraitCollection) -> [UIMenuElement] {
-            let state = panel
-            let playback = state.playback
-            let queueActions = LibraryDetailTrackActions.queueActions(for: track.id, in: playback.snapshot.queue, isQueueRow: true)
-            let menu = state.$menu
-            let iconColor = UIColor.label.resolvedColor(with: traits)
-
-            func action(_ title: LocalizedStringResource, _ symbol: String, destructive: Bool = false,
-                        perform: @escaping () -> Void) -> UIAction {
-                var title = title
-                title.locale = state.locale
-                let color = destructive ? UIColor.systemRed.resolvedColor(with: traits) : iconColor
-                let icon = UIImage(systemName: symbol)?.withTintColor(color, renderingMode: .alwaysOriginal)
-                return UIAction(title: String(localized: title), image: icon, attributes: destructive ? .destructive : []) { _ in
-                    perform()
-                }
-            }
-
-            var sections: [UIMenuElement] = []
-            if queueActions.remove {
-                sections.append(UIMenu(options: .displayInline, children: [
-                    action("track_context_remove_from_queue", "minus.circle", destructive: true) {
-                        guard playback.snapshot.queue.currentTrackID != track.id else { return }
-                        playback.remove(track.id)
-                    }
-                ]))
-            }
-            var trackActions: [UIMenuElement] = []
-            if queueActions.playNext {
-                trackActions.append(action("track_context_play_next", "text.line.first.and.arrowtriangle.forward") {
-                    playback.playNext([track.id])
-                })
-            }
-            trackActions.append(action("track_context_track_info", "info.circle") { menu.wrappedValue.sheet = .info(track.id) })
-            if state.lyrics != nil {
-                trackActions.append(action("track_context_find_lyrics", "magnifyingglass") {
-                    let snapshot = playback.snapshot
-                    let duration = snapshot.queue.currentTrackID == track.id && snapshot.duration > 0
-                        ? snapshot.duration : Double(track.duration)
-                    menu.wrappedValue.sheet = .lyrics(FindLyricsTrack(id: track.id, title: track.title, artist: track.lyricsArtist,
-                                                                     durationSeconds: duration))
-                })
-            }
-            sections.append(UIMenu(options: .displayInline, children: trackActions))
-            if let syncModel = state.syncModel {
-                sections.append(UIMenu(options: .displayInline, children: [
-                    action(isFavorite ? "track_context_remove_from_favorites" : "track_context_add_to_favorites",
-                           isFavorite ? "star.slash" : "star") {
-                        LibraryTrackMenuState.updateMembership(syncModel, trackID: track.id, playlistID: LibraryPlaylist.favoritesID,
-                                                               isMember: !isFavorite, menu: menu)
-                    },
-                    action("track_context_add_to_playlist", "text.badge.plus") { menu.wrappedValue.sheet = .playlist(track.id) }
-                ]))
-            }
-            if state.router != nil {
-                var destinations: [UIMenuElement] = []
-                if let albumID = track.links.albumID {
-                    destinations.append(action("track_context_go_to_album", "opticaldisc") { state.onNavigate(.album(albumID)) })
-                }
-                let artists = track.links.artists
-                if artists.count == 1, let artist = artists.first {
-                    destinations.append(action("track_context_go_to_artist", "person") { state.onNavigate(.artist(artist)) })
-                } else if !artists.isEmpty {
-                    let choices = artists.map { artist in
-                        UIAction(title: artist.name) { _ in state.onNavigate(.artist(artist)) }
-                    }
-                    let image = UIImage(systemName: "person.2")?.withTintColor(iconColor, renderingMode: .alwaysOriginal)
-                    destinations.append(UIMenu(title: String(localized: "track_context_go_to_artists", locale: state.locale),
-                                               image: image, children: choices))
-                }
-                if !destinations.isEmpty { sections.append(UIMenu(options: .displayInline, children: destinations)) }
-            }
-            return sections
+            return transparentMenuPreview(for: cell.contentView)
         }
 
         @objc func handleReorder(_ gesture: UILongPressGestureRecognizer) {

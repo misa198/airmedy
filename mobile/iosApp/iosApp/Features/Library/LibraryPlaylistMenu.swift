@@ -1,39 +1,37 @@
 import OSLog
 import SwiftUI
-import UIKit
 
-struct LibraryPlaylistMenu: View {
+struct LibraryPlaylistMenu<Content: View>: View {
     @Environment(PlaybackModel.self) private var playback: PlaybackModel?
     @Environment(SyncModel.self) private var syncModel: SyncModel?
+    @Environment(\.locale) private var locale
 
     let playlist: LibraryPlaylist
     @Binding var state: LibraryPlaylistMenuState
+    @ViewBuilder let content: (@escaping () -> [LibraryMenuItem]) -> Content
 
     var body: some View {
-        if playback != nil, !playlist.tracks.isEmpty {
-            LibraryQueueActions(trackIDs: playlist.trackIDs)
+        content { items }
+    }
+
+    private var items: [LibraryMenuItem] {
+        var items: [LibraryMenuItem] = []
+        if let playback, !playlist.tracks.isEmpty {
+            items += LibraryQueueActions.items(playback: playback, trackIDs: playlist.trackIDs, locale: locale)
         }
         if syncModel != nil, !playlist.isSmart {
-            Section {
-                if !playlist.syncFailed {
-                    Button("playlist_edit", systemImage: "pencil") { state.editing = playlist }
-                }
-                if !playlist.isFavorites {
-                    Button(role: .destructive) {
-                        state.deleting = playlist
-                    } label: {
-                        Label {
-                            Text("playlist_delete")
-                        } icon: {
-                            if let trash = UIImage(systemName: "trash") {
-                                Image(uiImage: trash.withTintColor(.systemRed, renderingMode: .alwaysOriginal))
-                                    .renderingMode(.original)
-                            }
-                        }
-                    }
-                }
+            var editing: [LibraryMenuItem] = []
+            if !playlist.syncFailed {
+                editing.append(.action("playlist_edit", "pencil", locale: locale) { state.editing = playlist })
             }
+            if !playlist.isFavorites {
+                editing.append(.action("playlist_delete", "trash", locale: locale, destructive: true) {
+                    state.deleting = playlist
+                })
+            }
+            if !editing.isEmpty { items.append(.section(editing)) }
         }
+        return items
     }
 }
 

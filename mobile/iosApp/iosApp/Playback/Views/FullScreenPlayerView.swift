@@ -760,7 +760,9 @@ struct FullScreenPlayerView: View {
             if let context {
                 LibraryDetailTrackActions(track: context.track, showsQueueActions: false,
                                           lyricsDuration: (playback?.snapshot.duration).flatMap { $0 > 0 ? $0 : nil },
-                                          onNavigate: openLibraryDestination, menu: $trackMenu)
+                                          onNavigate: openLibraryDestination, menu: $trackMenu) {
+                    LibraryMenuItems(items: $0())
+                }
                     .environment(\.libraryFavoriteTrackIDs, context.isFavorite ? [context.track.id] : [])
             }
         } label: {

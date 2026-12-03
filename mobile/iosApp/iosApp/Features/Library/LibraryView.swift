@@ -108,21 +108,19 @@ private struct RecentlyAddedGrid: View {
 
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12, alignment: .top)], spacing: 12) {
                 ForEach(Array(tracks.enumerated()), id: \.element.id) { index, track in
-                    Button {
-                        playback?.play(tracks.map(\.id), startIndex: index)
-                    } label: {
-                        DiscCard(title: track.title, subtitle: track.artists, artworkURL: track.artworkURL)
-                            .contentShape(.rect)
+                    LibraryDetailTrackActions(track: track, menu: $menu) { items in
+                        LibraryContextMenu(items: items) {
+                            Button {
+                                playback?.play(tracks.map(\.id), startIndex: index)
+                            } label: {
+                                DiscCard(title: track.title, subtitle: track.artists, artworkURL: track.artworkURL)
+                                    .contentShape(.rect)
+                            }
+                            .buttonStyle(.plain)
+                        } preview: {
+                            DiscCardMenuPreview(title: track.title, subtitle: track.artists, artworkURL: track.artworkURL)
+                        }
                     }
-                    .buttonStyle(.plain)
-                    .contentShape(.contextMenuPreview, .rect)
-                    .contextMenu {
-                        LibraryDetailTrackActions(track: track, menu: $menu)
-                    } preview: {
-                        DiscCardMenuPreview(title: track.title, subtitle: track.artists, artworkURL: track.artworkURL)
-                    }
-                    .menuOrder(.fixed)
-                    .tint(Color(uiColor: .label))
                     .accessibilityIdentifier("library.recentlyAdded.\(track.id)")
                 }
             }

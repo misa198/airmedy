@@ -6,13 +6,13 @@ extension EnvironmentValues {
     @Entry var libraryFavoriteTrackIDs: Set<String> = []
 }
 
-struct LibraryDetailTrackActions: View {
+struct LibraryDetailTrackActions<Content: View>: View {
     @Environment(PlaybackModel.self) private var playback: PlaybackModel?
     @Environment(PlayerLyricsModel.self) private var lyrics: PlayerLyricsModel?
-
     @Environment(SyncModel.self) private var syncModel: SyncModel?
     @Environment(AppRouter.self) private var router: AppRouter?
     @Environment(\.libraryFavoriteTrackIDs) private var favoriteTrackIDs
+    @Environment(\.locale) private var locale
 
     let track: LibraryDetailTrack
     var showsAlbum = true
@@ -21,77 +21,98 @@ struct LibraryDetailTrackActions: View {
     var lyricsDuration: Double?
     var onNavigate: ((LibraryTrackDestination) -> Void)?
     @Binding var menu: LibraryTrackMenuState
+    @ViewBuilder let content: (@escaping () -> [LibraryMenuItem]) -> Content
 
     var body: some View {
-        Section {
-            if showsQueueActions {
-                let actions = Self.queueActions(for: track.id, in: playback?.snapshot.queue, isQueueRow: false)
-                if actions.playNext {
-                    LibraryQueueActions(trackIDs: [track.id], showAddToQueue: actions.add)
+        content {
+            LibraryTrackMenuItems.make(
+                track: track, playback: playback, syncModel: syncModel, hasLyrics: lyrics != nil,
+                isFavorite: favoriteTrackIDs.contains(track.id), locale: locale, menu: $menu,
+                showsAlbum: showsAlbum, showsQueueActions: showsQueueActions,
+                removablePlaylistID: removablePlaylistID, lyricsDuration: lyricsDuration,
+                onNavigate: router.map { router in
+                    onNavigate ?? { router.push($0, in: .library) }
                 }
-            }
-            Button("track_context_track_info", systemImage: "info.circle") { menu.sheet = .info(track.id) }
-            if lyrics != nil {
-                Button("track_context_find_lyrics", systemImage: "magnifyingglass") {
-                    menu.sheet = .lyrics(FindLyricsTrack(id: track.id, title: track.title, artist: track.lyricsArtist,
-                                                         durationSeconds: lyricsDuration ?? Double(track.duration)))
-                }
-            }
+            )
         }
+    }
+}
+
+enum LibraryTrackMenuItems {
+    @MainActor
+    static func make(track: LibraryDetailTrack, playback: PlaybackModel?, syncModel: SyncModel?, hasLyrics: Bool,
+                     isFavorite: Bool, locale: Locale, menu: Binding<LibraryTrackMenuState>, showsAlbum: Bool = true,
+                     showsQueueActions: Bool = true, isQueueRow: Bool = false, removablePlaylistID: String? = nil,
+                     lyricsDuration: Double? = nil, onNavigate: ((LibraryTrackDestination) -> Void)?) -> [LibraryMenuItem] {
+        let availability = queueActions(for: track.id, in: playback?.snapshot.queue, isQueueRow: isQueueRow)
+        var items: [LibraryMenuItem] = []
+        if let playback, showsQueueActions, availability.remove {
+            items.append(.section([
+                .action("track_context_remove_from_queue", "minus.circle", locale: locale, destructive: true) {
+                    guard playback.snapshot.queue.currentTrackID != track.id else { return }
+                    playback.remove(track.id)
+                }
+            ]))
+        }
+        var trackActions: [LibraryMenuItem] = []
+        if let playback, showsQueueActions, availability.playNext {
+            trackActions += LibraryQueueActions.items(playback: playback, trackIDs: [track.id],
+                                                   showAddToQueue: availability.add, locale: locale)
+        }
+        trackActions.append(.action("track_context_track_info", "info.circle", locale: locale) {
+            menu.wrappedValue.sheet = .info(track.id)
+        })
+        if hasLyrics {
+            trackActions.append(.action("track_context_find_lyrics", "magnifyingglass", locale: locale) {
+                let snapshot = playback?.snapshot
+                let duration = snapshot.flatMap { $0.queue.currentTrackID == track.id && $0.duration > 0 ? $0.duration : nil }
+                menu.wrappedValue.sheet = .lyrics(FindLyricsTrack(id: track.id, title: track.title, artist: track.lyricsArtist,
+                                                                 durationSeconds: lyricsDuration ?? (isQueueRow ? duration : nil) ?? Double(track.duration)))
+            })
+        }
+        items.append(.section(trackActions))
         if let syncModel {
-            Section {
-                let isFavorite = favoriteTrackIDs.contains(track.id)
-                Button(isFavorite ? "track_context_remove_from_favorites" : "track_context_add_to_favorites",
-                       systemImage: isFavorite ? "star.slash" : "star") {
-                    LibraryTrackMenuState.updateMembership(syncModel, trackID: track.id,
-                                                           playlistID: LibraryPlaylist.favoritesID,
-                                                           isMember: !isFavorite, menu: $menu)
+            items.append(.section([
+                .action(isFavorite ? "track_context_remove_from_favorites" : "track_context_add_to_favorites",
+                        isFavorite ? "star.slash" : "star", locale: locale) {
+                    LibraryTrackMenuState.updateMembership(syncModel, trackID: track.id, playlistID: LibraryPlaylist.favoritesID,
+                                                           isMember: !isFavorite, menu: menu)
+                },
+                .action("track_context_add_to_playlist", "text.badge.plus", locale: locale) {
+                    menu.wrappedValue.sheet = .playlist(track.id)
                 }
-                Button("track_context_add_to_playlist", systemImage: "text.badge.plus") {
-                    menu.sheet = .playlist(track.id)
-                }
-            }
+            ]))
         }
-        if let router {
-            Section {
-                if showsAlbum, let albumID = track.links.albumID {
-                    Button("track_context_go_to_album", systemImage: "opticaldisc") {
-                        navigate(.album(albumID), with: router)
-                    }
-                }
-                if let artist = track.links.artists.first, track.links.artists.count == 1 {
-                    Button("track_context_go_to_artist", systemImage: "person") {
-                        navigate(.artist(artist), with: router)
-                    }
-                } else if !track.links.artists.isEmpty {
-                    Menu("track_context_go_to_artists", systemImage: "person.2") {
-                        ForEach(track.links.artists) { artist in
-                            Button(artist.name) {
-                                navigate(.artist(artist), with: router)
-                            }
-                        }
-                    }
-                    .menuOrder(.fixed)
-                }
+        if let onNavigate {
+            var destinations: [LibraryMenuItem] = []
+            if showsAlbum, let albumID = track.links.albumID {
+                destinations.append(.action("track_context_go_to_album", "opticaldisc", locale: locale) {
+                    onNavigate(.album(albumID))
+                })
             }
+            let artists = track.links.artists
+            if artists.count == 1, let artist = artists.first {
+                destinations.append(.action("track_context_go_to_artist", "person", locale: locale) {
+                    onNavigate(.artist(artist))
+                })
+            } else if !artists.isEmpty {
+                let choices = artists.map { artist in
+                    LibraryMenuItem.action(title: artist.name) { onNavigate(.artist(artist)) }
+                }
+                destinations.append(.submenu(title: String(localized: "track_context_go_to_artists", locale: locale),
+                                             symbol: "person.2", children: choices))
+            }
+            if !destinations.isEmpty { items.append(.section(destinations)) }
         }
         if let syncModel, let removablePlaylistID {
-            Section {
-                Button(role: .destructive) {
+            items.append(.section([
+                .action("track_context_remove_from_playlist", "trash", locale: locale, destructive: true) {
                     LibraryTrackMenuState.updateMembership(syncModel, trackID: track.id, playlistID: removablePlaylistID,
-                                                           isMember: false, menu: $menu)
-                } label: {
-                    Label {
-                        Text("track_context_remove_from_playlist")
-                    } icon: {
-                        if let trash = UIImage(systemName: "trash") {
-                            Image(uiImage: trash.withTintColor(.systemRed, renderingMode: .alwaysOriginal))
-                                .renderingMode(.original)
-                        }
-                    }
+                                                           isMember: false, menu: menu)
                 }
-            }
+            ]))
         }
+        return items
     }
 
     static func queueActions(for trackID: String, in queue: PlaybackSnapshot.Queue?, isQueueRow: Bool)
@@ -99,14 +120,6 @@ struct LibraryDetailTrackActions: View {
         guard let queue, queue.currentTrackID != trackID else { return (false, false, false) }
         let isQueued = queue.trackIDs.contains(trackID)
         return (isQueued || !isQueueRow, !isQueueRow && !isQueued, isQueueRow && isQueued)
-    }
-
-    private func navigate(_ destination: LibraryTrackDestination, with router: AppRouter) {
-        if let onNavigate {
-            onNavigate(destination)
-        } else {
-            router.push(destination, in: .library)
-        }
     }
 }
 

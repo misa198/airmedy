@@ -82,8 +82,8 @@ order. For example, if a filter shows one two-disc album, Play starts with the
 first track on disc one. Tapping the cover or list row opens the album's track
 list. Touching and holding a grid card or list row opens the same album menu
 as the detail screen's More Options button. In Grid and List, the menu lifts
-the selected item and displays a rounded horizontal preview with the cover,
-album title, and artist. The menu offers Play, Shuffle, Play Next, Add to
+the selected item on a transparent background and displays a rounded horizontal
+preview with the cover, album title, and artist. The menu offers Play, Shuffle, Play Next, Add to
 Queue, Add to Favorites, and Add to Playlist. Add to Queue
 appears when at least one album track is absent from the queue.
 
@@ -104,9 +104,9 @@ Find Lyrics can save lyrics for track 8 while a different track plays.
 
 Recently Added, Tracks, Album Details, and Playlist Details share the
 [track menu](../../iosApp/iosApp/Features/Library/LibraryDetailTrackActions.swift).
-Touch and hold a track to open the menu with system feedback and a rounded
-horizontal preview. Album Details uses the album cover when the track has no
-cover of its own.
+Touch and hold a track to lift it on a transparent background and open the
+menu with system feedback and a rounded horizontal preview. Album Details
+uses the album cover when the track has no cover of its own.
 
 [Track Info](../../iosApp/iosApp/Features/Library/LibraryTrackInfoView.swift)
 reads the active snapshot and shows the track title, artist and album above
@@ -183,8 +183,8 @@ two-by-two grid. With one to three, they display the first cover.
 [LibraryPlaylistMenu](../../iosApp/iosApp/Features/Library/LibraryPlaylistMenu.swift)
 provides the same actions and order in both native menus. Tap a row to open
 its detail or press and hold it to open the menu shown by the detail hero’s
-More Options button. The row uses system context menu feedback and shows a
-rounded horizontal preview with the playlist cover and title. For example,
+More Options button. The row lifts on a transparent background with system
+feedback and shows a rounded horizontal preview with the playlist cover and title. For example,
 pressing and holding an empty manual playlist offers Edit and Delete. Play Next
 and Add to Queue are available for nonempty playlists. Edit opens the same
 editor as Create, with the saved name and

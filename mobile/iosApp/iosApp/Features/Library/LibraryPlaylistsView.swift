@@ -75,18 +75,16 @@ struct LibraryPlaylistsView: View {
         if playlist.isSmart && playlist.tracks.isEmpty {
             button
         } else {
-            button
-                .contentShape(.contextMenuPreview, .rect)
-                .contextMenu {
-                    LibraryPlaylistMenu(playlist: playlist, state: $menu)
+            LibraryPlaylistMenu(playlist: playlist, state: $menu) { items in
+                LibraryContextMenu(items: items) {
+                    button
                 } preview: {
                     DiscCardMenuPreview(title: playlist.title) {
                         LibraryPlaylistArtwork(playlist: playlist, maxPixelSize: 264, cornerRadius: 16,
                                                placeholderSize: 32)
                     }
                 }
-                .menuOrder(.fixed)
-                .tint(colors.textMain)
+            }
         }
     }
 

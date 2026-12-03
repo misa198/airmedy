@@ -1,4 +1,5 @@
 import AVFAudio
+import SwiftUI
 import UIKit
 import XCTest
 @testable import Airmedy
@@ -356,34 +357,44 @@ final class FullScreenPlayerTests: XCTestCase {
     }
 
     @MainActor
-    func testQueueMenuLiftsTheFullRowWithATransparentBackground() {
-        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 393, height: 400))
+    func testContextMenuLiftsTheFullSourceWithATransparentBackground() throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
         let row = UIView(frame: CGRect(x: 0, y: 80, width: 393, height: 52))
         window.addSubview(row)
+        let coordinator = LibraryContextMenu<EmptyView, EmptyView>.Coordinator()
+        let interaction = UIContextMenuInteraction(delegate: coordinator)
+        row.addInteraction(interaction)
+        let identifier = UUID() as NSUUID
+        let configuration = UIContextMenuConfiguration(identifier: identifier, previewProvider: nil, actionProvider: nil)
 
-        let preview = PlayerQueuePanel.Viewport.menuLiftPreview(for: row)
-
-        XCTAssertEqual(preview.parameters.backgroundColor, .clear)
-        XCTAssertTrue(preview.view === row)
-        XCTAssertEqual(preview.size, row.bounds.size)
+        let lift = try XCTUnwrap(coordinator.contextMenuInteraction(interaction, configuration: configuration,
+                                                                    highlightPreviewForItemWithIdentifier: identifier))
+        let dismissal = try XCTUnwrap(coordinator.contextMenuInteraction(interaction, configuration: configuration,
+                                                                         dismissalPreviewForItemWithIdentifier: identifier))
+        for preview in [lift, dismissal] {
+            XCTAssertEqual(preview.parameters.backgroundColor, .clear)
+            XCTAssertTrue(preview.view === row)
+            XCTAssertEqual(preview.size, row.bounds.size)
+        }
     }
 
     @MainActor
     func testQueueTrackMenuOnlyOffersQueueEditsForNonCurrentMembers() {
         let queue = PlaybackSnapshot.Queue(trackIDs: ["history", "current", "upcoming"], currentIndex: 1)
         for id in ["history", "upcoming"] {
-            let actions = LibraryDetailTrackActions.queueActions(for: id, in: queue, isQueueRow: true)
+            let actions = LibraryTrackMenuItems.queueActions(for: id, in: queue, isQueueRow: true)
             XCTAssertTrue(actions.playNext)
             XCTAssertTrue(actions.remove)
             XCTAssertFalse(actions.add)
         }
         for id in ["current", "removed"] {
-            let actions = LibraryDetailTrackActions.queueActions(for: id, in: queue, isQueueRow: true)
+            let actions = LibraryTrackMenuItems.queueActions(for: id, in: queue, isQueueRow: true)
             XCTAssertFalse(actions.playNext)
             XCTAssertFalse(actions.remove)
             XCTAssertFalse(actions.add)
         }
-        let libraryActions = LibraryDetailTrackActions.queueActions(for: "removed", in: queue, isQueueRow: false)
+        let libraryActions = LibraryTrackMenuItems.queueActions(for: "removed", in: queue, isQueueRow: false)
         XCTAssertTrue(libraryActions.playNext)
         XCTAssertTrue(libraryActions.add)
         XCTAssertFalse(libraryActions.remove)

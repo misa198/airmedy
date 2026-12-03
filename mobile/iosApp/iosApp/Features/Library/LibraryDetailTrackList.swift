@@ -44,38 +44,35 @@ struct LibraryTrackMenuRow<RowLabel: View>: View {
     @ViewBuilder let rowLabel: () -> RowLabel
 
     var body: some View {
-        HStack(spacing: 0) {
-            Button(action: onPlay) {
-                rowLabel()
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-            .contentShape(.contextMenuPreview, .rect)
-            .contextMenu {
-                actions
-            } preview: {
-                DiscCardMenuPreview(title: track.title, subtitle: track.artists,
-                                    artworkURL: track.artworkURL ?? fallbackArtworkURL)
-            }
+        LibraryDetailTrackActions(track: track, showsAlbum: showsAlbum, removablePlaylistID: removablePlaylistID,
+                                  menu: $menu) { items in
+            HStack(spacing: 0) {
+                LibraryContextMenu(items: items) {
+                    Button(action: onPlay) {
+                        rowLabel()
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                } preview: {
+                    DiscCardMenuPreview(title: track.title, subtitle: track.artists,
+                                        artworkURL: track.artworkURL ?? fallbackArtworkURL)
+                }
 
-            Menu {
-                actions
-            } label: {
-                Label(moreOptionsLabel, systemImage: "ellipsis")
-                    .labelStyle(.iconOnly)
-                    .foregroundStyle(colors.textMuted)
-                    .frame(width: 44, height: 44)
-                    .contentShape(.rect)
+                Menu {
+                    LibraryMenuItems(items: items())
+                } label: {
+                    Label(moreOptionsLabel, systemImage: "ellipsis")
+                        .labelStyle(.iconOnly)
+                        .foregroundStyle(colors.textMuted)
+                        .frame(width: 44, height: 44)
+                        .contentShape(.rect)
+                }
+                .accessibilityLabel(Text(moreOptionsLabel))
             }
-            .accessibilityLabel(Text(moreOptionsLabel))
+            .menuStyle(.borderlessButton)
+            .menuOrder(.fixed)
+            .tint(Color(uiColor: .label))
         }
-        .menuStyle(.borderlessButton)
-        .menuOrder(.fixed)
-        .tint(Color(uiColor: .label))
-    }
-
-    private var actions: some View {
-        LibraryDetailTrackActions(track: track, showsAlbum: showsAlbum, removablePlaylistID: removablePlaylistID, menu: $menu)
     }
 }
