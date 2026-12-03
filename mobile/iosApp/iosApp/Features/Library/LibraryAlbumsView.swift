@@ -162,8 +162,11 @@ private struct LibraryAlbumItem: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
+        .contentShape(.contextMenuPreview, .rect)
         .contextMenu {
             LibraryAlbumMenu(album: album, state: $menu)
+        } preview: {
+            DiscCardMenuPreview(title: album.title, subtitle: album.displayArtist, artworkURL: album.artworkURL)
         }
         .tint(colors.textMain)
         .accessibilityIdentifier("library.album.\(album.id)")

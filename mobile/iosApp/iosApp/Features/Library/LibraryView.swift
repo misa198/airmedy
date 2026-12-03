@@ -10,31 +10,21 @@ struct LibraryView: View {
     @State private var recentTracks: [LibraryDetailTrack] = []
 
     var body: some View {
-        List {
-            ForEach(LibraryRoute.allCases) { route in
-                NavigationLink(value: route) {
-                    Label {
-                        Text(route.title)
-                    } icon: {
-                        Image(systemName: route.symbol)
-                            .foregroundStyle(colors.primary)
-                    }
+        ScrollView {
+            VStack(spacing: 0) {
+                ForEach(LibraryRoute.allCases) { route in
+                    routeLink(route)
                 }
-                .listRowBackground(Color.clear)
-                .listRowSeparator(route == LibraryRoute.allCases.first ? .hidden : .automatic, edges: .top)
-                .listRowSeparator(route == .playlists ? .visible : .automatic, edges: .bottom)
-                .accessibilityIdentifier("library.\(route.rawValue)")
             }
+            .padding(.horizontal, 20)
 
             if !recentTracks.isEmpty {
                 RecentlyAddedGrid(tracks: recentTracks, menu: $trackMenu)
-                    .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden, edges: .bottom)
-                    .listRowInsets(EdgeInsets(top: 20, leading: 20, bottom: 16, trailing: 20))
+                    .padding(.horizontal, 20)
+                    .padding(.top, 20)
+                    .padding(.bottom, 16)
             }
         }
-        .listStyle(.plain)
-        .scrollContentBackground(.hidden)
         .background(colors.background)
         // Keep the system bar visible across the stack so it can animate its items in place.
         .navigationTitle(Text(AppTab.library.title))
@@ -77,6 +67,30 @@ struct LibraryView: View {
             }
         }
     }
+
+    private func routeLink(_ route: LibraryRoute) -> some View {
+        NavigationLink(value: route) {
+            HStack(spacing: 12) {
+                Image(systemName: route.symbol)
+                    .foregroundStyle(colors.primary)
+                    .frame(width: 24)
+                    .accessibilityHidden(true)
+                Text(route.title)
+                    .foregroundStyle(colors.textMain)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.forward")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(colors.textMuted)
+                    .accessibilityHidden(true)
+            }
+            .padding(.vertical, 12)
+            .frame(minHeight: 50)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .overlay(alignment: .bottom) { Divider().padding(.leading, 36) }
+        .accessibilityIdentifier("library.\(route.rawValue)")
+    }
 }
 
 private struct RecentlyAddedGrid: View {
@@ -84,7 +98,6 @@ private struct RecentlyAddedGrid: View {
     @Binding var menu: LibraryTrackMenuState
     @Environment(\.airmedyColors) private var colors
     @Environment(PlaybackModel.self) private var playback: PlaybackModel?
-    @State private var menuFeedback = UIImpactFeedbackGenerator(style: .medium)
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -95,21 +108,21 @@ private struct RecentlyAddedGrid: View {
 
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12, alignment: .top)], spacing: 12) {
                 ForEach(Array(tracks.enumerated()), id: \.element.id) { index, track in
-                    Menu {
-                        LibraryDetailTrackActions(track: track, menu: $menu)
+                    Button {
+                        playback?.play(tracks.map(\.id), startIndex: index)
                     } label: {
                         DiscCard(title: track.title, subtitle: track.artists, artworkURL: track.artworkURL)
                             .contentShape(.rect)
-                    } primaryAction: {
-                        playback?.play(tracks.map(\.id), startIndex: index)
                     }
-                    .menuStyle(.borderlessButton)
-                    .menuIndicator(.hidden)
+                    .buttonStyle(.plain)
+                    .contentShape(.contextMenuPreview, .rect)
+                    .contextMenu {
+                        LibraryDetailTrackActions(track: track, menu: $menu)
+                    } preview: {
+                        DiscCardMenuPreview(title: track.title, subtitle: track.artists, artworkURL: track.artworkURL)
+                    }
                     .menuOrder(.fixed)
                     .tint(Color(uiColor: .label))
-                    .simultaneousGesture(LongPressGesture().onEnded { _ in
-                        menuFeedback.impactOccurred()
-                    })
                     .accessibilityIdentifier("library.recentlyAdded.\(track.id)")
                 }
             }

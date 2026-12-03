@@ -22,7 +22,8 @@ struct LibraryAlbumDetailView: View {
                         LibraryDetailTrackList(tracks: album.tracks, trackIDs: ids,
                                                accessibilityIDPrefix: "library.album.track",
                                                moreOptionsLabel: "album_track_row_more_options",
-                                               showsAlbum: false, menu: $trackMenu) { track, index in
+                                               showsAlbum: false, fallbackArtworkURL: album.artworkURL,
+                                               menu: $trackMenu) { track, index in
                             LibraryAlbumTrackLabel(track: track, index: index)
                         }
                         if let copyright = album.copyright {

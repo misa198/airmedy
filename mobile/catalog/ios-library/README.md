@@ -17,7 +17,9 @@ with the fullscreen player. The card uses
 [LocalArtworkImage](../../iosApp/iosApp/Components/LocalArtworkImage.swift) to
 decode the thumbnail off the main actor. The title and subtitle are exposed together to
 VoiceOver. Tapping a card plays Recently Added from that track. Touch and hold a
-card to open its own track menu. The card anchors the menu within the grid.
+card to open the native track menu with a horizontal preview. The menu lifts
+the selected card. The preview shows the cover on the leading side and the
+track title and artist alongside it.
 See the
 [iOS player](../ios-player/README.md).
 
@@ -47,7 +49,9 @@ as `99 Songs` falls under #. The index reflects the current search results.
 Play and Shuffle are available when the list contains tracks. Both actions and
 row taps pass the current results to the existing playback model. Play starts
 at the first displayed track and a row tap starts at that
-track. The row menu offers Play Next and Add to Queue. [iOS player](../ios-player/README.md)
+track. Touch and hold the track's artwork or text to open its menu with a
+rounded horizontal preview. More Options opens the same actions, including
+Play Next and Add to Queue. [iOS player](../ios-player/README.md)
 
 [LibraryPlaybackTests](../../iosApp/iosAppTests/LibraryPlaybackTests.swift) cover
 active snapshot selection, accent-insensitive search, index grouping and sort
@@ -77,8 +81,10 @@ Play and Shuffle use the tracks from the visible albums in their displayed
 order. For example, if a filter shows one two-disc album, Play starts with the
 first track on disc one. Tapping the cover or list row opens the album's track
 list. Touching and holding a grid card or list row opens the same album menu
-as the detail screen's More Options button. It offers Play, Shuffle, Play
-Next, Add to Queue, Add to Favorites, and Add to Playlist. Add to Queue
+as the detail screen's More Options button. In Grid and List, the menu lifts
+the selected item and displays a rounded horizontal preview with the cover,
+album title, and artist. The menu offers Play, Shuffle, Play Next, Add to
+Queue, Add to Favorites, and Add to Playlist. Add to Queue
 appears when at least one album track is absent from the queue.
 
 ## Album details
@@ -100,8 +106,9 @@ track plays.
 
 Recently Added, Tracks, Album Details, and Playlist Details share the
 [track menu](../../iosApp/iosApp/Features/Library/LibraryDetailTrackActions.swift).
-Touch and hold a track to open the menu. Recently Added, Tracks, Album Details,
-and Playlist Details give one medium impact haptic on a completed hold.
+Touch and hold a track to open the menu with system feedback and a rounded
+horizontal preview. Album Details uses the album cover when the track has no
+cover of its own.
 Tracks, Album Details, and Playlist Details also provide a More Options button. The menu offers Play Next,
 Add to Queue, Track Info, Find Lyrics, a Favorites toggle, and Add to Playlist.
 For the current track, both queue items are hidden. A different queued track
@@ -169,10 +176,11 @@ two-by-two grid. With one to three, they display the first cover.
 [LibraryPlaylistMenu](../../iosApp/iosApp/Features/Library/LibraryPlaylistMenu.swift)
 provides the same actions and order in both native menus. Tap a row to open
 its detail or press and hold it to open the menu shown by the detail hero’s
-More Options button. A completed hold on a row with a menu gives one medium impact
-haptic. For example, pressing and holding an empty manual playlist gives feedback
-and offers Edit and Delete. Play Next and Add to Queue are available for nonempty
-playlists. Edit opens the same editor as Create, with the saved name and
+More Options button. The row uses system context menu feedback and shows a
+rounded horizontal preview with the playlist cover and title. For example,
+pressing and holding an empty manual playlist offers Edit and Delete. Play Next
+and Add to Queue are available for nonempty playlists. Edit opens the same
+editor as Create, with the saved name and
 custom cover. Favorites only edits its cover. Smart playlists have queue
 actions and keep their desktop-managed metadata. Delete requires confirmation
 and is available for manual playlists, including failed local creations.

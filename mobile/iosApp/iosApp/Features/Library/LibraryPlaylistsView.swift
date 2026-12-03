@@ -1,6 +1,5 @@
 import OSLog
 import SwiftUI
-import UIKit
 
 struct LibraryPlaylistsView: View {
     @Environment(\.airmedyColors) private var colors
@@ -13,7 +12,6 @@ struct LibraryPlaylistsView: View {
     @State private var createdPlaylistID: String?
     @State private var selectedPlaylistID: String?
     @State private var menu = LibraryPlaylistMenuState()
-    @State private var menuFeedback = UIImpactFeedbackGenerator(style: .medium)
 
     var body: some View {
         List {
@@ -67,28 +65,28 @@ struct LibraryPlaylistsView: View {
 
     @ViewBuilder
     private func playlistRow(_ playlist: LibraryPlaylist) -> some View {
+        let button = Button {
+            selectedPlaylistID = playlist.id
+        } label: {
+            playlistRowLabel(playlist)
+        }
+        .buttonStyle(.plain)
+
         if playlist.isSmart && playlist.tracks.isEmpty {
-            Button {
-                selectedPlaylistID = playlist.id
-            } label: {
-                playlistRowLabel(playlist)
-            }
-            .buttonStyle(.plain)
+            button
         } else {
-            Menu {
-                LibraryPlaylistMenu(playlist: playlist, state: $menu)
-            } label: {
-                playlistRowLabel(playlist)
-            } primaryAction: {
-                selectedPlaylistID = playlist.id
-            }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .menuOrder(.fixed)
-            .tint(colors.textMain)
-            .simultaneousGesture(LongPressGesture().onEnded { _ in
-                menuFeedback.impactOccurred()
-            })
+            button
+                .contentShape(.contextMenuPreview, .rect)
+                .contextMenu {
+                    LibraryPlaylistMenu(playlist: playlist, state: $menu)
+                } preview: {
+                    DiscCardMenuPreview(title: playlist.title) {
+                        LibraryPlaylistArtwork(playlist: playlist, maxPixelSize: 264, cornerRadius: 16,
+                                               placeholderSize: 32)
+                    }
+                }
+                .menuOrder(.fixed)
+                .tint(colors.textMain)
         }
     }
 
