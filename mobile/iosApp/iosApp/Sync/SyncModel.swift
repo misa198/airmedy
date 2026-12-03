@@ -162,19 +162,18 @@ final class SyncModel {
         libraryAnalysis = (try? store?.libraryAnalysis()) ?? LibraryAnalysisProgress()
     }
 
-    func recentlyAddedTracks() async throws -> [RecentlyAddedTrack] {
-        guard let store else { return [] }
-        return try await Task.detached { try store.recentlyAddedTracks() }.value
+    func recentlyAddedTracks() async throws -> [LibraryDetailTrack] {
+        try await store?.recentlyAddedTracks() ?? []
     }
 
-    func libraryTracks() async throws -> [LibraryTrack] {
+    func libraryTracks(artistID: String? = nil) async throws -> [LibraryTrack] {
         guard let store else { return [] }
-        return try await store.libraryTracks()
+        return try await store.libraryTracks(artistID: artistID)
     }
 
-    func libraryAlbums() async throws -> [LibraryAlbum] {
+    func libraryAlbums(albumID: String? = nil) async throws -> [LibraryAlbum] {
         guard let store else { return [] }
-        return try await store.libraryAlbums()
+        return try await store.libraryAlbums(albumID: albumID)
     }
 
     func libraryPlaylists() async throws -> [LibraryPlaylist] {
@@ -203,6 +202,16 @@ final class SyncModel {
     func addTracksToPlaylist(_ trackIDs: [String], playlistID: String) async throws {
         guard let store else { throw LibraryStoreError.playlistUnavailable }
         try await store.addTracksToPlaylist(trackIDs, playlistID: playlistID)
+        playlistRevision += 1
+    }
+
+    func favoriteTrackIDs() async throws -> Set<String> {
+        try await store?.favoriteTrackIDs() ?? []
+    }
+
+    func updateTrackMembership(_ trackID: String, playlistID: String, isMember: Bool) async throws {
+        guard let store else { throw LibraryStoreError.playlistUnavailable }
+        try await store.updateTrackMembership([trackID], playlistID: playlistID, isMember: isMember)
         playlistRevision += 1
     }
 

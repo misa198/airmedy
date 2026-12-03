@@ -18,6 +18,13 @@ struct LibraryTrack: Identifiable, Sendable {
     let albumArtist: String
     let composer: String
     let dateAdded: String
+    let lyricsArtist: String
+    let links: LibraryTrackLinks
+
+    var detailTrack: LibraryDetailTrack {
+        LibraryDetailTrack(id: id, title: title, artists: artists, duration: duration,
+                           lyricsArtist: lyricsArtist, artworkURL: artworkURL, links: links)
+    }
 }
 
 enum LibraryTrackSort: String, CaseIterable, Sendable {

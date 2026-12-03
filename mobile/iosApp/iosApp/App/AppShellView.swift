@@ -19,6 +19,7 @@ struct AppShellView: View {
                 .accessibilityIdentifier("tab.\(tab.rawValue)")
             }
         }
+        .environment(router)
         .tabBarMinimizeBehavior(.onScrollDown)
         .tabViewBottomAccessory {
             MiniPlayerView {

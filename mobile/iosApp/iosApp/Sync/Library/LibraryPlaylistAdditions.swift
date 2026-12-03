@@ -99,6 +99,10 @@ extension IOSLibrarySyncStore {
     }
 
     @concurrent func addTracksToPlaylist(_ trackIDs: [String], playlistID: String) async throws {
+        try await updateTrackMembership(trackIDs, playlistID: playlistID, isMember: true)
+    }
+
+    @concurrent func updateTrackMembership(_ trackIDs: [String], playlistID: String, isMember: Bool) async throws {
         try database.transaction {
             guard let planID = try database.query("SELECT planId FROM sync_plans WHERE active = 1").first?["planId"]?.string else {
                 throw LibraryStoreError.playlistUnavailable
@@ -108,39 +112,38 @@ extension IOSLibrarySyncStore {
                 let target = try playlistEditTarget(id: playlistID)
                 guard target["syncFailed"]?.int != 1 else { throw LibraryStoreError.playlistUnavailable }
             }
+            let operation = favorites ? "SET_FAVORITE" : (isMember ? "ADD_TRACK" : "REMOVE_TRACK")
             let timestamp = try nextPlaylistTimestamp(id: playlistID)
             for (offset, trackID) in trackIDs.enumerated() {
                 try Task.checkCancellation()
                 try database.execute("""
-                    INSERT INTO playlist_additions(playlistId, trackId, mutationId, updatedAt)
-                    SELECT ?1, trackId, ?2, ?3 FROM sync_tracks
-                    WHERE planId = ?4 AND trackId = ?5 AND CASE WHEN ?6 THEN
-                        COALESCE(json_extract(rawJson, '$.is_favorite'), 0) = 0
-                    ELSE NOT EXISTS (
-                        SELECT 1 FROM sync_playlists s JOIN json_each(s.trackIdsJson) member
-                        WHERE s.planId = ?4 AND s.playlistId = ?1 AND member.value = ?5
-                    ) END
-                    ON CONFLICT(playlistId, trackId) DO NOTHING
+                    INSERT INTO playlist_edits(playlistId, trackId, mutationId, updatedAt, operation, isMember)
+                    SELECT ?1, trackId, ?2, ?3, ?4, ?5 FROM sync_tracks
+                    WHERE planId = ?6 AND trackId = ?7 AND ?5 <> COALESCE(
+                        (SELECT isMember FROM playlist_edits WHERE playlistId = ?1 AND trackId = ?7
+                         ORDER BY updatedAt DESC LIMIT 1),
+                        CASE WHEN ?8 THEN COALESCE(json_extract(rawJson, '$.is_favorite'), 0)
+                        ELSE EXISTS (
+                            SELECT 1 FROM sync_playlists s JOIN json_each(s.trackIdsJson) member
+                            WHERE s.planId = ?6 AND s.playlistId = ?1 AND member.value = ?7
+                        ) END
+                    )
                     """, .text(playlistID), .text(UUID().uuidString.lowercased()), .integer(timestamp + Int64(offset)),
-                    .text(planID), .text(trackID), SQLiteValue(favorites))
+                    .text(operation), SQLiteValue(isMember), .text(planID), .text(trackID), SQLiteValue(favorites))
             }
         }
     }
 
     func pendingPlaylistMutations() async throws -> [PlaylistMutation] {
         try database.query("""
-            SELECT playlistId, trackId, mutationId, updatedAt, NULL AS name, NULL AS artworkHash,
-                NULL AS description, CASE WHEN playlistId = 'favorites' THEN 'SET_FAVORITE' ELSE 'ADD_TRACK' END AS operation
-            FROM playlist_additions WHERE acknowledged = 0
+            SELECT playlistId, trackId, mutationId, updatedAt, name, artworkHash, description, operation, isMember
+            FROM playlist_edits WHERE acknowledged = 0
             UNION ALL
-            SELECT playlistId, NULL, createMutationId, updatedAt, name, NULL, NULL, 'CREATE' FROM local_playlists
+            SELECT playlistId, NULL, createMutationId, updatedAt, name, NULL, NULL, 'CREATE', NULL FROM local_playlists
             WHERE createMutationId IS NOT NULL
             UNION ALL
-            SELECT playlistId, NULL, artworkMutationId, updatedAt + 1, NULL, artworkHash, NULL, 'SET_ARTWORK' FROM local_playlists
-            WHERE artworkMutationId IS NOT NULL
-            UNION ALL
-            SELECT playlistId, NULL, mutationId, updatedAt, name, artworkHash, description, operation
-            FROM playlist_edits WHERE acknowledged = 0
+            SELECT playlistId, NULL, artworkMutationId, updatedAt + 1, NULL, artworkHash, NULL, 'SET_ARTWORK', NULL
+            FROM local_playlists WHERE artworkMutationId IS NOT NULL
             ORDER BY updatedAt, mutationId
             """).compactMap { row in
             guard let playlistID = row["playlistId"]?.string,
@@ -152,7 +155,8 @@ extension IOSLibrarySyncStore {
                                     payload: PlaylistMutationPayload(name: row["name"]?.string, description: row["description"]?.string,
                                                                      trackId: row["trackId"]?.string, previousTrackId: nil, nextTrackId: nil,
                                                                      artworkSha256: row["artworkHash"]?.string,
-                                                                     isFavorite: operation == .setFavorite ? KotlinBoolean(bool: true) : nil))
+                                                                     isFavorite: operation == .setFavorite
+                                                                         ? KotlinBoolean(bool: row["isMember"]?.int == 1) : nil))
         }
     }
 
@@ -164,7 +168,7 @@ extension IOSLibrarySyncStore {
                 let accepted = result.status == .applied || result.status == .duplicate
                 if !accepted {
                     try database.execute("""
-                        DELETE FROM playlist_additions WHERE playlistId IN (
+                        DELETE FROM playlist_edits WHERE trackId IS NOT NULL AND playlistId IN (
                             SELECT playlistId FROM local_playlists WHERE createMutationId = ?
                         )
                         """, mutation)
@@ -185,11 +189,8 @@ extension IOSLibrarySyncStore {
                 try database.execute("UPDATE local_playlists SET artworkMutationId = NULL WHERE artworkMutationId = ?", mutation)
                 if accepted {
                     // Keep the local projection until the replacement snapshot activates.
-                    try database.execute("UPDATE playlist_additions SET acknowledged = 1 WHERE mutationId = ?",
-                                         .text(result.mutationId))
                     try database.execute("UPDATE playlist_edits SET acknowledged = 1 WHERE mutationId = ?", mutation)
                 } else {
-                    try database.execute("DELETE FROM playlist_additions WHERE mutationId = ?", .text(result.mutationId))
                     let discarded = try database.query("DELETE FROM playlist_edits WHERE mutationId = ? RETURNING artworkPath", mutation)
                     retiredArtwork.append(contentsOf: discarded.compactMap { $0["artworkPath"]?.string })
                 }
@@ -220,9 +221,8 @@ extension IOSLibrarySyncStore {
     private func nextPlaylistTimestamp(id: String) throws -> Int64 {
         let local = try database.query("""
             SELECT MAX(updatedAt) AS latest FROM (
-                SELECT updatedAt FROM playlist_additions
+                SELECT updatedAt FROM playlist_edits
                 UNION ALL SELECT updatedAt + 1 FROM local_playlists WHERE playlistId = ?1
-                UNION ALL SELECT updatedAt FROM playlist_edits WHERE playlistId = ?1
             )
             """, .text(id)).first?["latest"]?.int64 ?? 0
         return max(currentMillis(), local + 1)
@@ -235,7 +235,6 @@ extension IOSLibrarySyncStore {
     }
 
     private func discardLocalPlaylist(id: String) throws -> [String] {
-        try database.execute("DELETE FROM playlist_additions WHERE playlistId = ?", .text(id))
         let local = try database.query("DELETE FROM local_playlists WHERE playlistId = ? RETURNING artworkPath", .text(id))
         let edits = try database.query("DELETE FROM playlist_edits WHERE playlistId = ? RETURNING artworkPath", .text(id))
         return (local + edits).compactMap { $0["artworkPath"]?.string }

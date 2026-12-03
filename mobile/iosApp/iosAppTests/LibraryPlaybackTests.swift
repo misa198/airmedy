@@ -40,6 +40,24 @@ final class LibraryPlaybackTests: XCTestCase {
         XCTAssertTrue(try store.hasLoudnessAnalysis())
     }
 
+    func testRecentlyAddedUsesActiveTrackMenuMetadata() async throws {
+        try store.database.execute("""
+            UPDATE sync_tracks SET createdAt = '2026-11-01', rawJson = '{
+                "album":{"title":"Album One"},"artists":[{"id":"a1","name":"Artist One"}],"duration":215
+            }' WHERE trackId = 't1'
+            """)
+        try store.database.execute("INSERT INTO sync_plans VALUES('staging', 'desk', '{}', 'staging', 0)")
+        try store.database.execute("UPDATE sync_tracks SET planId = 'staging' WHERE trackId = 't3'")
+
+        let recent = try await store.recentlyAddedTracks()
+        XCTAssertEqual(Set(recent.map(\.id)), ["t1", "t2"])
+        let recentTrack = try XCTUnwrap(recent.first { $0.id == "t1" })
+        XCTAssertEqual(recentTrack.lyricsArtist, "Artist One")
+        XCTAssertEqual(recentTrack.duration, 215)
+        XCTAssertEqual(recentTrack.links.albumID, "al1")
+        XCTAssertEqual(recentTrack.links.artists.map(\.id), ["a1"])
+    }
+
     func testTrackSearchAndIndexFollowVisibleTextAndSortNames() async throws {
         try store.database.execute("""
             UPDATE sync_tracks SET title = 'Đi Giữa Trời', artists = 'Ngô Lan Hương',
@@ -81,6 +99,97 @@ final class LibraryPlaybackTests: XCTestCase {
         try store.clearAll()
         let cleared = try await store.libraryTracks()
         XCTAssertTrue(cleared.isEmpty)
+    }
+
+    func testTrackMembershipRemovalsProjectImmediatelyAndReconcileInOrder() async throws {
+        try store.database.execute("""
+            INSERT INTO sync_playlists VALUES
+                ('plan', 'mix', 'Mix', '["t1","t2"]', '{}'),
+                ('plan', 'smart', 'Smart', '["t1"]', '{"playlist":{"is_smart":true}}')
+            """)
+        try store.database.execute("UPDATE sync_tracks SET rawJson = '{\"is_favorite\":true}' WHERE trackId = 't2'")
+
+        try await store.updateTrackMembership(["t2"], playlistID: LibraryPlaylist.favoritesID, isMember: false)
+        try await store.updateTrackMembership(["t1"], playlistID: "mix", isMember: false)
+        try await store.addTracksToPlaylist(["t1"], playlistID: "mix")
+        try await store.updateTrackMembership(["t2"], playlistID: "mix", isMember: false)
+        do {
+            try await store.updateTrackMembership(["t1"], playlistID: "smart", isMember: false)
+            XCTFail("Smart playlists are read-only")
+        } catch LibraryStoreError.playlistUnavailable {}
+
+        var playlists = try await store.libraryPlaylists()
+        XCTAssertEqual(playlists.first?.trackIDs, [])
+        XCTAssertEqual(playlists.first { $0.id == "mix" }?.trackIDs, ["t1"])
+        let favoriteIDs = try await store.favoriteTrackIDs()
+        XCTAssertEqual(favoriteIDs, [])
+        let pending = try await store.pendingPlaylistMutations()
+        XCTAssertEqual(pending.map(\.operation), [.setFavorite, .removeTrack, .addTrack, .removeTrack])
+        XCTAssertEqual(pending.first?.payload.isFavorite?.boolValue, false)
+
+        try await store.acknowledgePlaylistMutations(results: pending.enumerated().map { index, mutation in
+            PlaylistMutationResult(mutationId: mutation.mutationId, status: index == 3 ? .rejected : .applied)
+        })
+        playlists = try await store.libraryPlaylists()
+        XCTAssertEqual(playlists.first?.trackIDs, [])
+        XCTAssertEqual(playlists.first { $0.id == "mix" }?.trackIDs, ["t2", "t1"])
+    }
+
+    func testMigratesVersionFivePlaylistAdditionsWithTheirAcknowledgements() async throws {
+        try restoreLegacyPlaylistSchema(version: 5)
+        try store.database.execute("""
+            INSERT INTO playlist_additions VALUES ('favorites', 't1', 'favorite-t1', 1, 0), ('mix', 't2', 'mix-t2', 2, 1)
+            """)
+        try store.database.execute("INSERT INTO sync_playlists VALUES ('plan', 'mix', 'Mix', '[]', '{}')")
+
+        let upgraded = try IOSLibrarySyncStore(filesDirectory: directory)
+        let playlists = try await upgraded.libraryPlaylists()
+        XCTAssertEqual(playlists.first?.trackIDs, ["t1"])
+        XCTAssertEqual(playlists.first { $0.id == "mix" }?.trackIDs, ["t2"])
+        let pending = try await upgraded.pendingPlaylistMutations()
+        XCTAssertEqual(pending.map(\.mutationId), ["favorite-t1"])
+        XCTAssertEqual(pending.first?.payload.isFavorite?.boolValue, true)
+    }
+
+    func testTrackMenuLinksUseSyncedAlbumAndArtistIdentities() async throws {
+        try store.database.execute("""
+            UPDATE sync_tracks SET rawJson = '{"album":{"title":"Album One"},"artists":[
+                {"id":"a1","name":"Artist One"},{"id":"a1","name":"Duplicate"},"legacy",
+                {"id":"a2","name":"Artist Two"},{"id":"a3","name":"  "}]}'
+            WHERE trackId = 't1'
+            """)
+        let tracks = try await store.libraryTracks(artistID: "a2")
+        XCTAssertEqual(tracks.map(\.id), ["t1"])
+        XCTAssertEqual(tracks.first?.links.albumID, "al1")
+        XCTAssertEqual(tracks.first?.links.artists.map(\.name), ["Artist One", "Artist Two"])
+        let albums = try await store.libraryAlbums(albumID: "al1")
+        XCTAssertEqual(albums.map(\.id), ["al1"])
+        XCTAssertEqual(albums.first?.tracks.first { $0.id == "t1" }?.links.artists.map(\.id), ["a1", "a2"])
+    }
+
+    private func restoreLegacyPlaylistSchema(version: Int) throws {
+        let database = store.database
+        try database.execute("DROP VIEW favorite_tracks")
+        try database.execute("""
+            CREATE TABLE playlist_additions(playlistId TEXT NOT NULL, trackId TEXT NOT NULL,
+                mutationId TEXT NOT NULL UNIQUE, updatedAt INTEGER NOT NULL, acknowledged INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY(playlistId, trackId))
+            """)
+        try database.execute("""
+            INSERT INTO playlist_additions
+            SELECT playlistId, trackId, mutationId, updatedAt, acknowledged FROM playlist_edits WHERE isMember = 1
+            """)
+        if version < 5 {
+            try database.execute("DROP TABLE playlist_edits")
+        } else {
+            try database.execute("DROP INDEX playlist_edits_membership")
+            try database.execute("ALTER TABLE playlist_edits DROP COLUMN isMember")
+            try database.execute("ALTER TABLE playlist_edits DROP COLUMN trackId")
+        }
+        if version < 4 {
+            try database.execute("DROP TABLE local_playlists")
+        }
+        try database.setUserVersion(version)
     }
 
     func testAlbumAdditionsPersistInOrderAndFollowReconciliationResults() async throws {
@@ -178,8 +287,7 @@ final class LibraryPlaybackTests: XCTestCase {
     func testCreatedPlaylistAndArtworkSurviveReopenUntilSnapshotActivates() async throws {
         // Reopen a version 3 mirror with its existing tracks and membership queue.
         try await store.addTracksToPlaylist(["t2"], playlistID: LibraryPlaylist.favoritesID)
-        try store.database.execute("DROP TABLE local_playlists")
-        try store.database.setUserVersion(3)
+        try restoreLegacyPlaylistSchema(version: 3)
         store = try IOSLibrarySyncStore(filesDirectory: directory)
         let artwork = Data([1, 2, 3])
         let id = try await store.createPlaylist(name: "  Road Trip  ", artwork: artwork)
@@ -235,8 +343,7 @@ final class LibraryPlaybackTests: XCTestCase {
     }
 
     func testPlaylistUpdatePreservesDescriptionAndProjectsLatestArtworkUntilSnapshot() async throws {
-        try store.database.execute("DROP TABLE playlist_edits")
-        try store.database.setUserVersion(4)
+        try restoreLegacyPlaylistSchema(version: 4)
         try store.database.execute("""
             INSERT INTO sync_playlists VALUES ('plan', 'mix', 'Mix', '["t1"]', '{"playlist":{"description":"Liner notes"}}')
             """)

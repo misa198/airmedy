@@ -9,7 +9,7 @@ struct LibraryPlaylistDetailView: View {
     var isLoading = false
     var onEdited: (() async -> Void)?
 
-    @State private var sheet: LibraryTrackSheet?
+    @State private var trackMenu = LibraryTrackMenuState()
     @State private var menu = LibraryPlaylistMenuState()
 
     var body: some View {
@@ -26,7 +26,9 @@ struct LibraryPlaylistDetailView: View {
                         }
                         LibraryDetailTrackList(tracks: playlist.tracks, trackIDs: ids,
                                                accessibilityIDPrefix: "library.playlist.track",
-                                               moreOptionsLabel: "track_row_more_options", sheet: $sheet) { track, _ in
+                                               moreOptionsLabel: "track_row_more_options",
+                                               removablePlaylistID: playlist.isFavorites || playlist.isSmart || playlist.syncFailed
+                                                   ? nil : playlist.id, menu: $trackMenu) { track, _ in
                             LibraryArtworkRowLabel(title: track.title, subtitle: track.artists, artworkURL: track.artworkURL)
                         }
                     }
@@ -48,7 +50,7 @@ struct LibraryPlaylistDetailView: View {
         .background(colors.background)
         .navigationBarTitleDisplayMode(.inline)
         .accessibilityIdentifier("screen.library.playlist")
-        .sheet(item: $sheet) { LibraryTrackSheetContent(sheet: $0) }
+        .modifier(LibraryTrackMenuPresentation(menu: $trackMenu))
         .modifier(LibraryPlaylistMenuPresentation(state: $menu, onEdited: onEdited, onDeleted: { dismiss() }))
     }
 }

@@ -56,7 +56,7 @@ struct LibraryAlbumMenuPresentation: ViewModifier {
     func body(content: Content) -> some View {
         content
             .sheet(item: $state.playlistAlbum) { album in
-                LibraryAlbumPlaylistPicker(trackIDs: album.tracks.map(\.id))
+                LibraryPlaylistPicker(trackIDs: album.tracks.map(\.id))
             }
             .alert("library_album_add_error", isPresented: $state.addFailed) {
                 Button("ok", role: .cancel) {}
@@ -64,7 +64,7 @@ struct LibraryAlbumMenuPresentation: ViewModifier {
     }
 }
 
-private struct LibraryAlbumPlaylistPicker: View {
+struct LibraryPlaylistPicker: View {
     @Environment(\.airmedyColors) private var colors
     @Environment(\.dismiss) private var dismiss
     @Environment(SyncModel.self) private var syncModel: SyncModel?
@@ -72,35 +72,41 @@ private struct LibraryAlbumPlaylistPicker: View {
     @State private var loadFailed = false
     @State private var addFailed = false
     @State private var isAdding = false
+    @State private var showCreate = false
 
     let trackIDs: [String]
+    var membershipTrackID: String?
 
     var body: some View {
         NavigationStack {
-            List(playlists ?? []) { playlist in
-                Button {
-                    guard let syncModel, !isAdding else { return }
-                    isAdding = true
-                    Task {
-                        defer { isAdding = false }
-                        do {
-                            try await syncModel.addTracksToPlaylist(trackIDs, playlistID: playlist.id)
-                            dismiss()
-                        } catch {
-                            Log.sync.error("Unable to add album to playlist: \(String(describing: error))")
-                            addFailed = true
-                        }
-                    }
-                } label: {
-                    Label { playlist.title } icon: { Image(systemName: "music.note.list") }
+            List {
+                if membershipTrackID != nil {
+                    Button("playlist_create", systemImage: "plus") { showCreate = true }
                         .foregroundStyle(colors.textMain)
+                }
+                ForEach(playlists ?? []) { playlist in
+                    let containsTrack = membershipTrackID.map { playlist.trackIDs.contains($0) } ?? false
+                    Button {
+                        Task { await changeMembership(in: playlist.id, isMember: !containsTrack) }
+                    } label: {
+                        Label {
+                            playlist.title
+                        } icon: {
+                            Image(systemName: containsTrack ? "checkmark" : "music.note.list")
+                        }
+                        .foregroundStyle(colors.textMain)
+                    }
+                    .accessibilityAddTraits(containsTrack ? .isSelected : [])
+                }
+                if membershipTrackID != nil, playlists?.isEmpty == true {
+                    Text("library_no_editable_playlists").foregroundStyle(colors.textMuted)
                 }
             }
             .disabled(isAdding)
             .overlay {
                 if loadFailed {
                     ContentUnavailableView("library_playlists_load_error", systemImage: "exclamationmark.triangle")
-                } else if let playlists, playlists.isEmpty {
+                } else if membershipTrackID == nil, playlists?.isEmpty == true {
                     ContentUnavailableView("library_no_editable_playlists", systemImage: "music.note.list")
                 } else if playlists == nil || isAdding {
                     ProgressView()
@@ -116,9 +122,15 @@ private struct LibraryAlbumPlaylistPicker: View {
                 }
             }
         }
+        .sheet(isPresented: $showCreate) {
+            LibraryPlaylistEditor { id in
+                await changeMembership(in: id, isMember: true)
+            }
+        }
         .interactiveDismissDisabled(isAdding)
         .tint(colors.textMain)
-        .alert("library_album_add_error", isPresented: $addFailed) {
+        .alert(membershipTrackID == nil ? "library_album_add_error" : "library_track_membership_error",
+               isPresented: $addFailed) {
             Button("ok", role: .cancel) {}
         }
         .task(id: [syncModel?.libraryRevision, syncModel?.playlistRevision]) {
@@ -131,8 +143,25 @@ private struct LibraryAlbumPlaylistPicker: View {
                 guard !Task.isCancelled else { return }
                 playlists = nil
                 loadFailed = true
-                Log.sync.error("Unable to load album playlist choices: \(String(describing: error))")
+                Log.sync.error("Unable to load playlist choices: \(String(describing: error))")
             }
+        }
+    }
+
+    private func changeMembership(in playlistID: String, isMember: Bool) async {
+        guard let syncModel, !isAdding else { return }
+        isAdding = true
+        defer { isAdding = false }
+        do {
+            if let membershipTrackID {
+                try await syncModel.updateTrackMembership(membershipTrackID, playlistID: playlistID, isMember: isMember)
+            } else {
+                try await syncModel.addTracksToPlaylist(trackIDs, playlistID: playlistID)
+            }
+            dismiss()
+        } catch {
+            Log.sync.error("Unable to update playlist membership: \(String(describing: error))")
+            addFailed = true
         }
     }
 }

@@ -1,10 +1,13 @@
 import OSLog
 import SwiftUI
+import UIKit
 
 struct LibraryView: View {
     @Environment(\.airmedyColors) private var colors
     @Environment(SyncModel.self) private var syncModel: SyncModel?
-    @State private var recentTracks: [RecentlyAddedTrack] = []
+    @State private var favoriteTrackIDs: Set<String> = []
+    @State private var trackMenu = LibraryTrackMenuState()
+    @State private var recentTracks: [LibraryDetailTrack] = []
 
     var body: some View {
         List {
@@ -24,7 +27,7 @@ struct LibraryView: View {
             }
 
             if !recentTracks.isEmpty {
-                RecentlyAddedGrid(tracks: recentTracks)
+                RecentlyAddedGrid(tracks: recentTracks, menu: $trackMenu)
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden, edges: .bottom)
                     .listRowInsets(EdgeInsets(top: 20, leading: 20, bottom: 16, trailing: 20))
@@ -44,6 +47,24 @@ struct LibraryView: View {
             default: LibraryPlaceholderView(route: route)
             }
         }
+        .navigationDestination(for: LibraryTrackDestination.self) { route in
+            switch route {
+            case .album(let id): LibraryLinkedAlbumView(albumID: id)
+            case .artist(let artist): LibraryTracksView(artist: artist)
+            }
+        }
+        .modifier(LibraryTrackMenuPresentation(menu: $trackMenu))
+        .environment(\.libraryFavoriteTrackIDs, favoriteTrackIDs)
+        .task(id: [syncModel?.libraryRevision, syncModel?.playlistRevision]) {
+            do {
+                let ids = try await syncModel?.favoriteTrackIDs() ?? []
+                try Task.checkCancellation()
+                favoriteTrackIDs = ids
+            } catch {
+                guard !Task.isCancelled else { return }
+                Log.sync.error("Unable to load Favorites: \(String(describing: error))")
+            }
+        }
         .accessibilityIdentifier("screen.library")
         .task(id: syncModel?.libraryRevision) {
             guard let syncModel else { return }
@@ -59,9 +80,11 @@ struct LibraryView: View {
 }
 
 private struct RecentlyAddedGrid: View {
-    let tracks: [RecentlyAddedTrack]
+    let tracks: [LibraryDetailTrack]
+    @Binding var menu: LibraryTrackMenuState
     @Environment(\.airmedyColors) private var colors
     @Environment(PlaybackModel.self) private var playback: PlaybackModel?
+    @State private var menuFeedback = UIImpactFeedbackGenerator(style: .medium)
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -72,13 +95,21 @@ private struct RecentlyAddedGrid: View {
 
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12, alignment: .top)], spacing: 12) {
                 ForEach(Array(tracks.enumerated()), id: \.element.id) { index, track in
-                    Button {
-                        playback?.play(tracks.map(\.id), startIndex: index)
+                    Menu {
+                        LibraryDetailTrackActions(track: track, menu: $menu)
                     } label: {
                         DiscCard(title: track.title, subtitle: track.artists, artworkURL: track.artworkURL)
                             .contentShape(.rect)
+                    } primaryAction: {
+                        playback?.play(tracks.map(\.id), startIndex: index)
                     }
-                    .buttonStyle(.plain)
+                    .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
+                    .menuOrder(.fixed)
+                    .tint(Color(uiColor: .label))
+                    .simultaneousGesture(LongPressGesture().onEnded { _ in
+                        menuFeedback.impactOccurred()
+                    })
                     .accessibilityIdentifier("library.recentlyAdded.\(track.id)")
                 }
             }
@@ -153,10 +184,40 @@ private struct LibraryPlaceholderView: View {
 #Preview("Recently Added") {
     ScrollView {
         RecentlyAddedGrid(tracks: [
-            RecentlyAddedTrack(id: "1", title: "First track", artists: "An artist", artworkURL: nil),
-            RecentlyAddedTrack(id: "2", title: "Another newly added track", artists: "Another artist", artworkURL: nil)
-        ])
+            LibraryDetailTrack(id: "1", title: "First track", artists: "An artist", artworkURL: nil),
+            LibraryDetailTrack(id: "2", title: "Another newly added track", artists: "Another artist", artworkURL: nil)
+        ], menu: .constant(LibraryTrackMenuState()))
         .padding(20)
     }
     .airmedyTheme(.system)
+}
+
+private struct LibraryLinkedAlbumView: View {
+    @Environment(SyncModel.self) private var syncModel: SyncModel?
+    @State private var album: LibraryAlbum?
+    @State private var isLoading = true
+
+    let albumID: String
+
+    var body: some View {
+        Group {
+            if isLoading {
+                ProgressView()
+            } else {
+                LibraryAlbumDetailView(album: album)
+            }
+        }
+        .task(id: syncModel?.libraryRevision) {
+            do {
+                let albums = try await syncModel?.libraryAlbums(albumID: albumID) ?? []
+                try Task.checkCancellation()
+                album = albums.first
+            } catch {
+                guard !Task.isCancelled else { return }
+                album = nil
+                Log.sync.error("Unable to load linked album: \(String(describing: error))")
+            }
+            isLoading = false
+        }
+    }
 }

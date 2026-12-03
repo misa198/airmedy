@@ -304,7 +304,7 @@
     <string name="track_context_add_to_playlist">Ajouter à la playlist</string>
     <string name="track_context_remove_from_playlist">Retirer de la playlist</string>
     <string name="track_context_go_to_album">Aller à l\'album</string>
-    <string name="track_context_go_to_artist">Aller à %1$s</string>
+    <string name="track_context_go_to_artist">Aller à l’artiste</string>
     <string name="track_context_go_to_artists">Aller aux artistes</string>
     <string name="track_context_artist_picker_title">Artistes</string>
     <string name="track_context_playlist_picker_title">Ajouter à la playlist</string>

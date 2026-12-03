@@ -16,7 +16,9 @@ square [ArtworkCard](../../iosApp/iosApp/Components/ArtworkCard.swift), shared
 with the fullscreen player. The card uses
 [LocalArtworkImage](../../iosApp/iosApp/Components/LocalArtworkImage.swift) to
 decode the thumbnail off the main actor. The title and subtitle are exposed together to
-VoiceOver. Tapping a card plays Recently Added from that track. See the
+VoiceOver. Tapping a card plays Recently Added from that track. Touch and hold a
+card to open its own track menu. The card anchors the menu within the grid.
+See the
 [iOS player](../ios-player/README.md).
 
 ## Tracks
@@ -90,11 +92,32 @@ its one-based position in the displayed album.
 
 Play and Shuffle use the album's ordered tracks. Tapping a row uses the same
 order and starts at the selected track.
-A track's menu hides both queue actions for the current track and hides Add to
-Queue for other queued tracks. The menu also opens Track Info and the existing
-Find Lyrics flow for the selected track. For example, Find Lyrics on track 8
-can save lyrics for track 8 while a different track plays. Track Info reads
-the current snapshot and can show metadata for a track without downloaded audio.
+Track Info reads the current snapshot and can show metadata for a track without
+downloaded audio. Find Lyrics can save lyrics for track 8 while a different
+track plays.
+
+## Track menus
+
+Recently Added, Tracks, Album Details, and Playlist Details share the
+[track menu](../../iosApp/iosApp/Features/Library/LibraryDetailTrackActions.swift).
+Touch and hold a track to open the menu. Recently Added, Tracks, Album Details,
+and Playlist Details give one medium impact haptic on a completed hold.
+Tracks, Album Details, and Playlist Details also provide a More Options button. The menu offers Play Next,
+Add to Queue, Track Info, Find Lyrics, a Favorites toggle, and Add to Playlist.
+For the current track, both queue items are hidden. A different queued track
+still offers Play Next.
+
+Recently Added, Tracks, and Playlist Details offer Go to Album when the track
+links to an album. Album Details already shows that album. Artist links use synced artist IDs. A
+single artist opens their tracks directly and multiple artists open a submenu.
+Remove from Playlist appears on editable manual playlist details. Favorites
+uses the Favorites toggle to remove tracks. For example, removing track 8
+from Road Trip immediately leaves it out of that playlist, while its album still
+shows track 8.
+
+Membership edits take effect offline and use the existing playlist
+reconciliation operations on the next desktop Sync. If an edit is rejected,
+the current snapshot and remaining edits determine membership.
 
 Albums and Tracks share the scrollable search and index in
 [LibraryBrowseView](../../iosApp/iosApp/Features/Library/LibraryBrowseView.swift)
@@ -166,8 +189,7 @@ the displayed metadata. Deleting a failed local creation discards it locally.
 shows artwork, title, track count, and total duration using the same
 [LibraryDetailHero](../../iosApp/iosApp/Features/Library/LibraryDetailHero.swift)
 and backdrop as album details. Play and Shuffle use playlist membership order
-as their source. Tapping the second row starts at the second track. Track menus
-offer the same queue, Track Info, and Find Lyrics actions as album details.
+as their source. Tapping the second row starts at the second track.
 
 [LibraryPlaybackTests](../../iosApp/iosAppTests/LibraryPlaybackTests.swift)
 cover the active snapshot, Favorites, membership order, missing tracks, cover

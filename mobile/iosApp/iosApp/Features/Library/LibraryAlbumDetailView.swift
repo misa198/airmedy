@@ -2,7 +2,7 @@ import SwiftUI
 
 struct LibraryAlbumDetailView: View {
     @Environment(\.airmedyColors) private var colors
-    @State private var sheet: LibraryTrackSheet?
+    @State private var trackMenu = LibraryTrackMenuState()
     @State private var albumMenu = LibraryAlbumMenuState()
 
     let album: LibraryAlbum?
@@ -21,7 +21,8 @@ struct LibraryAlbumDetailView: View {
                         }
                         LibraryDetailTrackList(tracks: album.tracks, trackIDs: ids,
                                                accessibilityIDPrefix: "library.album.track",
-                                               moreOptionsLabel: "album_track_row_more_options", sheet: $sheet) { track, index in
+                                               moreOptionsLabel: "album_track_row_more_options",
+                                               showsAlbum: false, menu: $trackMenu) { track, index in
                             LibraryAlbumTrackLabel(track: track, index: index)
                         }
                         if let copyright = album.copyright {
@@ -47,7 +48,7 @@ struct LibraryAlbumDetailView: View {
         .background(colors.background)
         .navigationBarTitleDisplayMode(.inline)
         .accessibilityIdentifier("screen.library.album")
-        .sheet(item: $sheet) { LibraryTrackSheetContent(sheet: $0) }
+        .modifier(LibraryTrackMenuPresentation(menu: $trackMenu))
         .modifier(LibraryAlbumMenuPresentation(state: $albumMenu))
     }
 }

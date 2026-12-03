@@ -12,7 +12,7 @@ final class IOSLibrarySyncStore: NSObject, SharedLogic.LibrarySyncStore, Playlis
     let filesDirectory: URL
     let database: SQLiteDatabase
 
-    static let schemaVersion = 5
+    static let schemaVersion = 6
     static let assetsDirectory = "library-sync/assets"
 
     init(filesDirectory: URL) throws {
@@ -114,7 +114,6 @@ final class IOSLibrarySyncStore: NSObject, SharedLogic.LibrarySyncStore, Playlis
             guard missing == 0 else { throw LibraryStoreError.missingAssets }
             try database.execute("UPDATE sync_plans SET active = 0 WHERE active = 1")
             try database.execute("UPDATE sync_plans SET active = 1, state = 'active' WHERE planId = ?", .text(planId))
-            try database.execute("DELETE FROM playlist_additions WHERE acknowledged = 1")
             let localArtwork = try database.query("""
                 DELETE FROM local_playlists WHERE (createMutationId IS NULL AND artworkMutationId IS NULL
                     AND playlistId IN (SELECT playlistId FROM sync_playlists WHERE planId = ?))
@@ -237,9 +236,9 @@ final class IOSLibrarySyncStore: NSObject, SharedLogic.LibrarySyncStore, Playlis
 
     // MARK: Library queries
 
-    func recentlyAddedTracks() throws -> [RecentlyAddedTrack] {
+    @concurrent func recentlyAddedTracks() async throws -> [LibraryDetailTrack] {
         try database.query("""
-            SELECT t.trackId, t.title, t.artists,
+            SELECT t.trackId, t.title, t.artists, t.albumId, t.rawJson,
                 COALESCE(artwork.relativePath, legacy.relativePath) AS artworkPath
             FROM sync_tracks t
             INNER JOIN sync_plans p ON p.planId = t.planId AND p.active = 1
@@ -249,23 +248,36 @@ final class IOSLibrarySyncStore: NSObject, SharedLogic.LibrarySyncStore, Playlis
             ORDER BY t.createdAt DESC, COALESCE(json_extract(t.rawJson, '$.sort_title'), '') COLLATE NOCASE, t.trackId
             LIMIT 50
             """).compactMap { row in
+                try Task.checkCancellation()
                 guard let id = row["trackId"]?.string, let title = row["title"]?.string,
                       let artists = row["artists"]?.string else { return nil }
+                let metadata = row["rawJson"]?.string.flatMap(jsonObject) ?? [:]
                 let artworkURL = cachedPath(row["artworkPath"]?.string).map { filesDirectory.appendingPathComponent($0) }
-                return RecentlyAddedTrack(id: id, title: title, artists: artists, artworkURL: artworkURL)
+                return LibraryDetailTrack(id: id, title: title, artists: artists,
+                                          duration: max(0, jsonInt(metadata["duration"])),
+                                          lyricsArtist: Self.lyricsArtist(artists, metadata: metadata),
+                                          artworkURL: artworkURL, links: trackLinks(row: row, metadata: metadata))
             }
     }
 
-    @concurrent func libraryTracks() async throws -> [LibraryTrack] {
+    @concurrent func favoriteTrackIDs() async throws -> Set<String> {
+        Set(try database.query("SELECT trackId FROM favorite_tracks").compactMap { $0["trackId"]?.string })
+    }
+
+    @concurrent func libraryTracks(artistID: String? = nil) async throws -> [LibraryTrack] {
         try database.query("""
-            SELECT t.trackId, t.title, t.artists, t.album, t.playCount, t.createdAt, t.discNumber, t.trackNumber, t.rawJson,
+            SELECT t.trackId, t.title, t.artists, t.album, t.albumId, t.playCount, t.createdAt, t.discNumber, t.trackNumber, t.rawJson,
                 COALESCE(artwork.relativePath, legacy.relativePath) AS artworkPath
             FROM sync_tracks t
             INNER JOIN sync_plans p ON p.planId = t.planId AND p.active = 1
             LEFT JOIN sync_assets artwork ON artwork.planId = t.planId
                 AND artwork.assetId = ('artwork:' || t.artworkKey)
             LEFT JOIN sync_assets legacy ON legacy.planId = t.planId AND legacy.assetId = t.artworkKey
-            """).compactMap { row in
+            WHERE ?1 IS NULL OR EXISTS (
+                SELECT 1 FROM json_each(t.rawJson, '$.artists') artist
+                WHERE CASE WHEN artist.type = 'object' THEN trim(json_extract(artist.value, '$.id')) END = ?1
+            )
+            """, SQLiteValue(artistID)).compactMap { row in
                 try Task.checkCancellation()
                 guard let id = row["trackId"]?.string, let title = row["title"]?.string,
                       let artists = row["artists"]?.string else { return nil }
@@ -290,11 +302,13 @@ final class IOSLibrarySyncStore: NSObject, SharedLogic.LibrarySyncStore, Playlis
                                     trackNumber: row["trackNumber"]?.int ?? 0,
                                     albumArtist: nonBlankText(metadata["raw_album_artist_names"]) ?? "",
                                     composer: nonBlankText(metadata["raw_composer_names"]) ?? "",
-                                    dateAdded: row["createdAt"]?.string ?? "")
+                                    dateAdded: row["createdAt"]?.string ?? "",
+                                    lyricsArtist: Self.lyricsArtist(artists, metadata: metadata),
+                                    links: trackLinks(row: row, metadata: metadata))
             }
     }
 
-    @concurrent func libraryAlbums() async throws -> [LibraryAlbum] {
+    @concurrent func libraryAlbums(albumID: String? = nil) async throws -> [LibraryAlbum] {
         let rows = try database.query("""
             SELECT t.albumId, t.trackId, t.title, t.artists, t.createdAt, t.discNumber, t.trackNumber, t.rawJson,
                 artwork.relativePath AS artworkPath, legacy.relativePath AS legacyArtworkPath
@@ -304,9 +318,9 @@ final class IOSLibrarySyncStore: NSObject, SharedLogic.LibrarySyncStore, Playlis
                 AND artwork.assetId = ('artwork:' || json_extract(t.rawJson, '$.album.artwork_key'))
             LEFT JOIN sync_assets legacy ON legacy.planId = t.planId
                 AND legacy.assetId = json_extract(t.rawJson, '$.album.artwork_key')
-            WHERE t.albumId <> ''
+            WHERE t.albumId <> '' AND (?1 IS NULL OR t.albumId = ?1)
             ORDER BY t.syncOrder, t.trackId
-            """)
+            """, SQLiteValue(albumID))
         var albums: [String: AlbumProjection] = [:]
         for (offset, row) in rows.enumerated() {
             try Task.checkCancellation()
@@ -317,7 +331,8 @@ final class IOSLibrarySyncStore: NSObject, SharedLogic.LibrarySyncStore, Playlis
             let number = row["trackNumber"]?.int ?? 0
             let track = LibraryDetailTrack(id: trackID, title: title, artists: artists, number: number,
                                            duration: max(0, jsonInt(metadata["duration"])),
-                                           lyricsArtist: Self.lyricsArtist(artists, metadata: metadata))
+                                           lyricsArtist: Self.lyricsArtist(artists, metadata: metadata),
+                                           links: trackLinks(row: row, metadata: metadata))
             var album = albums.removeValue(forKey: albumID) ?? AlbumProjection()
             album.tracks.append((track, disc > 0 ? disc : .max, number > 0 ? number : .max, offset))
 
@@ -359,7 +374,7 @@ final class IOSLibrarySyncStore: NSObject, SharedLogic.LibrarySyncStore, Playlis
     }
 
     @concurrent func libraryPlaylists() async throws -> [LibraryPlaylist] {
-        let (playlists, tracks, additions) = try database.transaction {
+        let (playlists, tracks, membershipEdits) = try database.transaction {
             let playlists = try database.query("""
                 WITH synced AS (
                 SELECT s.playlistId, s.name, s.trackIdsJson, 0 AS syncFailed,
@@ -398,17 +413,16 @@ final class IOSLibrarySyncStore: NSObject, SharedLogic.LibrarySyncStore, Playlis
                 ORDER BY COALESCE(rename.name, b.name) COLLATE NOCASE, b.playlistId
                 """)
             let tracks = try database.query("""
-                SELECT t.trackId, t.title, t.artists, t.rawJson,
-                    (json_extract(t.rawJson, '$.is_favorite') = 1 OR EXISTS (
-                        SELECT 1 FROM playlist_additions a WHERE a.trackId = t.trackId AND a.playlistId = ?
-                    )) AS isFavorite,
+                SELECT t.trackId, t.title, t.artists, t.albumId, t.rawJson,
+                    favorite.trackId IS NOT NULL AS isFavorite,
                     artwork.relativePath AS artworkPath, legacy.relativePath AS legacyArtworkPath
                 FROM sync_tracks t
                 INNER JOIN sync_plans p ON p.planId = t.planId AND p.active = 1
                 LEFT JOIN sync_assets artwork ON artwork.planId = t.planId
                     AND artwork.assetId = ('artwork:' || t.artworkKey)
                 LEFT JOIN sync_assets legacy ON legacy.planId = t.planId AND legacy.assetId = t.artworkKey
-                WHERE isFavorite = 1 OR t.trackId IN (SELECT trackId FROM playlist_additions) OR t.trackId IN (
+                LEFT JOIN favorite_tracks favorite ON favorite.trackId = t.trackId
+                WHERE isFavorite = 1 OR t.trackId IN (SELECT trackId FROM playlist_edits WHERE isMember = 1) OR t.trackId IN (
                     SELECT member.value
                     FROM sync_playlists s
                     INNER JOIN sync_plans p ON p.planId = s.planId AND p.active = 1
@@ -416,11 +430,14 @@ final class IOSLibrarySyncStore: NSObject, SharedLogic.LibrarySyncStore, Playlis
                     WHERE s.playlistId <> ?
                 )
                 ORDER BY t.syncOrder, t.trackId
-                """, .text(LibraryPlaylist.favoritesID), .text(LibraryPlaylist.favoritesID))
-            let additions = try database.query("SELECT playlistId, trackId FROM playlist_additions ORDER BY updatedAt")
-            return (playlists, tracks, additions)
+                """, .text(LibraryPlaylist.favoritesID))
+            let edits = try database.query("""
+                SELECT playlistId, trackId, isMember FROM playlist_edits
+                WHERE trackId IS NOT NULL AND playlistId <> ? ORDER BY updatedAt
+                """, .text(LibraryPlaylist.favoritesID))
+            return (playlists, tracks, edits)
         }
-        let addedTracks = Dictionary(grouping: additions) { $0["playlistId"]?.string ?? "" }
+        let editsByPlaylist = Dictionary(grouping: membershipEdits) { $0["playlistId"]?.string ?? "" }
 
         func artworkURL(_ row: SQLiteDatabase.Row) -> URL? {
             let path = cachedPath(row["artworkPath"]?.string) ?? cachedPath(row["legacyArtworkPath"]?.string)
@@ -437,7 +454,7 @@ final class IOSLibrarySyncStore: NSObject, SharedLogic.LibrarySyncStore, Playlis
             let track = LibraryDetailTrack(id: id, title: title, artists: artists,
                                            duration: max(0, jsonInt(metadata["duration"])),
                                            lyricsArtist: Self.lyricsArtist(artists, metadata: metadata),
-                                           artworkURL: artworkURL(row))
+                                           artworkURL: artworkURL(row), links: trackLinks(row: row, metadata: metadata))
             tracksByID[id] = track
             if row["isFavorite"]?.int == 1 { favorites.append(track) }
         }
@@ -451,13 +468,18 @@ final class IOSLibrarySyncStore: NSObject, SharedLogic.LibrarySyncStore, Playlis
             guard let id = row["playlistId"]?.string, id != favoritesID else { return nil }
             let json = row["trackIdsJson"]?.string ?? "[]"
             let members = (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [Any] ?? []
-            let added = (addedTracks[id] ?? []).compactMap { $0["trackId"]?.string }
             var seen: Set<String> = []
-            let ordered = try (members.compactMap { $0 as? String } + added).compactMap { id -> LibraryDetailTrack? in
+            var memberIDs = members.compactMap { $0 as? String }.filter { seen.insert($0).inserted }
+            for edit in editsByPlaylist[id] ?? [] {
                 try Task.checkCancellation()
-                guard seen.insert(id).inserted else { return nil }
-                return tracksByID[id]
+                guard let trackID = edit["trackId"]?.string else { continue }
+                if edit["isMember"]?.int == 1 {
+                    if seen.insert(trackID).inserted { memberIDs.append(trackID) }
+                } else if seen.remove(trackID) != nil {
+                    memberIDs.removeAll { $0 == trackID }
+                }
             }
+            let ordered = memberIDs.compactMap { tracksByID[$0] }
             return LibraryPlaylist(id: id, name: row["name"]?.string ?? "", tracks: ordered,
                                    customArtworkURL: artworkURL(row), isSmart: row["isSmart"]?.int == 1,
                                    syncFailed: row["syncFailed"]?.int == 1)
@@ -549,7 +571,7 @@ final class IOSLibrarySyncStore: NSObject, SharedLogic.LibrarySyncStore, Playlis
                 .compactMap { $0["relativePath"]?.string }
             for table in ["sync_assets", "sync_tracks", "sync_playlists", "sync_documents", "sync_plans", "listening_sessions",
                           "playback_attempts", "daily_track_listening_stats", "daily_playback_attempt_stats", "provider_lyrics",
-                          "playlist_additions", "local_playlists", "playlist_edits"] {
+                          "local_playlists", "playlist_edits"] {
                 try database.execute("DELETE FROM \(table)")
             }
             return owned
@@ -609,6 +631,7 @@ final class IOSLibrarySyncStore: NSObject, SharedLogic.LibrarySyncStore, Playlis
     private func migrate() throws {
         guard database.userVersion < Self.schemaVersion else { return }
         try database.transaction {
+            guard database.userVersion < Self.schemaVersion else { return }
             try database.execute("""
                 CREATE TABLE IF NOT EXISTS sync_plans(planId TEXT NOT NULL PRIMARY KEY, desktopId TEXT NOT NULL,
                     manifestJson TEXT NOT NULL, state TEXT NOT NULL, active INTEGER NOT NULL)
@@ -674,6 +697,29 @@ final class IOSLibrarySyncStore: NSObject, SharedLogic.LibrarySyncStore, Playlis
             try database.execute("""
                 CREATE INDEX IF NOT EXISTS playlist_edits_order ON playlist_edits(playlistId, updatedAt)
                 """)
+            try database.execute("ALTER TABLE playlist_edits ADD COLUMN trackId TEXT")
+            try database.execute("ALTER TABLE playlist_edits ADD COLUMN isMember INTEGER")
+            try database.execute("""
+                INSERT INTO playlist_edits(mutationId, playlistId, trackId, operation, updatedAt, acknowledged, isMember)
+                SELECT mutationId, playlistId, trackId,
+                    CASE WHEN playlistId = 'favorites' THEN 'SET_FAVORITE' ELSE 'ADD_TRACK' END,
+                    updatedAt, acknowledged, 1
+                FROM playlist_additions
+                """)
+            try database.execute("DROP TABLE playlist_additions")
+            try database.execute("""
+                CREATE INDEX playlist_edits_membership ON playlist_edits(playlistId, trackId, updatedAt)
+                WHERE trackId IS NOT NULL
+                """)
+            try database.execute("""
+                CREATE VIEW favorite_tracks AS
+                SELECT t.trackId FROM sync_tracks t JOIN sync_plans p ON p.planId = t.planId AND p.active = 1
+                WHERE COALESCE(
+                    (SELECT isMember FROM playlist_edits WHERE playlistId = 'favorites' AND trackId = t.trackId
+                     ORDER BY updatedAt DESC LIMIT 1),
+                    json_extract(t.rawJson, '$.is_favorite'), 0
+                ) = 1
+                """)
             try database.setUserVersion(Self.schemaVersion)
         }
     }
@@ -691,15 +737,20 @@ private struct AlbumProjection {
     var tracks: [(track: LibraryDetailTrack, disc: Int, number: Int, offset: Int)] = []
 }
 
-private func artistNames(_ artists: [[String: Any]], key: String) -> String? {
-    nonBlankText(artists.compactMap { nonBlankText($0[key]) }.joined(separator: ", "))
+private func trackLinks(row: SQLiteDatabase.Row, metadata: [String: Any]) -> LibraryTrackLinks {
+    let album = metadata["album"] as? [String: Any]
+    let albumID = nonBlankText(album?["title"]).flatMap { _ in nonBlankText(row["albumId"]?.string) }
+    var seen: Set<String> = []
+    let artists = (metadata["artists"] as? [Any] ?? []).compactMap { value -> LibraryTrackArtist? in
+        guard let artist = value as? [String: Any], let id = nonBlankText(artist["id"]),
+              let name = nonBlankText(artist["name"]), seen.insert(id).inserted else { return nil }
+        return LibraryTrackArtist(id: id, name: name)
+    }
+    return LibraryTrackLinks(albumID: albumID, artists: artists)
 }
 
-struct RecentlyAddedTrack: Identifiable, Sendable {
-    let id: String
-    let title: String
-    let artists: String
-    let artworkURL: URL?
+private func artistNames(_ artists: [[String: Any]], key: String) -> String? {
+    nonBlankText(artists.compactMap { nonBlankText($0[key]) }.joined(separator: ", "))
 }
 
 struct LibraryAnalysisProgress: Equatable {

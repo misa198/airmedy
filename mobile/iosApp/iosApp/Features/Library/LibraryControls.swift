@@ -90,39 +90,6 @@ struct LibraryQueueActions: View {
     }
 }
 
-struct LibraryTrackRow: View {
-    @Environment(\.airmedyColors) private var colors
-
-    let trackID: String
-    let title: String
-    let artists: String
-    let artworkURL: URL?
-    let onPlay: () -> Void
-
-    var body: some View {
-        HStack(spacing: 0) {
-            Button(action: onPlay) {
-                LibraryArtworkRowLabel(title: title, subtitle: artists, artworkURL: artworkURL)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-
-            Menu {
-                LibraryQueueActions(trackIDs: [trackID])
-            } label: {
-                Label("track_row_more_options", systemImage: "ellipsis")
-                    .labelStyle(.iconOnly)
-                    .foregroundStyle(colors.textMuted)
-                    .frame(width: 44, height: 44)
-                    .contentShape(.rect)
-            }
-            .menuStyle(.borderlessButton)
-            .accessibilityLabel(Text("track_row_more_options"))
-        }
-    }
-}
-
 struct LibraryBrowseStatus: View {
     let query: String
     let isLoaded: Bool

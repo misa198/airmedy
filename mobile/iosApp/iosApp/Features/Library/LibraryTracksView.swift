@@ -10,6 +10,9 @@ struct LibraryTracksView: View {
     @State private var source: Source?
     @State private var results: LibraryTrackResults?
     @State private var loadFailed = false
+    @State private var menu = LibraryTrackMenuState()
+
+    var artist: LibraryTrackArtist?
 
     var body: some View {
         let revision = syncModel?.libraryRevision ?? 0
@@ -23,10 +26,11 @@ struct LibraryTracksView: View {
             if let results {
                 ForEach(results.sections) { section in
                     ForEach(section.tracks) { track in
-                        LibraryTrackRow(trackID: track.id, title: track.title, artists: track.artists,
-                                        artworkURL: track.artworkURL) {
+                        LibraryTrackMenuRow(track: track.detailTrack, menu: $menu) {
                             guard let index = results.trackIDs.firstIndex(of: track.id) else { return }
                             playback?.play(results.trackIDs, startIndex: index)
+                        } rowLabel: {
+                            LibraryArtworkRowLabel(title: track.title, subtitle: track.artists, artworkURL: track.artworkURL)
                         }
                         .id(track.id)
                         .padding(.trailing, section.label == nil ? 0 : 4)
@@ -36,7 +40,7 @@ struct LibraryTracksView: View {
                 }
             }
         }
-        .navigationTitle(Text("library_tracks"))
+        .navigationTitle(artist.map { Text($0.name) } ?? Text("library_tracks"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -45,6 +49,7 @@ struct LibraryTracksView: View {
             }
         }
         .accessibilityIdentifier("screen.library.tracks")
+        .modifier(LibraryTrackMenuPresentation(menu: $menu))
         .task(id: revision) {
             if source?.revision != revision {
                 source = nil
@@ -52,7 +57,7 @@ struct LibraryTracksView: View {
             }
             loadFailed = false
             do {
-                let tracks = try await syncModel?.libraryTracks() ?? []
+                let tracks = try await syncModel?.libraryTracks(artistID: artist?.id) ?? []
                 try Task.checkCancellation()
                 source = Source(revision: revision, tracks: tracks)
             } catch {
