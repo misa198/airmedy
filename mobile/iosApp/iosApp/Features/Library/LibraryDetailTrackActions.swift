@@ -16,19 +16,22 @@ struct LibraryDetailTrackActions: View {
 
     let track: LibraryDetailTrack
     var showsAlbum = true
+    var showsQueueActions = true
     var removablePlaylistID: String?
+    var lyricsDuration: Double?
+    var onNavigate: ((LibraryTrackDestination) -> Void)?
     @Binding var menu: LibraryTrackMenuState
 
     var body: some View {
         Section {
-            if let queue = playback?.snapshot.queue, queue.currentTrackID != track.id {
+            if showsQueueActions, let queue = playback?.snapshot.queue, queue.currentTrackID != track.id {
                 LibraryQueueActions(trackIDs: [track.id], showAddToQueue: !queue.trackIDs.contains(track.id))
             }
             Button("track_context_track_info", systemImage: "info.circle") { menu.sheet = .info(track.id) }
             if lyrics != nil {
                 Button("track_context_find_lyrics", systemImage: "magnifyingglass") {
                     menu.sheet = .lyrics(FindLyricsTrack(id: track.id, title: track.title, artist: track.lyricsArtist,
-                                                         durationSeconds: Double(track.duration)))
+                                                         durationSeconds: lyricsDuration ?? Double(track.duration)))
                 }
             }
         }
@@ -37,7 +40,9 @@ struct LibraryDetailTrackActions: View {
                 let isFavorite = favoriteTrackIDs.contains(track.id)
                 Button(isFavorite ? "track_context_remove_from_favorites" : "track_context_add_to_favorites",
                        systemImage: isFavorite ? "star.slash" : "star") {
-                    updateMembership(syncModel, playlistID: LibraryPlaylist.favoritesID, isMember: !isFavorite)
+                    LibraryTrackMenuState.updateMembership(syncModel, trackID: track.id,
+                                                           playlistID: LibraryPlaylist.favoritesID,
+                                                           isMember: !isFavorite, menu: $menu)
                 }
                 Button("track_context_add_to_playlist", systemImage: "text.badge.plus") {
                     menu.sheet = .playlist(track.id)
@@ -48,18 +53,18 @@ struct LibraryDetailTrackActions: View {
             Section {
                 if showsAlbum, let albumID = track.links.albumID {
                     Button("track_context_go_to_album", systemImage: "opticaldisc") {
-                        router.push(LibraryTrackDestination.album(albumID), in: .library)
+                        navigate(.album(albumID), with: router)
                     }
                 }
                 if let artist = track.links.artists.first, track.links.artists.count == 1 {
                     Button("track_context_go_to_artist", systemImage: "person") {
-                        router.push(LibraryTrackDestination.artist(artist), in: .library)
+                        navigate(.artist(artist), with: router)
                     }
                 } else if !track.links.artists.isEmpty {
                     Menu("track_context_go_to_artists", systemImage: "person.2") {
                         ForEach(track.links.artists) { artist in
                             Button(artist.name) {
-                                router.push(LibraryTrackDestination.artist(artist), in: .library)
+                                navigate(.artist(artist), with: router)
                             }
                         }
                     }
@@ -70,7 +75,8 @@ struct LibraryDetailTrackActions: View {
         if let syncModel, let removablePlaylistID {
             Section {
                 Button(role: .destructive) {
-                    updateMembership(syncModel, playlistID: removablePlaylistID, isMember: false)
+                    LibraryTrackMenuState.updateMembership(syncModel, trackID: track.id, playlistID: removablePlaylistID,
+                                                           isMember: false, menu: $menu)
                 } label: {
                     Label {
                         Text("track_context_remove_from_playlist")
@@ -85,14 +91,11 @@ struct LibraryDetailTrackActions: View {
         }
     }
 
-    private func updateMembership(_ syncModel: SyncModel, playlistID: String, isMember: Bool) {
-        Task {
-            do {
-                try await syncModel.updateTrackMembership(track.id, playlistID: playlistID, isMember: isMember)
-            } catch {
-                Log.sync.error("Unable to update track membership: \(String(describing: error))")
-                menu.membershipFailed = true
-            }
+    private func navigate(_ destination: LibraryTrackDestination, with router: AppRouter) {
+        if let onNavigate {
+            onNavigate(destination)
+        } else {
+            router.push(destination, in: .library)
         }
     }
 }
@@ -100,6 +103,30 @@ struct LibraryDetailTrackActions: View {
 struct LibraryTrackMenuState {
     var sheet: LibraryTrackSheet?
     var membershipFailed = false
+
+    @MainActor
+    static func updateMembership(_ syncModel: SyncModel, trackID: String, playlistID: String, isMember: Bool,
+                                 menu: Binding<Self>, onSuccess: @escaping () -> Void = {}) {
+        Task {
+            do {
+                if isMember, playlistID == LibraryPlaylist.favoritesID {
+                    try await addToFavorites([trackID], using: syncModel)
+                } else {
+                    try await syncModel.updateTrackMembership(trackID, playlistID: playlistID, isMember: isMember)
+                }
+                onSuccess()
+            } catch {
+                Log.sync.error("Unable to update track membership: \(String(describing: error))")
+                menu.wrappedValue.membershipFailed = true
+            }
+        }
+    }
+}
+
+@MainActor
+func addToFavorites(_ trackIDs: [String], using syncModel: SyncModel) async throws {
+    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+    try await syncModel.addTracksToPlaylist(trackIDs, playlistID: LibraryPlaylist.favoritesID)
 }
 
 struct LibraryTrackMenuPresentation: ViewModifier {

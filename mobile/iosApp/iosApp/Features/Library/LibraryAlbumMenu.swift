@@ -30,7 +30,7 @@ struct LibraryAlbumMenu: View {
                 Button("track_context_add_to_favorites", systemImage: "star") {
                     Task {
                         do {
-                            try await syncModel.addTracksToPlaylist(trackIDs, playlistID: LibraryPlaylist.favoritesID)
+                            try await addToFavorites(trackIDs, using: syncModel)
                         } catch {
                             Log.sync.error("Unable to add album to Favorites: \(String(describing: error))")
                             state.addFailed = true

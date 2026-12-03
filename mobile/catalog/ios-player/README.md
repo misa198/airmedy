@@ -222,8 +222,20 @@ in both mini player placements. They keep scrolling when Control Center
 partially covers the player and pause frame updates when the scene enters the
 background. The mini player gives the title and artist
 one line each. With Reduce Motion enabled, overflowing text truncates
-visually and VoiceOver can still read the full metadata. Favorites remains
-disabled. The overflow menu offers Find Lyrics for the current track.
+visually and VoiceOver can still read the full metadata.
+
+The fullscreen overflow uses the [Library track menu](../ios-library/README.md#track-menus)
+for the current track in the active snapshot. Track Info, Find Lyrics, and Add
+to Playlist open over the player. The current track omits queue actions, and
+album and artist destinations appear only when linked metadata is available.
+Selecting a destination closes the player and opens it in the Library tab.
+
+The star in the expanded header and the Favorites item in the menu both edit
+the track's Favorites membership through `SyncModel`. For example, tapping an
+empty star adds the track offline, fills the star, and changes the menu item to
+Remove from Favorites. Both controls reload the effective membership when the
+track or a library or playlist revision changes. Failed writes show the shared
+membership alert.
 
 ## Lyrics
 
@@ -269,8 +281,8 @@ preferred source in Lyrics Settings:
 - Settings → Playback → Keep screen on while viewing lyrics defaults to off
   and persists locally. When enabled, the fullscreen player disables the
   system idle timer while playback is active and the Lyrics panel is open
-  in the foreground. For example, pausing, switching to Queue, opening Find
-  Lyrics or dismissing the player restores normal auto-lock. Returning
+  in the foreground. For example, pausing, switching to Queue, opening a track
+  sheet or dismissing the player restores normal auto-lock. Returning
   to the foreground reapplies the setting if Lyrics is still open and playing.
 - In portrait, an open Lyrics panel collapses the progress, transport, volume
   and panel controls after five seconds without a touch on them
@@ -305,7 +317,9 @@ xcodebuild test -project iosApp.xcodeproj -scheme Airmedy \
 `AudioDeckDecodingTests` decode extensionless WAV, FLAC and AAC files through
 SFBAudioEngine with an offline engine and check gapless end events and seeking.
 `LibraryPlaybackTests` cover asset resolution, synced audio quality and idempotent listening writes
-against a temporary SQLite mirror. `LyricsPlaybackTests` cover source
+against a temporary SQLite mirror. They also check that the fullscreen menu
+reads linked metadata and local Favorites edits from the active snapshot.
+`LyricsPlaybackTests` cover source
 selection, automatic lookup, provider lyric persistence and migration, the
 Swift timeline snapshot and row styling. `LyricsControlsAutoHideTests` cover
 the idle delay, held touches, cancellation and reveal. `FullScreenPlayerTests`

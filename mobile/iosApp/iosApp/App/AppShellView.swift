@@ -19,7 +19,6 @@ struct AppShellView: View {
                 .accessibilityIdentifier("tab.\(tab.rawValue)")
             }
         }
-        .environment(router)
         .tabBarMinimizeBehavior(.onScrollDown)
         .tabViewBottomAccessory {
             MiniPlayerView {
@@ -31,6 +30,7 @@ struct AppShellView: View {
         .fullScreenCover(isPresented: $router.isFullScreenPlayerPresented) {
             FullScreenPlayerView()
         }
+        .environment(router)
     }
 }
 

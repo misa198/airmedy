@@ -58,6 +58,36 @@ final class LibraryPlaybackTests: XCTestCase {
         XCTAssertEqual(recentTrack.links.artists.map(\.id), ["a1"])
     }
 
+    func testPlayerTrackMenuUsesActiveLinksAndEffectiveFavoriteMembership() async throws {
+        try store.database.execute("""
+            UPDATE sync_tracks SET rawJson = '{
+                "album":{"title":"Album One"},"artists":[
+                    {"id":"a1","name":"Artist One"},{"id":"a1","name":"Duplicate"},
+                    {"id":"a2","name":"Artist Two"},{"id":" ","name":"No Link"}
+                ],"duration":215,"is_favorite":true
+            }' WHERE trackId = 't1'
+            """)
+        try store.database.execute("INSERT INTO sync_plans VALUES('staging', 'desk', '{}', 'staging', 0)")
+        try store.database.execute("UPDATE sync_tracks SET planId = 'staging' WHERE trackId = 't3'")
+
+        let initial = try await store.trackMenuContext(trackID: "t1")
+        let context = try XCTUnwrap(initial)
+        XCTAssertEqual(context.track.links.albumID, "al1")
+        XCTAssertEqual(context.track.links.artists.map(\.id), ["a1", "a2"])
+        XCTAssertEqual(context.track.lyricsArtist, "Artist One")
+        XCTAssertTrue(context.isFavorite)
+
+        try await store.updateTrackMembership(["t1"], playlistID: LibraryPlaylist.favoritesID, isMember: false)
+        let removed = try await store.trackMenuContext(trackID: "t1")
+        XCTAssertEqual(removed?.isFavorite, false)
+
+        try await store.updateTrackMembership(["t1"], playlistID: LibraryPlaylist.favoritesID, isMember: true)
+        let restored = try await store.trackMenuContext(trackID: "t1")
+        let staging = try await store.trackMenuContext(trackID: "t3")
+        XCTAssertEqual(restored?.isFavorite, true)
+        XCTAssertNil(staging)
+    }
+
     func testTrackSearchAndIndexFollowVisibleTextAndSortNames() async throws {
         try store.database.execute("""
             UPDATE sync_tracks SET title = 'Đi Giữa Trời', artists = 'Ngô Lan Hương',

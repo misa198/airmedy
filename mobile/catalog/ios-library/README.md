@@ -130,6 +130,8 @@ shows track 8.
 Membership edits take effect offline and use the existing playlist
 reconciliation operations on the next desktop Sync. If an edit is rejected,
 the current snapshot and remaining edits determine membership.
+On devices with haptics, Add to Favorites gives one medium impact when tapped,
+whether invoked from a track menu, an album menu, or the fullscreen player star.
 
 Albums and Tracks share the scrollable search and index in
 [LibraryBrowseView](../../iosApp/iosApp/Features/Library/LibraryBrowseView.swift)

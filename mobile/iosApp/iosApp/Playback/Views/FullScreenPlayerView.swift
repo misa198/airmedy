@@ -1,4 +1,5 @@
 import AVKit
+import OSLog
 import SwiftUI
 import UIKit
 
@@ -125,11 +126,15 @@ struct FullScreenPlayerView: View {
     @Environment(PlaybackModel.self) private var playback: PlaybackModel?
     @Environment(PlaybackPreferences.self) private var preferences: PlaybackPreferences?
     @Environment(PlayerLyricsModel.self) private var lyrics: PlayerLyricsModel?
+    @Environment(SyncModel.self) private var syncModel: SyncModel?
+    @Environment(AppRouter.self) private var router: AppRouter?
     @State private var panel: FullScreenPlayerPanel?
     @State private var lyricsSelection = LyricsAuxiliarySelection()
     @State private var controlsAutoHide = LyricsControlsAutoHide()
     @GestureState private var controlsPressed = false
-    @State private var findLyricsTrack: FindLyricsTrack?
+    @State private var trackMenu = LibraryTrackMenuState()
+    @State private var trackContext: (track: LibraryDetailTrack, isFavorite: Bool)?
+    @State private var favoriteBounce = 0
     @State private var queueBadgeVisible = true
     @State private var expandedMetadataHeight: CGFloat = 54
     @State private var mediaFrame = CGRect.null
@@ -159,6 +164,7 @@ struct FullScreenPlayerView: View {
     }
 
     var body: some View {
+        let trackID = playback?.item?.trackID
         GeometryReader { proxy in
             let insets = proxy.safeAreaInsets
             let height = proxy.size.height + insets.top + insets.bottom
@@ -201,7 +207,7 @@ struct FullScreenPlayerView: View {
             panel: panel,
             isPlaying: playback?.isPlaying == true,
             isSceneActive: scenePhase == .active,
-            isFindingLyrics: findLyricsTrack != nil
+            isFindingLyrics: trackMenu.sheet != nil
         ), initial: true) { _, keepScreenOn in
             UIApplication.shared.isIdleTimerDisabled = keepScreenOn
         }
@@ -235,11 +241,30 @@ struct FullScreenPlayerView: View {
         }
         .accessibilityIdentifier("fullScreenPlayer")
         .accessibilityAction(.escape) { dismiss() }
-        .sheet(item: $findLyricsTrack) { track in
-            if let lyrics {
-                FindLyricsView(track: track, lyrics: lyrics)
+        .modifier(LibraryTrackMenuPresentation(menu: $trackMenu))
+        .task(id: TrackContextRequest(trackID: trackID, libraryRevision: syncModel?.libraryRevision,
+                                      playlistRevision: syncModel?.playlistRevision)) {
+            guard let trackID, let syncModel else {
+                trackContext = nil
+                return
+            }
+            do {
+                let context = try await syncModel.trackMenuContext(trackID: trackID)
+                try Task.checkCancellation()
+                guard playback?.item?.trackID == trackID else { return }
+                trackContext = context
+            } catch {
+                guard !Task.isCancelled else { return }
+                trackContext = nil
+                Log.sync.error("Unable to load player track menu: \(String(describing: error))")
             }
         }
+    }
+
+    private struct TrackContextRequest: Equatable {
+        let trackID: String?
+        let libraryRevision: Int?
+        let playlistRevision: Int?
     }
 
     static func lyricsAreVisible(panel: FullScreenPlayerPanel?, scenePhase: ScenePhase) -> Bool {
@@ -499,6 +524,7 @@ struct FullScreenPlayerView: View {
 
     private func metadata(compact: Bool) -> some View {
         let item = playback?.item
+        let context = trackContext.flatMap { $0.track.id == item?.trackID ? $0 : nil }
         return HStack(alignment: .center, spacing: 4) {
             TimelineView(.animation(paused: metadataReturn == nil || reduceMotion)) { context in
                 let offset = metadataReturn?.offset(at: context.date) ?? trackDragOffset
@@ -515,11 +541,10 @@ struct FullScreenPlayerView: View {
 
             HStack(spacing: 0) {
                 if !compact {
-                    circleButton("star", label: "player_heart", alignment: .trailing)
-                        .disabled(true)
+                    favoriteButton(context)
                         .transition(.opacity)
                 }
-                overflowMenu(alignment: compact ? .center : .leading)
+                overflowMenu(context, alignment: compact ? .center : .leading)
             }
         }
         // Align the visible overflow icon, including its touch-target inset, to the trailing edge.
@@ -733,31 +758,36 @@ struct FullScreenPlayerView: View {
         .accessibilityAddTraits(active ? .isSelected : [])
     }
 
-    /// Track actions for the current item; Find Lyrics is the only one so far.
-    private func overflowMenu(alignment: Alignment) -> some View {
+    private func overflowMenu(_ context: (track: LibraryDetailTrack, isFavorite: Bool)?,
+                              alignment: Alignment) -> some View {
         Menu {
-            Button {
-                guard let item = playback?.item else { return }
-                findLyricsTrack = FindLyricsTrack(
-                    id: item.trackID, title: item.title,
-                    artist: item.artist.split(separator: ",", maxSplits: 1).first
-                        .map { $0.trimmingCharacters(in: .whitespaces) } ?? item.artist,
-                    durationSeconds: (playback?.snapshot.duration).flatMap { $0 > 0 ? $0 : nil } ?? item.durationHint)
-            } label: {
-                Label("track_context_find_lyrics", systemImage: "magnifyingglass")
+            if let context {
+                LibraryDetailTrackActions(track: context.track, showsQueueActions: false,
+                                          lyricsDuration: (playback?.snapshot.duration).flatMap { $0 > 0 ? $0 : nil },
+                                          onNavigate: openLibraryDestination, menu: $trackMenu)
+                    .environment(\.libraryFavoriteTrackIDs, context.isFavorite ? [context.track.id] : [])
             }
-            .accessibilityIdentifier("fullScreenPlayer.findLyrics")
         } label: {
             circleButtonLabel("ellipsis", alignment: alignment)
         }
-        .disabled(playback?.item == nil || lyrics == nil)
+        .menuOrder(.fixed)
+        .tint(Color(uiColor: .label))
+        .disabled(context == nil)
         .accessibilityLabel(Text("player_more"))
         .accessibilityIdentifier("fullScreenPlayer.more")
+    }
+
+    private func openLibraryDestination(_ destination: LibraryTrackDestination) {
+        guard let router else { return }
+        if router.selectedTab != .library { router.select(.library) }
+        router.push(destination, in: .library)
+        dismiss()
     }
 
     private func circleButtonLabel(_ symbol: String, alignment: Alignment) -> some View {
         Image(systemName: symbol)
             .font(.body.weight(.semibold))
+            .foregroundStyle(.white)
             .frame(width: Self.metadataButtonDiameter, height: Self.metadataButtonDiameter)
             .background(.white.opacity(0.15), in: .circle)
             .frame(width: Self.metadataButtonContentWidth, alignment: alignment)
@@ -765,18 +795,36 @@ struct FullScreenPlayerView: View {
             .contentShape(.rect)
     }
 
-    private func circleButton(_ symbol: String, label: LocalizedStringResource, alignment: Alignment) -> some View {
-        Button {} label: {
-            Image(systemName: symbol)
-                .font(.body.weight(.semibold))
-                .frame(width: Self.metadataButtonDiameter, height: Self.metadataButtonDiameter)
-                .background(.white.opacity(0.15), in: .circle)
-                .frame(width: Self.metadataButtonContentWidth, alignment: alignment)
-                .frame(width: Self.metadataButtonHitSize, height: Self.metadataButtonHitSize)
-                .contentShape(.rect)
+    private func favoriteButton(_ context: (track: LibraryDetailTrack, isFavorite: Bool)?) -> some View {
+        let isFavorite = context?.isFavorite == true
+        return Button {
+            guard let context, let syncModel else { return }
+            LibraryTrackMenuState.updateMembership(syncModel, trackID: context.track.id,
+                                                   playlistID: LibraryPlaylist.favoritesID,
+                                                   isMember: !isFavorite, menu: $trackMenu) {
+                guard !isFavorite, playback?.item?.trackID == context.track.id,
+                      trackContext?.track.id == context.track.id else { return }
+                trackContext?.isFavorite = true
+                favoriteBounce += 1
+            }
+        } label: {
+            let bounceCurve = UnitCurve.bezier(startControlPoint: UnitPoint(x: 0.4, y: 0),
+                                               endControlPoint: UnitPoint(x: 0.2, y: 1))
+            circleButtonLabel(isFavorite ? "star.fill" : "star", alignment: .trailing)
+                .keyframeAnimator(initialValue: CGFloat(1), trigger: favoriteBounce) { label, scale in
+                    label.scaleEffect(isFavorite && !reduceMotion ? scale : 1)
+                } keyframes: { _ in
+                    MoveKeyframe(1)
+                    LinearKeyframe(1.14, duration: 0.12, timingCurve: bounceCurve)
+                    LinearKeyframe(1, duration: 0.18, timingCurve: bounceCurve)
+                }
+                .id(context?.track.id)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(Text(label))
+        .disabled(context == nil)
+        .accessibilityLabel(isFavorite ? Text("track_context_remove_from_favorites") : Text("track_context_add_to_favorites"))
+        .accessibilityAddTraits(isFavorite ? .isSelected : [])
+        .accessibilityIdentifier("fullScreenPlayer.favorite")
     }
 
 }

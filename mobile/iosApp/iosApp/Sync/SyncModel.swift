@@ -209,6 +209,10 @@ final class SyncModel {
         try await store?.favoriteTrackIDs() ?? []
     }
 
+    func trackMenuContext(trackID: String) async throws -> (track: LibraryDetailTrack, isFavorite: Bool)? {
+        try await store?.trackMenuContext(trackID: trackID)
+    }
+
     func updateTrackMembership(_ trackID: String, playlistID: String, isMember: Bool) async throws {
         guard let store else { throw LibraryStoreError.playlistUnavailable }
         try await store.updateTrackMembership([trackID], playlistID: playlistID, isMember: isMember)

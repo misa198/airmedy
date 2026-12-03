@@ -264,6 +264,24 @@ final class IOSLibrarySyncStore: NSObject, SharedLogic.LibrarySyncStore, Playlis
         Set(try database.query("SELECT trackId FROM favorite_tracks").compactMap { $0["trackId"]?.string })
     }
 
+    @concurrent func trackMenuContext(trackID: String) async throws -> (track: LibraryDetailTrack, isFavorite: Bool)? {
+        let row = try database.query("""
+            SELECT t.title, t.artists, t.albumId, t.rawJson, favorite.trackId IS NOT NULL AS isFavorite
+            FROM sync_tracks t
+            INNER JOIN sync_plans p ON p.planId = t.planId AND p.active = 1
+            LEFT JOIN favorite_tracks favorite ON favorite.trackId = t.trackId
+            WHERE t.trackId = ? LIMIT 1
+            """, .text(trackID)).first
+        guard let row, let title = row["title"]?.string, let artists = row["artists"]?.string else { return nil }
+        let metadata = row["rawJson"]?.string.flatMap(jsonObject) ?? [:]
+        var links = trackLinks(row: row, metadata: metadata)
+        if nonBlankText(artists) == nil { links.artists = [] }
+        let track = LibraryDetailTrack(id: trackID, title: title, artists: artists,
+                                       duration: max(0, jsonInt(metadata["duration"])),
+                                       lyricsArtist: Self.lyricsArtist(artists, metadata: metadata), links: links)
+        return (track, row["isFavorite"]?.int == 1)
+    }
+
     @concurrent func libraryTracks(artistID: String? = nil) async throws -> [LibraryTrack] {
         try database.query("""
             SELECT t.trackId, t.title, t.artists, t.album, t.albumId, t.playCount, t.createdAt, t.discNumber, t.trackNumber, t.rawJson,
