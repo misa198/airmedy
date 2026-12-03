@@ -161,30 +161,39 @@ final class IOSLibrarySyncPuller: NSObject, LibrarySyncPuller, @unchecked Sendab
 final class IOSPlaylistReconciliationTransport: NSObject, PlaylistReconciliationTransport, @unchecked Sendable {
     private let signer: SyncRequestSigner
     private let identity: PairingIdentityStore
-    private let listening: ListeningSyncStore
+    private let store: IOSLibrarySyncStore
     private let session: URLSession
 
     static let listeningRetention: TimeInterval = 180 * 24 * 60 * 60
     static let maxResponseBytes = 32 * 1024 * 1024
 
-    init(identity: PairingIdentityStore, listening: ListeningSyncStore, session: URLSession = makeSyncURLSession()) {
+    init(identity: PairingIdentityStore, store: IOSLibrarySyncStore, session: URLSession = makeSyncURLSession()) {
         signer = SyncRequestSigner(identity: identity)
         self.identity = identity
-        self.listening = listening
+        self.store = store
         self.session = session
     }
 
     func upload(request: PlaylistReconciliationRequest, mutations: [PlaylistMutation],
                 desktop: PairedDesktop) async throws -> [PlaylistMutationResult] {
         let wire = SyncWireJson.shared
-        // iOS stages no playlist artwork, so a SET_ARTWORK edit can never be pending here.
+        for mutation in mutations where mutation.operation == .setArtwork {
+            guard let hash = mutation.payload.artworkSha256,
+                  let artwork = try await store.stagedPlaylistArtwork(sha256: hash) else {
+                throw LibraryStoreError.invalidAsset
+            }
+            let bytes = try Data(contentsOf: store.filesDirectory.appendingPathComponent(artwork.relativePath))
+            guard bytes.count == artwork.size, bytes.sha256Hex == hash else { throw LibraryStoreError.invalidAsset }
+            _ = try await perform("PUT", request.artworkUrl + "/" + hash, request.mobileId, bytes,
+                                  contentType: artwork.mime, operation: "Playlist artwork upload")
+        }
         let batch = wire.encodeMutationBatch(reconciliationId: request.reconciliationId, mutations: mutations)
         let body = try await perform("POST", request.batchUrl, request.mobileId, Data(batch.utf8), operation: "Playlist mutation upload")
         guard let results = wire.decodeMutationResults(body: String(decoding: body, as: UTF8.self)) else {
             throw SyncHTTPError.invalidResponse("Invalid playlist mutation results")
         }
         let since = Int64((Date().timeIntervalSince1970 - Self.listeningRetention) * 1000)
-        let snapshot = try await listening.listeningSnapshot(reconciliationId: request.reconciliationId, sinceMs: since)
+        let snapshot = try await store.listeningSnapshot(reconciliationId: request.reconciliationId, sinceMs: since)
         let listeningBody = Data(wire.encodeListeningSnapshot(snapshot: snapshot).utf8)
         let response = try await perform("POST", request.listeningUrl, request.mobileId, listeningBody, operation: "Listening sync")
         guard let merged = wire.decodeListeningSnapshot(body: String(decoding: response, as: UTF8.self)),
@@ -197,15 +206,15 @@ final class IOSPlaylistReconciliationTransport: NSObject, PlaylistReconciliation
                               signature: signature) else {
             throw SyncHTTPError.invalidResponse("Invalid listening sync signature")
         }
-        try await listening.mergeListeningSnapshot(snapshot: merged)
+        try await store.mergeListeningSnapshot(snapshot: merged)
         return results
     }
 
     private func perform(_ method: String, _ rawURL: String, _ mobileID: String, _ body: Data,
-                         operation: String) async throws -> Data {
+                         contentType: String = "application/json", operation: String) async throws -> Data {
         guard let url = desktopSyncURL(rawURL) else { throw SyncHTTPError.invalidURL }
         let request = try signer.signedRequest(method: method, url: url, mobileID: mobileID, body: body,
-                                               contentType: "application/json", timeout: 30)
+                                               contentType: contentType, timeout: 30)
         let (data, response) = try await session.data(for: request)
         let code = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(code) else { throw SyncHTTPError.status(code, operation) }

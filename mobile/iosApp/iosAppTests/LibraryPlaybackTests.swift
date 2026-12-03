@@ -175,6 +175,152 @@ final class LibraryPlaybackTests: XCTestCase {
         XCTAssertTrue(cleared.first?.tracks.isEmpty == true)
     }
 
+    func testCreatedPlaylistAndArtworkSurviveReopenUntilSnapshotActivates() async throws {
+        // Reopen a version 3 mirror with its existing tracks and membership queue.
+        try await store.addTracksToPlaylist(["t2"], playlistID: LibraryPlaylist.favoritesID)
+        try store.database.execute("DROP TABLE local_playlists")
+        try store.database.setUserVersion(3)
+        store = try IOSLibrarySyncStore(filesDirectory: directory)
+        let artwork = Data([1, 2, 3])
+        let id = try await store.createPlaylist(name: "  Road Trip  ", artwork: artwork)
+        try await store.addTracksToPlaylist(["t1"], playlistID: id)
+
+        let reopened = try IOSLibrarySyncStore(filesDirectory: directory)
+        let pending = try await reopened.pendingPlaylistMutations()
+        let edits = pending.filter { $0.playlistId == id }
+        XCTAssertEqual(edits.map(\.operation), [.create, .setArtwork, .addTrack])
+        XCTAssertTrue(pending.contains { $0.operation == .setFavorite })
+        XCTAssertEqual(edits.first?.payload.name, "Road Trip")
+        let hash = try XCTUnwrap(edits[1].payload.artworkSha256)
+        let staged = try await reopened.stagedPlaylistArtwork(sha256: hash)
+        let path = try XCTUnwrap(staged?.relativePath)
+        let url = directory.appendingPathComponent(path)
+        XCTAssertEqual(try Data(contentsOf: url), artwork)
+
+        try await reopened.acknowledgePlaylistMutations(results: edits.map {
+            PlaylistMutationResult(mutationId: $0.mutationId, status: .applied)
+        })
+        var playlists = try await reopened.libraryPlaylists()
+        XCTAssertEqual(playlists.first { $0.id == id }?.trackIDs, ["t1"])
+        XCTAssertEqual(playlists.first { $0.id == id }?.customArtworkURL, url)
+        let remaining = try await reopened.pendingPlaylistMutations()
+        XCTAssertEqual(remaining.map(\.operation), [.setFavorite])
+
+        try reopened.database.execute("INSERT INTO sync_playlists VALUES ('plan', ?, 'Road Trip', '[\"t1\"]', '{}')", .text(id))
+        _ = try await reopened.activate(planId: "plan")
+        playlists = try await reopened.libraryPlaylists()
+        XCTAssertEqual(playlists.filter { $0.id == id }.map(\.trackIDs), [["t1"]])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+    }
+
+    func testBlankAndRejectedPlaylistCreations() async throws {
+        do {
+            _ = try await store.createPlaylist(name: " \n ", artwork: nil)
+            XCTFail("Whitespace must not create a playlist")
+        } catch LibraryStoreError.invalidPlaylistName {}
+
+        try store.database.execute("UPDATE sync_plans SET active = 0")
+        let rejected = try await store.createPlaylist(name: "Offline", artwork: nil)
+        let outOfScope = try await store.createPlaylist(name: "Other scope", artwork: nil)
+        let pending = try await store.pendingPlaylistMutations()
+        XCTAssertEqual(pending.count, 2)
+        try await store.acknowledgePlaylistMutations(results: pending.map {
+            PlaylistMutationResult(mutationId: $0.mutationId, status: $0.playlistId == rejected ? .rejected : .scopeConflict)
+        })
+        let remaining = try await store.pendingPlaylistMutations()
+        let playlists = try await store.libraryPlaylists()
+        XCTAssertTrue(remaining.isEmpty)
+        XCTAssertEqual(playlists.first { $0.id == rejected }?.syncFailed, true)
+        XCTAssertFalse(playlists.contains { $0.id == outOfScope })
+    }
+
+    func testPlaylistUpdatePreservesDescriptionAndProjectsLatestArtworkUntilSnapshot() async throws {
+        try store.database.execute("DROP TABLE playlist_edits")
+        try store.database.setUserVersion(4)
+        try store.database.execute("""
+            INSERT INTO sync_playlists VALUES ('plan', 'mix', 'Mix', '["t1"]', '{"playlist":{"description":"Liner notes"}}')
+            """)
+        store = try IOSLibrarySyncStore(filesDirectory: directory)
+        let artwork = Data([4, 5, 6])
+        try await store.updatePlaylist(id: "mix", name: "  Night Mix  ", artwork: artwork, clearArtwork: false)
+        try await store.updatePlaylist(id: "mix", name: nil, artwork: nil, clearArtwork: true)
+
+        let reopened = try IOSLibrarySyncStore(filesDirectory: directory)
+        let edits = try await reopened.pendingPlaylistMutations()
+        XCTAssertEqual(edits.map(\.operation), [.update, .setArtwork, .removeArtwork])
+        let rename = try XCTUnwrap(edits.first)
+        let replacement = try XCTUnwrap(edits.first { $0.operation == .setArtwork })
+        let removal = try XCTUnwrap(edits.last)
+        XCTAssertEqual(rename.payload.name, "Night Mix")
+        XCTAssertEqual(rename.payload.description_, "Liner notes")
+        let staged = try await reopened.stagedPlaylistArtwork(sha256: try XCTUnwrap(replacement.payload.artworkSha256))
+        let stagedURL = directory.appendingPathComponent(try XCTUnwrap(staged?.relativePath))
+        XCTAssertEqual(try Data(contentsOf: stagedURL), artwork)
+
+        var playlists = try await reopened.libraryPlaylists()
+        XCTAssertEqual(playlists.first { $0.id == "mix" }?.name, "Night Mix")
+        XCTAssertNil(playlists.first { $0.id == "mix" }?.customArtworkURL)
+        try await reopened.acknowledgePlaylistMutations(results: [
+            PlaylistMutationResult(mutationId: rename.mutationId, status: .applied),
+            PlaylistMutationResult(mutationId: replacement.mutationId, status: .duplicate),
+            PlaylistMutationResult(mutationId: removal.mutationId, status: .rejected)
+        ])
+        playlists = try await reopened.libraryPlaylists()
+        XCTAssertEqual(playlists.first { $0.id == "mix" }?.name, "Night Mix")
+        XCTAssertEqual(playlists.first { $0.id == "mix" }?.customArtworkURL, stagedURL)
+        XCTAssertEqual(playlists.first { $0.id == "mix" }?.trackIDs, ["t1"])
+
+        try reopened.database.execute("UPDATE sync_playlists SET name = 'Night Mix' WHERE playlistId = 'mix'")
+        _ = try await reopened.activate(planId: "plan")
+        playlists = try await reopened.libraryPlaylists()
+        XCTAssertEqual(playlists.first { $0.id == "mix" }?.name, "Night Mix")
+        XCTAssertNil(playlists.first { $0.id == "mix" }?.customArtworkURL)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: stagedURL.path))
+    }
+
+    func testPlaylistDeletionAndEditingRestrictions() async throws {
+        let favorites = LibraryPlaylist.favoritesID
+        try store.database.execute("""
+            INSERT INTO sync_playlists VALUES ('plan', 'smart', 'Smart', '[]', '{"playlist":{"is_smart":true}}')
+            """)
+        do {
+            try await store.updatePlaylist(id: favorites, name: "Rename", artwork: nil, clearArtwork: false)
+            XCTFail("Favorites can only edit its cover")
+        } catch LibraryStoreError.playlistUnavailable {}
+        do {
+            try await store.deletePlaylist(id: favorites)
+            XCTFail("Favorites cannot be deleted")
+        } catch LibraryStoreError.playlistUnavailable {}
+        do {
+            try await store.updatePlaylist(id: "smart", name: nil, artwork: Data([1]), clearArtwork: false)
+            XCTFail("Smart playlists are read-only")
+        } catch LibraryStoreError.playlistUnavailable {}
+        try await store.updatePlaylist(id: favorites, name: nil, artwork: Data([1]), clearArtwork: false)
+
+        let id = try await store.createPlaylist(name: "New", artwork: nil)
+        try await store.deletePlaylist(id: id)
+        var playlists = try await store.libraryPlaylists()
+        XCTAssertNotNil(playlists.first { $0.id == favorites }?.customArtworkURL)
+        XCTAssertFalse(playlists.contains { $0.id == id })
+        var mutations = try await store.pendingPlaylistMutations()
+        XCTAssertEqual(mutations.filter { $0.playlistId == id }.map(\.operation), [.create, .delete_])
+        let rejectedDelete = try XCTUnwrap(mutations.first { $0.operation == .delete_ })
+        try await store.acknowledgePlaylistMutations(results: [
+            PlaylistMutationResult(mutationId: rejectedDelete.mutationId, status: .scopeConflict)
+        ])
+        playlists = try await store.libraryPlaylists()
+        XCTAssertTrue(playlists.contains { $0.id == id })
+
+        try await store.deletePlaylist(id: id)
+        mutations = try await store.pendingPlaylistMutations()
+        try await store.acknowledgePlaylistMutations(results: mutations.map {
+            PlaylistMutationResult(mutationId: $0.mutationId, status: .applied)
+        })
+        _ = try await store.activate(planId: "plan")
+        playlists = try await store.libraryPlaylists()
+        XCTAssertFalse(playlists.contains { $0.id == id })
+    }
+
     func testAlbumsUseActiveSnapshotMetadataAndDiscOrder() async throws {
         try store.database.execute("INSERT INTO sync_plans VALUES('staging', 'desk', '{}', 'staging', 0)")
         try store.database.execute("UPDATE sync_tracks SET planId = 'staging' WHERE trackId = 't3'")

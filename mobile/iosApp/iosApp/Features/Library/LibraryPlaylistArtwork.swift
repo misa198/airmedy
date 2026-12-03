@@ -10,16 +10,16 @@ struct LibraryPlaylistArtwork: View {
 
     var body: some View {
         let urls = playlist.artworkURLs
-        let symbol = playlist.isFavorites ? "star.fill" : "music.note.list"
 
-        ArtworkCard(url: urls.count == 4 ? nil : urls.first, maxPixelSize: maxPixelSize,
-                    cornerRadius: cornerRadius, placeholderSize: placeholderSize, placeholderSymbol: symbol)
-            .overlay {
-                if urls.count == 4 {
-                    mosaic(urls)
-                }
+        Group {
+            if urls.count == 4 {
+                mosaic(urls)
+            } else {
+                ArtworkCard(url: urls.first, maxPixelSize: maxPixelSize, cornerRadius: cornerRadius,
+                            placeholderSize: placeholderSize, placeholderSymbol: playlist.isFavorites ? "star.fill" : "music.note.list")
             }
-            .accessibilityHidden(true)
+        }
+        .accessibilityHidden(true)
     }
 
     private func mosaic(_ urls: [URL]) -> some View {
@@ -37,12 +37,14 @@ struct LibraryPlaylistArtwork: View {
                 }
             }
         }
+        .aspectRatio(1, contentMode: .fit)
+        .background(colors.glassElevated, in: shape)
         .clipShape(shape)
         .overlay { shape.strokeBorder(colors.borderGlass) }
     }
 
     private func tile(_ url: URL, side: CGFloat) -> some View {
-        LocalArtworkImage(url: url, maxPixelSize: maxPixelSize / 2) { colors.glassElevated }
+        LocalArtworkImage(url: url, maxPixelSize: maxPixelSize / 2) { Color.clear }
             .frame(width: side, height: side)
             .clipped()
     }

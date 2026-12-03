@@ -181,6 +181,25 @@ final class SyncModel {
         try await store?.libraryPlaylists() ?? []
     }
 
+    func createPlaylist(name: String, artwork: Data?) async throws -> String {
+        guard let store else { throw LibraryStoreError.playlistUnavailable }
+        let id = try await store.createPlaylist(name: name, artwork: artwork)
+        playlistRevision += 1
+        return id
+    }
+
+    func updatePlaylist(id: String, name: String?, artwork: Data?, clearArtwork: Bool) async throws {
+        guard let store else { throw LibraryStoreError.playlistUnavailable }
+        try await store.updatePlaylist(id: id, name: name, artwork: artwork, clearArtwork: clearArtwork)
+        playlistRevision += 1
+    }
+
+    func deletePlaylist(id: String) async throws {
+        guard let store else { throw LibraryStoreError.playlistUnavailable }
+        try await store.deletePlaylist(id: id)
+        playlistRevision += 1
+    }
+
     func addTracksToPlaylist(_ trackIDs: [String], playlistID: String) async throws {
         guard let store else { throw LibraryStoreError.playlistUnavailable }
         try await store.addTracksToPlaylist(trackIDs, playlistID: playlistID)
@@ -418,7 +437,7 @@ final class SyncModel {
             let resultTopic = PlaylistSyncProtocol.shared.resultTopic(desktopId: desktop.desktopId, mobileId: mobileID)
             let coordinator = PlaylistReconciliationCoordinator(
                 identityProvider: identity, clock: SystemClock(), store: store,
-                transport: IOSPlaylistReconciliationTransport(identity: identity, listening: store),
+                transport: IOSPlaylistReconciliationTransport(identity: identity, store: store),
                 publisher: MQTTPayloadPublisher { payload in try await session.publish(topic: resultTopic, payload: payload) })
             let outcome = try? await coordinator.handle(payload: payload, desktop: desktop)
             if let completed = outcome as? PlaylistReconciliationOutcomeCompleted {

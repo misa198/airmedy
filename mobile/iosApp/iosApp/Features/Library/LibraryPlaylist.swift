@@ -8,6 +8,7 @@ struct LibraryPlaylist: Identifiable, Sendable {
     let tracks: [LibraryDetailTrack]
     let customArtworkURL: URL?
     var isSmart = false
+    var syncFailed = false
 
     var isFavorites: Bool { id == Self.favoritesID }
     var trackIDs: [String] { tracks.map(\.id) }

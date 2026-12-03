@@ -121,12 +121,12 @@ private struct LibraryAlbumPlaylistPicker: View {
         .alert("library_album_add_error", isPresented: $addFailed) {
             Button("ok", role: .cancel) {}
         }
-        .task(id: syncModel?.libraryRevision) {
+        .task(id: [syncModel?.libraryRevision, syncModel?.playlistRevision]) {
             loadFailed = false
             do {
                 let loaded = try await syncModel?.libraryPlaylists() ?? []
                 try Task.checkCancellation()
-                playlists = loaded.filter { !$0.isFavorites && !$0.isSmart }
+                playlists = loaded.filter { !$0.isFavorites && !$0.isSmart && !$0.syncFailed }
             } catch {
                 guard !Task.isCancelled else { return }
                 playlists = nil

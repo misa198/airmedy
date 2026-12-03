@@ -12,8 +12,7 @@ final class IOSLibrarySyncStore: NSObject, SharedLogic.LibrarySyncStore, Playlis
     let filesDirectory: URL
     let database: SQLiteDatabase
 
-    /// 3 adds the durable queue for playlist membership and favorite edits.
-    static let schemaVersion = 3
+    static let schemaVersion = 5
     static let assetsDirectory = "library-sync/assets"
 
     init(filesDirectory: URL) throws {
@@ -109,16 +108,28 @@ final class IOSLibrarySyncStore: NSObject, SharedLogic.LibrarySyncStore, Playlis
     }
 
     func activate(planId: String) async throws -> [String] {
-        try database.transaction {
+        let (assets, retiredArtwork) = try database.transaction {
             let missing = try database.query("SELECT COUNT(*) AS count FROM sync_assets WHERE planId = ? AND relativePath IS NULL",
                                              .text(planId)).first?["count"]?.int ?? 0
             guard missing == 0 else { throw LibraryStoreError.missingAssets }
             try database.execute("UPDATE sync_plans SET active = 0 WHERE active = 1")
             try database.execute("UPDATE sync_plans SET active = 1, state = 'active' WHERE planId = ?", .text(planId))
             try database.execute("DELETE FROM playlist_additions WHERE acknowledged = 1")
-            return try database.query("SELECT assetId FROM sync_assets WHERE planId = ? ORDER BY assetId", .text(planId))
+            let localArtwork = try database.query("""
+                DELETE FROM local_playlists WHERE (createMutationId IS NULL AND artworkMutationId IS NULL
+                    AND playlistId IN (SELECT playlistId FROM sync_playlists WHERE planId = ?))
+                    OR playlistId IN (SELECT playlistId FROM playlist_edits WHERE operation = 'DELETE' AND acknowledged = 1)
+                RETURNING artworkPath
+                """, .text(planId)).compactMap { $0["artworkPath"]?.string }
+            let editArtwork = try database.query("""
+                DELETE FROM playlist_edits WHERE acknowledged = 1 RETURNING artworkPath
+                """).compactMap { $0["artworkPath"]?.string }
+            let assets = try database.query("SELECT assetId FROM sync_assets WHERE planId = ? ORDER BY assetId", .text(planId))
                 .compactMap { $0["assetId"]?.string }
+            return (assets, localArtwork + editArtwork)
         }
+        retiredArtwork.forEach(removeFile)
+        return assets
     }
 
     func finalize(planId: String) async throws {
@@ -148,10 +159,6 @@ final class IOSLibrarySyncStore: NSObject, SharedLogic.LibrarySyncStore, Playlis
         }
         owned.filter { !referenced.contains($0) }.forEach(removeFile)
     }
-
-    // MARK: Playlist reconciliation
-
-    func stagedPlaylistArtwork(sha256: String) async throws -> StagedPlaylistArtwork? { nil }
 
     // MARK: ListeningSyncStore
 
@@ -354,16 +361,41 @@ final class IOSLibrarySyncStore: NSObject, SharedLogic.LibrarySyncStore, Playlis
     @concurrent func libraryPlaylists() async throws -> [LibraryPlaylist] {
         let (playlists, tracks, additions) = try database.transaction {
             let playlists = try database.query("""
-                SELECT s.playlistId, s.name, s.trackIdsJson,
+                WITH synced AS (
+                SELECT s.playlistId, s.name, s.trackIdsJson, 0 AS syncFailed,
                     COALESCE(json_extract(s.rawJson, '$.playlist.is_smart'), json_extract(s.rawJson, '$.is_smart'), 0) AS isSmart,
-                    artwork.relativePath AS artworkPath, legacy.relativePath AS legacyArtworkPath
+                    COALESCE(local.artworkPath, artwork.relativePath) AS artworkPath, legacy.relativePath AS legacyArtworkPath
                 FROM sync_playlists s
                 INNER JOIN sync_plans p ON p.planId = s.planId AND p.active = 1
+                LEFT JOIN local_playlists local ON local.playlistId = s.playlistId AND local.artworkMutationId IS NOT NULL
                 LEFT JOIN sync_assets artwork ON artwork.planId = s.planId
                     AND artwork.assetId = ('artwork:' || json_extract(s.rawJson, '$.playlist.artwork_key'))
                 LEFT JOIN sync_assets legacy ON legacy.planId = s.planId
                     AND legacy.assetId = json_extract(s.rawJson, '$.playlist.artwork_key')
-                ORDER BY s.name COLLATE NOCASE, s.playlistId
+                ), base AS (
+                    SELECT * FROM synced
+                    UNION ALL
+                    SELECT playlistId, name, '[]', syncFailed, 0, artworkPath, NULL FROM local_playlists
+                    WHERE playlistId NOT IN (SELECT playlistId FROM synced)
+                    UNION ALL
+                    SELECT 'favorites', '', '[]', 0, 0, NULL, NULL
+                    WHERE NOT EXISTS (SELECT 1 FROM synced WHERE playlistId = 'favorites')
+                )
+                SELECT b.playlistId, COALESCE(rename.name, b.name) AS name, b.trackIdsJson, b.syncFailed, b.isSmart,
+                    CASE WHEN cover.mutationId IS NULL THEN b.artworkPath ELSE cover.artworkPath END AS artworkPath,
+                    CASE WHEN cover.mutationId IS NULL THEN b.legacyArtworkPath END AS legacyArtworkPath
+                FROM base b
+                LEFT JOIN playlist_edits rename ON rename.mutationId = (
+                    SELECT mutationId FROM playlist_edits WHERE playlistId = b.playlistId AND operation = 'UPDATE'
+                    ORDER BY updatedAt DESC LIMIT 1
+                )
+                LEFT JOIN playlist_edits cover ON cover.mutationId = (
+                    SELECT mutationId FROM playlist_edits WHERE playlistId = b.playlistId
+                        AND operation IN ('SET_ARTWORK', 'REMOVE_ARTWORK')
+                    ORDER BY updatedAt DESC LIMIT 1
+                )
+                WHERE NOT EXISTS (SELECT 1 FROM playlist_edits WHERE playlistId = b.playlistId AND operation = 'DELETE')
+                ORDER BY COALESCE(rename.name, b.name) COLLATE NOCASE, b.playlistId
                 """)
             let tracks = try database.query("""
                 SELECT t.trackId, t.title, t.artists, t.rawJson,
@@ -427,7 +459,8 @@ final class IOSLibrarySyncStore: NSObject, SharedLogic.LibrarySyncStore, Playlis
                 return tracksByID[id]
             }
             return LibraryPlaylist(id: id, name: row["name"]?.string ?? "", tracks: ordered,
-                                   customArtworkURL: artworkURL(row), isSmart: row["isSmart"]?.int == 1)
+                                   customArtworkURL: artworkURL(row), isSmart: row["isSmart"]?.int == 1,
+                                   syncFailed: row["syncFailed"]?.int == 1)
         }
         return [favoritesPlaylist] + synced
     }
@@ -508,11 +541,15 @@ final class IOSLibrarySyncStore: NSObject, SharedLogic.LibrarySyncStore, Playlis
     /// Removes the mirror and its files, as when the user unpairs.
     func clearAll() throws {
         let owned = try database.transaction {
-            let owned = try database.query("SELECT relativePath FROM sync_assets WHERE relativePath IS NOT NULL")
+            let owned = try database.query("""
+                SELECT relativePath FROM sync_assets WHERE relativePath IS NOT NULL
+                UNION ALL SELECT artworkPath FROM local_playlists WHERE artworkPath IS NOT NULL
+                UNION ALL SELECT artworkPath FROM playlist_edits WHERE artworkPath IS NOT NULL
+                """)
                 .compactMap { $0["relativePath"]?.string }
             for table in ["sync_assets", "sync_tracks", "sync_playlists", "sync_documents", "sync_plans", "listening_sessions",
                           "playback_attempts", "daily_track_listening_stats", "daily_playback_attempt_stats", "provider_lyrics",
-                          "playlist_additions"] {
+                          "playlist_additions", "local_playlists", "playlist_edits"] {
                 try database.execute("DELETE FROM \(table)")
             }
             return owned
@@ -555,7 +592,7 @@ final class IOSLibrarySyncStore: NSObject, SharedLogic.LibrarySyncStore, Playlis
         try database.query(sql, .text(planID)).compactMap { $0["relativePath"]?.string }
     }
 
-    private func removeFile(_ relativePath: String) {
+    func removeFile(_ relativePath: String) {
         guard !relativePath.hasPrefix("/"), !relativePath.split(separator: "/").contains("..") else { return }
         try? FileManager.default.removeItem(at: filesDirectory.appendingPathComponent(relativePath))
     }
@@ -624,6 +661,19 @@ final class IOSLibrarySyncStore: NSObject, SharedLogic.LibrarySyncStore, Playlis
                     mutationId TEXT NOT NULL UNIQUE, updatedAt INTEGER NOT NULL, acknowledged INTEGER NOT NULL DEFAULT 0,
                     PRIMARY KEY(playlistId, trackId))
                 """)
+            try database.execute("""
+                CREATE TABLE IF NOT EXISTS local_playlists(playlistId TEXT NOT NULL PRIMARY KEY, name TEXT NOT NULL,
+                    createMutationId TEXT UNIQUE, updatedAt INTEGER NOT NULL, syncFailed INTEGER NOT NULL DEFAULT 0,
+                    artworkMutationId TEXT UNIQUE, artworkPath TEXT, artworkHash TEXT, artworkSize INTEGER)
+                """)
+            try database.execute("""
+                CREATE TABLE IF NOT EXISTS playlist_edits(mutationId TEXT NOT NULL PRIMARY KEY, playlistId TEXT NOT NULL,
+                    operation TEXT NOT NULL, updatedAt INTEGER NOT NULL, name TEXT, description TEXT,
+                    artworkPath TEXT, artworkHash TEXT, artworkSize INTEGER, acknowledged INTEGER NOT NULL DEFAULT 0)
+                """)
+            try database.execute("""
+                CREATE INDEX IF NOT EXISTS playlist_edits_order ON playlist_edits(playlistId, updatedAt)
+                """)
             try database.setUserVersion(Self.schemaVersion)
         }
     }
@@ -665,6 +715,7 @@ enum LibraryStoreError: Error {
     case invalidAsset
     case missingAssets
     case playlistUnavailable
+    case invalidPlaylistName
 }
 
 /// The catalog columns read from a desktop track document; the full document is kept as JSON.

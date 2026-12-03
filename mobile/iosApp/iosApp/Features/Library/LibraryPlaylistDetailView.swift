@@ -2,11 +2,15 @@ import SwiftUI
 
 struct LibraryPlaylistDetailView: View {
     @Environment(\.airmedyColors) private var colors
+    @Environment(\.dismiss) private var dismiss
+    @Environment(SyncModel.self) private var syncModel: SyncModel?
 
     let playlist: LibraryPlaylist?
     var isLoading = false
+    var onEdited: (() async -> Void)?
 
     @State private var sheet: LibraryTrackSheet?
+    @State private var menu = LibraryPlaylistMenuState()
 
     var body: some View {
         Group {
@@ -14,10 +18,11 @@ struct LibraryPlaylistDetailView: View {
                 let ids = playlist.trackIDs
                 ScrollView {
                     LazyVStack(spacing: 0) {
-                        LibraryDetailHero(title: playlist.title, trackIDs: ids, duration: playlist.duration) {
+                        LibraryDetailHero(title: playlist.title, trackIDs: ids, duration: playlist.duration,
+                                          showsMenuWhenEmpty: syncModel != nil && !playlist.isSmart) {
                             LibraryPlaylistArtwork(playlist: playlist, maxPixelSize: 1024, cornerRadius: 16, placeholderSize: 48)
                         } menu: {
-                            LibraryCollectionPlaybackMenu(trackIDs: ids)
+                            LibraryPlaylistMenu(playlist: playlist, state: $menu)
                         }
                         LibraryDetailTrackList(tracks: playlist.tracks, trackIDs: ids,
                                                accessibilityIDPrefix: "library.playlist.track",
@@ -44,6 +49,7 @@ struct LibraryPlaylistDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .accessibilityIdentifier("screen.library.playlist")
         .sheet(item: $sheet) { LibraryTrackSheetContent(sheet: $0) }
+        .modifier(LibraryPlaylistMenuPresentation(state: $menu, onEdited: onEdited, onDeleted: { dismiss() }))
     }
 }
 

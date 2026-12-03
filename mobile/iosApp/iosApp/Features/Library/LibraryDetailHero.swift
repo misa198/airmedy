@@ -10,6 +10,7 @@ struct LibraryDetailHero<Artwork: View, MenuContent: View>: View {
     var year = 0
     let trackIDs: [String]
     let duration: Int
+    var showsMenuWhenEmpty = false
     @ViewBuilder let artwork: () -> Artwork
     @ViewBuilder let menu: () -> MenuContent
 
@@ -61,7 +62,7 @@ struct LibraryDetailHero<Artwork: View, MenuContent: View>: View {
                 .menuStyle(.borderlessButton)
                 .menuOrder(.fixed)
                 .tint(colors.textMain)
-                .disabled(trackIDs.isEmpty)
+                .disabled(trackIDs.isEmpty && !showsMenuWhenEmpty)
                 .accessibilityLabel(Text("album_row_more_options"))
             }
             .buttonStyle(.plain)

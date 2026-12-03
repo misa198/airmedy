@@ -127,6 +127,11 @@ intent using native Android Compose.
   Liquid Glass transition settles, so it cannot be dismissed for about a
   second. A `Menu` keeps the glass morph animation and dismisses at once.
   Example: Sort By in `Features/Library/LibraryTracksView.swift`.
+- For list rows that use a native `Menu` with a primary action, give a
+  successful long press one medium impact haptic using a simultaneous
+  gesture. Keep short taps, scrolling, and canceled holds quiet. On a device
+  with haptics, verify that a long press opens the menu with one impact.
+  See [LibraryPlaylistsView](iosApp/iosApp/Features/Library/LibraryPlaylistsView.swift).
 
 ## Kotlin and Android conventions
 

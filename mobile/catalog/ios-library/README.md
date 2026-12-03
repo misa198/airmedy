@@ -111,14 +111,26 @@ Info and Find Lyrics sheets.
 ## Playlists
 
 [LibraryPlaylistsView](../../iosApp/iosApp/Features/Library/LibraryPlaylistsView.swift)
-shows playlists from the active snapshot, with Favorites first and synced
-playlists ordered by name. Favorites follows the synced favorite flags in
-snapshot order. Other playlists follow their saved membership order. For
+shows playlists from the active snapshot and local creations, with Favorites
+first and the remaining playlists ordered by name. Favorites follows the synced
+favorite flags in snapshot order. Other playlists follow their saved membership order. For
 example, membership `[t2, missing, t1]` displays `t2` followed by `t1` if the
 active snapshot contains both tracks. Empty synced playlists remain visible.
 
+The Playlists toolbar opens a creation sheet with a required name and optional
+photo cover. Entering `  Road Trip  ` saves an empty manual playlist named
+`Road Trip` and opens its detail, including when the device is offline.
+[IOSLibrarySyncStore](../../iosApp/iosApp/Sync/Library/LibraryPlaylistAdditions.swift)
+saves the local playlist with its queued creation and cover mutations. The next
+desktop Sync uploads the cover before submitting the mutations, with creation
+ordered before the cover and any track additions. Once reconciliation resolves
+the queued creation and cover mutations, the local row and staged cover are
+retired when a snapshot containing the playlist activates. A rejected creation
+stays visible with a sync failure label. A scope conflict removes the local
+creation.
+
 Add to Favorites adds the album tracks that are absent from Favorites. Add to
-Playlist shows the synced manual playlists and appends missing tracks in album
+Playlist shows editable manual playlists and appends missing tracks in album
 order. For example, adding an album with tracks `[t1, t2, t3]` to a playlist
 with `[t2]` immediately displays `[t2, t1, t3]`.
 [IOSLibrarySyncStore](../../iosApp/iosApp/Sync/Library/LibraryPlaylistAdditions.swift)
@@ -127,10 +139,28 @@ persists the additions and submits them through the existing
 desktop starts Sync. Accepted additions remain visible until the replacement
 snapshot activates. Rejected additions are removed from the local projection.
 
-The list and detail use the synced playlist cover when available. With four
-distinct track covers, they display a two-by-two grid. With one to three, they
-display the first cover. The row menu sends playlist tracks to the existing
-queue through Play Next and Add to Queue.
+The list and detail prefer a custom playlist cover, including one staged on the
+device. With four distinct track covers and no custom cover, they display a
+two-by-two grid. With one to three, they display the first cover.
+
+[LibraryPlaylistMenu](../../iosApp/iosApp/Features/Library/LibraryPlaylistMenu.swift)
+provides the same actions and order in both native menus. Tap a row to open
+its detail or press and hold it to open the menu shown by the detail hero’s
+More Options button. A completed hold on a row with a menu gives one medium impact
+haptic. For example, pressing and holding an empty manual playlist gives feedback
+and offers Edit and Delete. Play Next and Add to Queue are available for nonempty
+playlists. Edit opens the same editor as Create, with the saved name and
+custom cover. Favorites only edits its cover. Smart playlists have queue
+actions and keep their desktop-managed metadata. Delete requires confirmation
+and is available for manual playlists, including failed local creations.
+
+The list and detail reflect saves immediately, including offline. For example,
+renaming `Road Trip` to `Night Drive` and clearing its custom cover preserves
+the playlist’s tracks and description and brings back the track artwork.
+Deleting a playlist hides it until the desktop processes the queued deletion.
+Accepted changes remain projected until the replacement snapshot activates.
+Rejected edits stop projecting and the remaining edits or snapshot determine
+the displayed metadata. Deleting a failed local creation discards it locally.
 
 [LibraryPlaylistDetailView](../../iosApp/iosApp/Features/Library/LibraryPlaylistDetailView.swift)
 shows artwork, title, track count, and total duration using the same
@@ -141,7 +171,10 @@ offer the same queue, Track Info, and Find Lyrics actions as album details.
 
 [LibraryPlaybackTests](../../iosApp/iosAppTests/LibraryPlaybackTests.swift)
 cover the active snapshot, Favorites, membership order, missing tracks, cover
-precedence, duration, and durable album additions through reconciliation.
+precedence, duration, and durable playlist mutations through reconciliation.
 On iOS Simulator or a device, check the album menus in grid, list, and detail
-in light and dark appearance. With a paired Mac, verify that the next Sync
-preserves the added Favorites and playlist membership.
+in light and dark appearance. Check that the Playlists toolbar opens the
+creation sheet and saving opens the new playlist. Long-press an empty playlist,
+edit its name and cover, then open the detail menu to clear the cover or
+delete the playlist. With a paired Mac, verify that the next Sync applies the
+metadata and deletion and preserves unrelated Favorites and playlist membership.
