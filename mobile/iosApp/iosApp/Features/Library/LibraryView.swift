@@ -37,10 +37,11 @@ struct LibraryView: View {
         .navigationTitle(Text(AppTab.library.title))
         .toolbarTitleDisplayMode(.inlineLarge)
         .navigationDestination(for: LibraryRoute.self) { route in
-            if route == .tracks {
-                LibraryTracksView()
-            } else {
-                LibraryPlaceholderView(route: route)
+            switch route {
+            case .tracks: LibraryTracksView()
+            case .albums: LibraryAlbumsView()
+            case .playlists: LibraryPlaylistsView()
+            default: LibraryPlaceholderView(route: route)
             }
         }
         .accessibilityIdentifier("screen.library")

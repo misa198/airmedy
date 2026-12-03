@@ -51,3 +51,97 @@ track. The row menu offers Play Next and Add to Queue. [iOS player](../ios-playe
 active snapshot selection, accent-insensitive search, index grouping and sort
 order using a temporary library. Check pull-down search, index taps and row
 menus on iOS Simulator or a device with a synced library.
+
+## Albums
+
+[LibraryAlbumsView](../../iosApp/iosApp/Features/Library/LibraryAlbumsView.swift)
+reads albums from the active snapshot and reloads on library revision changes.
+[IOSLibrarySyncStore](../../iosApp/iosApp/Sync/Library/LibrarySyncStore.swift)
+groups tracks by synced album ID and resolves cover art from the album's artwork
+asset. Two albums with the same title stay separate. Tracks within each album
+follow disc number, track number, and snapshot order, with missing numbers last.
+
+Albums opens at the top of the results, with Play and Shuffle above available
+albums. Pull down to reveal Search, just as in Tracks. Search matches album
+title and artist, ignoring case and accents. The Sort By menu persists the
+layout, sort field and direction. The default is a two-column grid. List is
+available from the same menu. Changing layouts returns to the top of the current
+results and keeps the search query. Name and Artist display the filtered alphabetical
+index. An index jump in grid layout scrolls to the row containing the first
+matching album. Year and Date Added use synced album metadata, with the track
+creation date as a fallback for Date Added.
+
+Play and Shuffle use the tracks from the visible albums in their displayed
+order. For example, if a filter shows one two-disc album, Play starts with the
+first track on disc one. Tapping the cover or list row opens the album's track
+list. Touching and holding a grid card or list row opens the same album menu
+as the detail screen's More Options button. It offers Play, Shuffle, Play
+Next, Add to Queue, Add to Favorites, and Add to Playlist. Add to Queue
+appears when at least one album track is absent from the queue.
+
+## Album details
+
+[LibraryAlbumDetailView](../../iosApp/iosApp/Features/Library/LibraryAlbumDetailView.swift)
+shows the synced cover, title, artist, optional release year, track count, total
+duration, and optional album copyright. Missing or negative durations contribute
+zero. A single track tagged as track 8 with a duration of 283 seconds appears as
+track 8 and gives a total of 4:43. A row without a positive track number uses
+its one-based position in the displayed album.
+
+Play and Shuffle use the album's ordered tracks. Tapping a row uses the same
+order and starts at the selected track.
+A track's menu hides both queue actions for the current track and hides Add to
+Queue for other queued tracks. The menu also opens Track Info and the existing
+Find Lyrics flow for the selected track. For example, Find Lyrics on track 8
+can save lyrics for track 8 while a different track plays. Track Info reads
+the current snapshot and can show metadata for a track without downloaded audio.
+
+Albums and Tracks share the scrollable search and index in
+[LibraryBrowseView](../../iosApp/iosApp/Features/Library/LibraryBrowseView.swift)
+and the playback and sort controls in
+[LibraryControls](../../iosApp/iosApp/Features/Library/LibraryControls.swift).
+
+[LibraryPlaybackTests](../../iosApp/iosAppTests/LibraryPlaybackTests.swift)
+cover active-snapshot album projection, cover resolution, disc order, filtered
+playback order, index targets, album duration, track numbering and Track Info.
+On iOS Simulator or a device with a synced library, check navigation, layout
+switching, index gestures, playback and queue actions, and the album's Track
+Info and Find Lyrics sheets.
+
+## Playlists
+
+[LibraryPlaylistsView](../../iosApp/iosApp/Features/Library/LibraryPlaylistsView.swift)
+shows playlists from the active snapshot, with Favorites first and synced
+playlists ordered by name. Favorites follows the synced favorite flags in
+snapshot order. Other playlists follow their saved membership order. For
+example, membership `[t2, missing, t1]` displays `t2` followed by `t1` if the
+active snapshot contains both tracks. Empty synced playlists remain visible.
+
+Add to Favorites adds the album tracks that are absent from Favorites. Add to
+Playlist shows the synced manual playlists and appends missing tracks in album
+order. For example, adding an album with tracks `[t1, t2, t3]` to a playlist
+with `[t2]` immediately displays `[t2, t1, t3]`.
+[IOSLibrarySyncStore](../../iosApp/iosApp/Sync/Library/LibraryPlaylistAdditions.swift)
+persists the additions and submits them through the existing
+[playlist reconciliation](../../../catalog/mobile-sync/README.md) when the
+desktop starts Sync. Accepted additions remain visible until the replacement
+snapshot activates. Rejected additions are removed from the local projection.
+
+The list and detail use the synced playlist cover when available. With four
+distinct track covers, they display a two-by-two grid. With one to three, they
+display the first cover. The row menu sends playlist tracks to the existing
+queue through Play Next and Add to Queue.
+
+[LibraryPlaylistDetailView](../../iosApp/iosApp/Features/Library/LibraryPlaylistDetailView.swift)
+shows artwork, title, track count, and total duration using the same
+[LibraryDetailHero](../../iosApp/iosApp/Features/Library/LibraryDetailHero.swift)
+and backdrop as album details. Play and Shuffle use playlist membership order
+as their source. Tapping the second row starts at the second track. Track menus
+offer the same queue, Track Info, and Find Lyrics actions as album details.
+
+[LibraryPlaybackTests](../../iosApp/iosAppTests/LibraryPlaybackTests.swift)
+cover the active snapshot, Favorites, membership order, missing tracks, cover
+precedence, duration, and durable album additions through reconciliation.
+On iOS Simulator or a device, check the album menus in grid, list, and detail
+in light and dark appearance. With a paired Mac, verify that the next Sync
+preserves the added Favorites and playlist membership.

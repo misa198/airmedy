@@ -7,14 +7,13 @@ import SharedLogic
 /// It implements the shared store ports; the transfer state machine stays in
 /// `LibrarySyncCoordinator`. A plan is staged beside the active one and replaces it only after
 /// every asset is committed, so an interrupted transfer keeps the previous library playable.
-/// iOS does not author playlist edits yet, so it has no pending mutations to upload.
 final class IOSLibrarySyncStore: NSObject, SharedLogic.LibrarySyncStore, PlaylistMutationStore,
     PlaylistArtworkStagingStore, ListeningSyncStore, @unchecked Sendable {
     let filesDirectory: URL
     let database: SQLiteDatabase
 
-    /// 2 adds `provider_lyrics`, lyrics chosen on this device from plugin providers.
-    static let schemaVersion = 2
+    /// 3 adds the durable queue for playlist membership and favorite edits.
+    static let schemaVersion = 3
     static let assetsDirectory = "library-sync/assets"
 
     init(filesDirectory: URL) throws {
@@ -116,6 +115,7 @@ final class IOSLibrarySyncStore: NSObject, SharedLogic.LibrarySyncStore, Playlis
             guard missing == 0 else { throw LibraryStoreError.missingAssets }
             try database.execute("UPDATE sync_plans SET active = 0 WHERE active = 1")
             try database.execute("UPDATE sync_plans SET active = 1, state = 'active' WHERE planId = ?", .text(planId))
+            try database.execute("DELETE FROM playlist_additions WHERE acknowledged = 1")
             return try database.query("SELECT assetId FROM sync_assets WHERE planId = ? ORDER BY assetId", .text(planId))
                 .compactMap { $0["assetId"]?.string }
         }
@@ -150,10 +150,6 @@ final class IOSLibrarySyncStore: NSObject, SharedLogic.LibrarySyncStore, Playlis
     }
 
     // MARK: Playlist reconciliation
-
-    func pendingPlaylistMutations() async throws -> [PlaylistMutation] { [] }
-
-    func acknowledgePlaylistMutations(results: [PlaylistMutationResult]) async throws {}
 
     func stagedPlaylistArtwork(sha256: String) async throws -> StagedPlaylistArtwork? { nil }
 
@@ -291,6 +287,200 @@ final class IOSLibrarySyncStore: NSObject, SharedLogic.LibrarySyncStore, Playlis
             }
     }
 
+    @concurrent func libraryAlbums() async throws -> [LibraryAlbum] {
+        let rows = try database.query("""
+            SELECT t.albumId, t.trackId, t.title, t.artists, t.createdAt, t.discNumber, t.trackNumber, t.rawJson,
+                artwork.relativePath AS artworkPath, legacy.relativePath AS legacyArtworkPath
+            FROM sync_tracks t
+            INNER JOIN sync_plans p ON p.planId = t.planId AND p.active = 1
+            LEFT JOIN sync_assets artwork ON artwork.planId = t.planId
+                AND artwork.assetId = ('artwork:' || json_extract(t.rawJson, '$.album.artwork_key'))
+            LEFT JOIN sync_assets legacy ON legacy.planId = t.planId
+                AND legacy.assetId = json_extract(t.rawJson, '$.album.artwork_key')
+            WHERE t.albumId <> ''
+            ORDER BY t.syncOrder, t.trackId
+            """)
+        var albums: [String: AlbumProjection] = [:]
+        for (offset, row) in rows.enumerated() {
+            try Task.checkCancellation()
+            guard let albumID = row["albumId"]?.string, let trackID = row["trackId"]?.string,
+                  let title = row["title"]?.string, let artists = row["artists"]?.string else { continue }
+            let metadata = row["rawJson"]?.string.flatMap(jsonObject) ?? [:]
+            let disc = row["discNumber"]?.int ?? 0
+            let number = row["trackNumber"]?.int ?? 0
+            let track = LibraryDetailTrack(id: trackID, title: title, artists: artists, number: number,
+                                           duration: max(0, jsonInt(metadata["duration"])),
+                                           lyricsArtist: Self.lyricsArtist(artists, metadata: metadata))
+            var album = albums.removeValue(forKey: albumID) ?? AlbumProjection()
+            album.tracks.append((track, disc > 0 ? disc : .max, number > 0 ? number : .max, offset))
+
+            if let document = metadata["album"] as? [String: Any], let title = nonBlankText(document["title"]) {
+                let albumArtists = metadata["album_artists"] as? [[String: Any]] ?? []
+                let trackArtists = metadata["artists"] as? [[String: Any]] ?? []
+                let dateAdded = nonBlankText(document["created_at"]) ?? nonBlankText(row["createdAt"]?.string)
+                album.title = album.title ?? title
+                album.artist = album.artist ?? artistNames(albumArtists, key: "name") ?? artistNames(trackArtists, key: "name")
+                album.sortTitle = album.sortTitle ?? nonBlankText(document["sort_title"])
+                album.sortArtist = album.sortArtist ?? artistNames(albumArtists, key: "sort_name")
+                    ?? artistNames(trackArtists, key: "sort_name")
+                album.releaseDate = album.releaseDate ?? nonBlankText(document["release_date"])
+                album.copyright = album.copyright ?? nonBlankText(document["copyright"])
+                if let dateAdded, album.dateAdded.map({ dateAdded < $0 }) ?? true {
+                    album.dateAdded = dateAdded
+                }
+                if album.artworkURL == nil,
+                   let path = cachedPath(row["artworkPath"]?.string) ?? cachedPath(row["legacyArtworkPath"]?.string) {
+                    album.artworkURL = filesDirectory.appendingPathComponent(path)
+                }
+            }
+            albums[albumID] = album
+        }
+
+        return try albums.compactMap { id, album in
+            try Task.checkCancellation()
+            guard let title = album.title else { return nil }
+            let tracks = album.tracks.sorted {
+                ($0.disc, $0.number, $0.offset) < ($1.disc, $1.number, $1.offset)
+            }.map(\.track)
+            let artist = album.artist ?? ""
+            let year = album.releaseDate.map { String($0.prefix(4)) } ?? ""
+            return LibraryAlbum(id: id, title: title, artist: artist, sortTitle: album.sortTitle ?? title,
+                                sortArtist: album.sortArtist ?? artist,
+                                year: year.count == 4 ? Int(year) ?? 0 : 0, dateAdded: album.dateAdded ?? "",
+                                artworkURL: album.artworkURL, tracks: tracks, copyright: album.copyright)
+        }
+    }
+
+    @concurrent func libraryPlaylists() async throws -> [LibraryPlaylist] {
+        let (playlists, tracks, additions) = try database.transaction {
+            let playlists = try database.query("""
+                SELECT s.playlistId, s.name, s.trackIdsJson,
+                    COALESCE(json_extract(s.rawJson, '$.playlist.is_smart'), json_extract(s.rawJson, '$.is_smart'), 0) AS isSmart,
+                    artwork.relativePath AS artworkPath, legacy.relativePath AS legacyArtworkPath
+                FROM sync_playlists s
+                INNER JOIN sync_plans p ON p.planId = s.planId AND p.active = 1
+                LEFT JOIN sync_assets artwork ON artwork.planId = s.planId
+                    AND artwork.assetId = ('artwork:' || json_extract(s.rawJson, '$.playlist.artwork_key'))
+                LEFT JOIN sync_assets legacy ON legacy.planId = s.planId
+                    AND legacy.assetId = json_extract(s.rawJson, '$.playlist.artwork_key')
+                ORDER BY s.name COLLATE NOCASE, s.playlistId
+                """)
+            let tracks = try database.query("""
+                SELECT t.trackId, t.title, t.artists, t.rawJson,
+                    (json_extract(t.rawJson, '$.is_favorite') = 1 OR EXISTS (
+                        SELECT 1 FROM playlist_additions a WHERE a.trackId = t.trackId AND a.playlistId = ?
+                    )) AS isFavorite,
+                    artwork.relativePath AS artworkPath, legacy.relativePath AS legacyArtworkPath
+                FROM sync_tracks t
+                INNER JOIN sync_plans p ON p.planId = t.planId AND p.active = 1
+                LEFT JOIN sync_assets artwork ON artwork.planId = t.planId
+                    AND artwork.assetId = ('artwork:' || t.artworkKey)
+                LEFT JOIN sync_assets legacy ON legacy.planId = t.planId AND legacy.assetId = t.artworkKey
+                WHERE isFavorite = 1 OR t.trackId IN (SELECT trackId FROM playlist_additions) OR t.trackId IN (
+                    SELECT member.value
+                    FROM sync_playlists s
+                    INNER JOIN sync_plans p ON p.planId = s.planId AND p.active = 1
+                    JOIN json_each(s.trackIdsJson) member
+                    WHERE s.playlistId <> ?
+                )
+                ORDER BY t.syncOrder, t.trackId
+                """, .text(LibraryPlaylist.favoritesID), .text(LibraryPlaylist.favoritesID))
+            let additions = try database.query("SELECT playlistId, trackId FROM playlist_additions ORDER BY updatedAt")
+            return (playlists, tracks, additions)
+        }
+        let addedTracks = Dictionary(grouping: additions) { $0["playlistId"]?.string ?? "" }
+
+        func artworkURL(_ row: SQLiteDatabase.Row) -> URL? {
+            let path = cachedPath(row["artworkPath"]?.string) ?? cachedPath(row["legacyArtworkPath"]?.string)
+            return path.map { filesDirectory.appendingPathComponent($0) }
+        }
+
+        var tracksByID: [String: LibraryDetailTrack] = [:]
+        var favorites: [LibraryDetailTrack] = []
+        for row in tracks {
+            try Task.checkCancellation()
+            guard let id = row["trackId"]?.string, let title = row["title"]?.string,
+                  let artists = row["artists"]?.string else { continue }
+            let metadata = row["rawJson"]?.string.flatMap(jsonObject) ?? [:]
+            let track = LibraryDetailTrack(id: id, title: title, artists: artists,
+                                           duration: max(0, jsonInt(metadata["duration"])),
+                                           lyricsArtist: Self.lyricsArtist(artists, metadata: metadata),
+                                           artworkURL: artworkURL(row))
+            tracksByID[id] = track
+            if row["isFavorite"]?.int == 1 { favorites.append(track) }
+        }
+
+        let favoritesID = LibraryPlaylist.favoritesID
+        let favoritesRow = playlists.first { $0["playlistId"]?.string == favoritesID }
+        let favoritesPlaylist = LibraryPlaylist(id: favoritesID, name: "", tracks: favorites,
+                                                customArtworkURL: favoritesRow.flatMap(artworkURL))
+        let synced = try playlists.compactMap { row -> LibraryPlaylist? in
+            try Task.checkCancellation()
+            guard let id = row["playlistId"]?.string, id != favoritesID else { return nil }
+            let json = row["trackIdsJson"]?.string ?? "[]"
+            let members = (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [Any] ?? []
+            let added = (addedTracks[id] ?? []).compactMap { $0["trackId"]?.string }
+            var seen: Set<String> = []
+            let ordered = try (members.compactMap { $0 as? String } + added).compactMap { id -> LibraryDetailTrack? in
+                try Task.checkCancellation()
+                guard seen.insert(id).inserted else { return nil }
+                return tracksByID[id]
+            }
+            return LibraryPlaylist(id: id, name: row["name"]?.string ?? "", tracks: ordered,
+                                   customArtworkURL: artworkURL(row), isSmart: row["isSmart"]?.int == 1)
+        }
+        return [favoritesPlaylist] + synced
+    }
+
+    @concurrent func libraryTrackInfo(trackID: String) async throws -> LibraryTrackInfo? {
+        let rows = try database.query("""
+            SELECT t.title, t.artists, t.discNumber, t.trackNumber, t.playCount, t.rawJson,
+                COALESCE(artwork.relativePath, legacy.relativePath) AS artworkPath
+            FROM sync_tracks t
+            INNER JOIN sync_plans p ON p.planId = t.planId AND p.active = 1
+            LEFT JOIN sync_assets artwork ON artwork.planId = t.planId
+                AND artwork.assetId = ('artwork:' || t.artworkKey)
+            LEFT JOIN sync_assets legacy ON legacy.planId = t.planId AND legacy.assetId = t.artworkKey
+            WHERE t.trackId = ? LIMIT 1
+            """, .text(trackID))
+        guard let row = rows.first, let title = row["title"]?.string else { return nil }
+        let metadata = row["rawJson"]?.string.flatMap(jsonObject) ?? [:]
+        func text(_ key: String) -> String? { nonBlankText(metadata[key]) }
+        func number(_ key: String) -> Int { jsonInt(metadata[key]) }
+        let releaseDate = text("release_date")
+        let year = releaseDate.flatMap { Int($0.prefix(4)) } ?? 0
+        let duration = number("duration")
+        let disc = row["discNumber"]?.int ?? 0
+        let track = row["trackNumber"]?.int ?? 0
+        let playCount = row["playCount"]?.int ?? 0
+        let fields: [(LocalizedStringResource, LibraryTrackInfo.Value?)] = [
+            ("track_info_artist", (text("raw_artist_names") ?? nonBlankText(row["artists"]?.string)).map(LibraryTrackInfo.Value.text)),
+            ("track_info_genre", text("raw_genre_names").map(LibraryTrackInfo.Value.text)),
+            ("track_info_year", year > 0 ? .text(String(year)) : nil),
+            ("track_info_composer", text("raw_composer_names").map(LibraryTrackInfo.Value.text)),
+            ("track_info_disc", disc > 0 ? .position(disc, total: number("total_discs")) : nil),
+            ("track_info_track", track > 0 ? .position(track, total: number("total_tracks")) : nil),
+            ("track_info_play_count", playCount > 0 ? .number(playCount) : nil),
+            ("track_info_label", text("label").map(LibraryTrackInfo.Value.text)),
+            ("sort_release_date", releaseDate.map(LibraryTrackInfo.Value.text)),
+            ("sort_original_date", text("original_date").map(LibraryTrackInfo.Value.text)),
+            ("track_info_copyright", text("copyright").map(LibraryTrackInfo.Value.text)),
+            ("track_info_isrc", text("isrc").map(LibraryTrackInfo.Value.text)),
+            ("track_info_duration", duration > 0 ? .duration(duration) : nil),
+            ("track_info_format", text("format").map { .text($0.uppercased()) }),
+            ("track_info_bitrate", number("bitrate") > 0 ? .text("\(number("bitrate")) kbps") : nil),
+            ("track_info_sample_rate", number("sample_rate") > 0 ? .text("\(number("sample_rate")) Hz") : nil),
+            ("track_info_bit_depth", number("bit_depth") > 0 ? .number(number("bit_depth")) : nil),
+            ("track_info_codec", text("codec").map { .text($0.uppercased()) }),
+            ("track_info_bpm", number("bpm") > 0 ? .number(number("bpm")) : nil),
+            ("track_info_file_size", number("file_size") > 0 ? .bytes(number("file_size")) : nil),
+        ]
+        let artworkURL = cachedPath(row["artworkPath"]?.string).map { filesDirectory.appendingPathComponent($0) }
+        return LibraryTrackInfo(title: title, artworkURL: artworkURL, fields: fields.compactMap { label, value in
+            value.map { LibraryTrackInfo.Field(label: label, value: $0) }
+        })
+    }
+
     /// Track IDs in the active library snapshot.
     func activeTrackCount() throws -> Int {
         try database.query("""
@@ -321,7 +511,8 @@ final class IOSLibrarySyncStore: NSObject, SharedLogic.LibrarySyncStore, Playlis
             let owned = try database.query("SELECT relativePath FROM sync_assets WHERE relativePath IS NOT NULL")
                 .compactMap { $0["relativePath"]?.string }
             for table in ["sync_assets", "sync_tracks", "sync_playlists", "sync_documents", "sync_plans", "listening_sessions",
-                          "playback_attempts", "daily_track_listening_stats", "daily_playback_attempt_stats", "provider_lyrics"] {
+                          "playback_attempts", "daily_track_listening_stats", "daily_playback_attempt_stats", "provider_lyrics",
+                          "playlist_additions"] {
                 try database.execute("DELETE FROM \(table)")
             }
             return owned
@@ -424,14 +615,34 @@ final class IOSLibrarySyncStore: NSObject, SharedLogic.LibrarySyncStore, Playlis
                     attempts INTEGER NOT NULL, completed INTEGER NOT NULL, skipped INTEGER NOT NULL, stopped INTEGER NOT NULL,
                     listenedSeconds INTEGER NOT NULL, PRIMARY KEY(sourceDeviceId, localDate))
                 """)
-            // Every statement above is idempotent, so a version 1 mirror only gains this table.
             try database.execute("""
                 CREATE TABLE IF NOT EXISTS provider_lyrics(trackId TEXT NOT NULL PRIMARY KEY, content TEXT NOT NULL,
                     source TEXT NOT NULL, format TEXT, credit TEXT)
                 """)
+            try database.execute("""
+                CREATE TABLE IF NOT EXISTS playlist_additions(playlistId TEXT NOT NULL, trackId TEXT NOT NULL,
+                    mutationId TEXT NOT NULL UNIQUE, updatedAt INTEGER NOT NULL, acknowledged INTEGER NOT NULL DEFAULT 0,
+                    PRIMARY KEY(playlistId, trackId))
+                """)
             try database.setUserVersion(Self.schemaVersion)
         }
     }
+}
+
+private struct AlbumProjection {
+    var title: String?
+    var artist: String?
+    var sortTitle: String?
+    var sortArtist: String?
+    var releaseDate: String?
+    var dateAdded: String?
+    var artworkURL: URL?
+    var copyright: String?
+    var tracks: [(track: LibraryDetailTrack, disc: Int, number: Int, offset: Int)] = []
+}
+
+private func artistNames(_ artists: [[String: Any]], key: String) -> String? {
+    nonBlankText(artists.compactMap { nonBlankText($0[key]) }.joined(separator: ", "))
 }
 
 struct RecentlyAddedTrack: Identifiable, Sendable {
@@ -453,6 +664,7 @@ struct LibraryAnalysisProgress: Equatable {
 enum LibraryStoreError: Error {
     case invalidAsset
     case missingAssets
+    case playlistUnavailable
 }
 
 /// The catalog columns read from a desktop track document; the full document is kept as JSON.

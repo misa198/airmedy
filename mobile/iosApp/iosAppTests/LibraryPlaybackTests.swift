@@ -61,10 +61,10 @@ final class LibraryPlaybackTests: XCTestCase {
     }
 
     func testEmptyTrackSearchCommitsAfterDragging48PointsInEitherDirection() {
-        XCTAssertFalse(LibraryTrackSearchSnap.opens(offset: 5, slotHeight: 52, wasOpen: false))
-        XCTAssertTrue(LibraryTrackSearchSnap.opens(offset: 4, slotHeight: 52, wasOpen: false))
-        XCTAssertTrue(LibraryTrackSearchSnap.opens(offset: 47, slotHeight: 52, wasOpen: true))
-        XCTAssertFalse(LibraryTrackSearchSnap.opens(offset: 48, slotHeight: 52, wasOpen: true))
+        XCTAssertFalse(LibrarySearchSnap.opens(offset: 5, slotHeight: 52, wasOpen: false))
+        XCTAssertTrue(LibrarySearchSnap.opens(offset: 4, slotHeight: 52, wasOpen: false))
+        XCTAssertTrue(LibrarySearchSnap.opens(offset: 47, slotHeight: 52, wasOpen: true))
+        XCTAssertFalse(LibrarySearchSnap.opens(offset: 48, slotHeight: 52, wasOpen: true))
     }
 
     func testTrackSortReadsActiveSnapshotAndLocalPlayCounts() async throws {
@@ -81,6 +81,192 @@ final class LibraryPlaybackTests: XCTestCase {
         try store.clearAll()
         let cleared = try await store.libraryTracks()
         XCTAssertTrue(cleared.isEmpty)
+    }
+
+    func testAlbumAdditionsPersistInOrderAndFollowReconciliationResults() async throws {
+        try store.database.execute("""
+            INSERT INTO sync_playlists VALUES
+                ('plan', 'mix', 'Mix', '["t2"]', '{}'),
+                ('plan', 'smart', 'Smart', '[]', '{"playlist":{"is_smart":true}}')
+            """)
+        try store.database.execute("UPDATE sync_tracks SET rawJson = '{\"is_favorite\":true}' WHERE trackId = 't2'")
+
+        try await store.addTracksToPlaylist(["t2", "t3", "t1", "t3", "missing"], playlistID: "mix")
+        try await store.addTracksToPlaylist(["t1", "t2"], playlistID: LibraryPlaylist.favoritesID)
+        do {
+            try await store.addTracksToPlaylist(["t1"], playlistID: "smart")
+            XCTFail("Smart playlists are read-only")
+        } catch LibraryStoreError.playlistUnavailable {}
+
+        let reopened = try IOSLibrarySyncStore(filesDirectory: directory)
+        let pending = try await reopened.pendingPlaylistMutations()
+        XCTAssertEqual(pending.map(\.playlistId), ["mix", "mix", LibraryPlaylist.favoritesID])
+        XCTAssertEqual(pending.compactMap(\.payload.trackId), ["t3", "t1", "t1"])
+        XCTAssertEqual(pending.map(\.operation), [.addTrack, .addTrack, .setFavorite])
+        var playlists = try await reopened.libraryPlaylists()
+        XCTAssertEqual(playlists.first { $0.id == "mix" }?.trackIDs, ["t2", "t3", "t1"])
+        XCTAssertEqual(Set(playlists.first?.trackIDs ?? []), ["t1", "t2"])
+        XCTAssertEqual(playlists.first { $0.id == "smart" }?.isSmart, true)
+
+        let first = try XCTUnwrap(pending.first)
+        let second = try XCTUnwrap(pending.dropFirst().first)
+        try await reopened.acknowledgePlaylistMutations(results: [
+            PlaylistMutationResult(mutationId: first.mutationId, status: .applied),
+            PlaylistMutationResult(mutationId: second.mutationId, status: .rejected)
+        ])
+        let remaining = try await reopened.pendingPlaylistMutations()
+        XCTAssertEqual(remaining.map(\.mutationId), pending.suffix(1).map(\.mutationId))
+        playlists = try await reopened.libraryPlaylists()
+        XCTAssertEqual(playlists.first { $0.id == "mix" }?.trackIDs, ["t2", "t3"])
+
+        _ = try await reopened.activate(planId: "plan")
+        playlists = try await reopened.libraryPlaylists()
+        XCTAssertEqual(playlists.first { $0.id == "mix" }?.trackIDs, ["t2"])
+        XCTAssertEqual(Set(playlists.first?.trackIDs ?? []), ["t1", "t2"])
+        try reopened.clearAll()
+        let cleared = try await reopened.pendingPlaylistMutations()
+        XCTAssertTrue(cleared.isEmpty)
+    }
+
+    func testPlaylistsKeepSyncedOrderAndDeriveFavoritesFromActiveTracks() async throws {
+        let database = store.database
+        try database.execute("INSERT INTO sync_plans VALUES('staging', 'desk', '{}', 'staging', 0)")
+        try database.execute("""
+            UPDATE sync_tracks SET planId = 'staging', rawJson = '{"is_favorite":true}' WHERE trackId = 't3'
+            """)
+        try database.execute("""
+            UPDATE sync_tracks SET rawJson = '{"is_favorite":true,"duration":37}', syncOrder = 2, artworkKey = 'song'
+            WHERE trackId = 't1'
+            """)
+        try database.execute("""
+            UPDATE sync_tracks SET rawJson = '{"is_favorite":true,"duration":-9}', syncOrder = 1
+            WHERE trackId = 't2'
+            """)
+        try database.execute("""
+            INSERT INTO sync_playlists VALUES
+                ('plan', 'favorites', 'Favorites', '["t3"]', '{"playlist":{"artwork_key":"cover"}}'),
+                ('plan', 'mix', 'Mix', '["t1","t3","missing","t2","t1"]', '{}'),
+                ('plan', 'empty', 'Empty', '[]', '{}'),
+                ('staging', 'hidden', 'Hidden', '["t3"]', '{}')
+            """)
+        let playlistCover = directory.appendingPathComponent("\(IOSLibrarySyncStore.assetsDirectory)/cover")
+        let trackCover = directory.appendingPathComponent("\(IOSLibrarySyncStore.assetsDirectory)/song")
+        for (key, url) in [("cover", playlistCover), ("song", trackCover)] {
+            let relative = "\(IOSLibrarySyncStore.assetsDirectory)/\(key)"
+            try Data([0]).write(to: url)
+            try database.execute("INSERT INTO sync_assets VALUES('plan', ?, 'artwork', ?, 1, ?)",
+                                 .text("artwork:\(key)"), .text(key), .text(relative))
+        }
+
+        let playlists = try await store.libraryPlaylists()
+        XCTAssertEqual(playlists.map(\.id), ["favorites", "empty", "mix"])
+        let favorites = try XCTUnwrap(playlists.first)
+        XCTAssertEqual(favorites.trackIDs, ["t2", "t1"])
+        XCTAssertEqual(favorites.artworkURLs, [playlistCover])
+        XCTAssertEqual(playlists.first { $0.id == "empty" }?.trackIDs, [])
+        let mix = try XCTUnwrap(playlists.last)
+        XCTAssertEqual(mix.trackIDs, ["t1", "t2"])
+        XCTAssertEqual(mix.duration, 37)
+        XCTAssertEqual(mix.artworkURLs, [trackCover])
+
+        try store.clearAll()
+        let cleared = try await store.libraryPlaylists()
+        XCTAssertEqual(cleared.map(\.id), ["favorites"])
+        XCTAssertTrue(cleared.first?.tracks.isEmpty == true)
+    }
+
+    func testAlbumsUseActiveSnapshotMetadataAndDiscOrder() async throws {
+        try store.database.execute("INSERT INTO sync_plans VALUES('staging', 'desk', '{}', 'staging', 0)")
+        try store.database.execute("UPDATE sync_tracks SET planId = 'staging' WHERE trackId = 't3'")
+        try store.database.execute("""
+            UPDATE sync_tracks SET rawJson = ?, discNumber = 0, createdAt = '2020-05-02' WHERE trackId = 't1'
+            """, .text(#"{"album":{"id":"al1","title":"Đi xa","release_date":"2018-02","copyright":"© 2018 Label"},"duration":-9}"#))
+        try store.database.execute("""
+            UPDATE sync_tracks SET rawJson = ?, trackNumber = 8, createdAt = '2020-05-01' WHERE trackId = 't2'
+            """, .text("""
+            {"album":{"id":"al1","title":"Đi xa","sort_title":"Đi xa","artwork_key":"cover"},
+             "album_artists":[{"name":"Ngô Lan Hương","sort_name":"Hương"}],
+             "artists":[{"name":"Earth, Wind & Fire"},{"name":"Guest"}],"duration":"283"}
+            """))
+        try store.database.execute("UPDATE sync_tracks SET trackNumber = 0, artists = 'Artist, Guest' WHERE trackId = 't1'")
+        try store.database.execute("""
+            UPDATE sync_tracks SET rawJson = '{"album":{"id":"al2","title":"Staged"}}' WHERE trackId = 't3'
+            """)
+        let relative = "\(IOSLibrarySyncStore.assetsDirectory)/cover"
+        try Data([0]).write(to: directory.appendingPathComponent(relative))
+        try store.database.execute("""
+            INSERT INTO sync_assets VALUES('plan', 'artwork:cover', 'artwork', 'cover', 1, ?)
+            """, .text(relative))
+
+        let albums = try await store.libraryAlbums()
+        XCTAssertEqual(albums.map(\.id), ["al1"])
+        let album = try XCTUnwrap(albums.first)
+        XCTAssertEqual(album.title, "Đi xa")
+        XCTAssertEqual(album.artist, "Ngô Lan Hương")
+        XCTAssertEqual(album.sortArtist, "Hương")
+        XCTAssertEqual(album.year, 2018)
+        XCTAssertEqual(album.dateAdded, "2020-05-01")
+        XCTAssertEqual(album.artworkURL, directory.appendingPathComponent(relative))
+        XCTAssertEqual(album.tracks.map(\.id), ["t2", "t1"])
+        XCTAssertEqual(album.copyright, "© 2018 Label")
+        XCTAssertEqual(album.duration, 283)
+        XCTAssertEqual(album.tracks.map(\.lyricsArtist), ["Earth, Wind & Fire", "Artist"])
+        XCTAssertEqual(album.tracks.enumerated().map { $0.element.displayNumber(at: $0.offset) }, [8, 2])
+
+        try store.clearAll()
+        let cleared = try await store.libraryAlbums()
+        XCTAssertTrue(cleared.isEmpty)
+    }
+
+    func testAlbumDurationUsesHoursOnlyWhenNeeded() {
+        let locale = Locale(identifier: "en_US")
+        XCTAssertEqual(LibraryAlbum.durationText(0, locale: locale), "0:00")
+        XCTAssertEqual(LibraryAlbum.durationText(283, locale: locale), "4:43")
+        XCTAssertEqual(LibraryAlbum.durationText(3600, locale: locale), "1:00:00")
+    }
+
+    func testTrackInfoReadsActiveMetadataWithoutRequiringAudio() async throws {
+        try store.database.execute("""
+            UPDATE sync_tracks SET rawJson = ?, playCount = 3 WHERE trackId = 't3'
+            """, .text(#"{"duration":283,"format":"flac","copyright":"© Label"}"#))
+        let loaded = try await store.libraryTrackInfo(trackID: "t3")
+        let info = try XCTUnwrap(loaded)
+        XCTAssertEqual(info.title, "Song t3")
+        XCTAssertTrue(info.fields.contains { $0.value == .duration(283) })
+        XCTAssertTrue(info.fields.contains { $0.value == .text("FLAC") })
+        XCTAssertTrue(info.fields.contains { $0.value == .text("© Label") })
+        XCTAssertTrue(info.fields.contains { $0.value == .number(3) })
+
+        try store.database.execute("UPDATE sync_plans SET active = 0")
+        let inactive = try await store.libraryTrackInfo(trackID: "t3")
+        XCTAssertNil(inactive)
+    }
+
+    func testAlbumResultsFilterAndIndexTheDisplayedOrder() async throws {
+        let albums = [
+            LibraryAlbum(id: "number", title: "99 Songs", artist: "Another Artist", sortTitle: "99 Songs",
+                         sortArtist: "Another Artist", year: 2024, dateAdded: "2025", artworkURL: nil,
+                         tracks: [.init(id: "t3", title: "Song 3", artists: "Another Artist")]),
+            LibraryAlbum(id: "letter", title: "Đi xa", artist: "Ngô Lan Hương", sortTitle: "Đi xa",
+                         sortArtist: "Hương", year: 2018, dateAdded: "2026", artworkURL: nil,
+                         tracks: [.init(id: "t2", title: "Song 2", artists: "Ngô Lan Hương"),
+                                  .init(id: "t1", title: "Song 1", artists: "Ngô Lan Hương")])
+        ]
+
+        let byName = try await LibraryAlbumResults.make(from: albums, query: "", sort: .name, ascending: true)
+        XCTAssertEqual(byName.trackIDs, ["t2", "t1", "t3"])
+        XCTAssertEqual(byName.indexEntries(columns: 1).map(\.label), ["D", "#"])
+        XCTAssertEqual(byName.indexEntries(columns: 1).map(\.targetID), ["letter", "number"])
+        XCTAssertEqual(byName.indexEntries(columns: 2).map(\.targetID), ["letter", "letter"])
+
+        let byArtist = try await LibraryAlbumResults.make(from: albums, query: "ngo lan huong", sort: .artist,
+                                                          ascending: true)
+        XCTAssertEqual(byArtist.trackIDs, ["t2", "t1"])
+        XCTAssertEqual(byArtist.indexEntries(columns: 2).map(\.label), ["H"])
+
+        let byYear = try await LibraryAlbumResults.make(from: albums, query: "", sort: .year, ascending: false)
+        XCTAssertEqual(byYear.trackIDs, ["t3", "t2", "t1"])
+        XCTAssertTrue(byYear.indexEntries(columns: 2).isEmpty)
     }
 
     func testLastFmUsesFirstStructuredArtistWithoutSplittingItsName() throws {

@@ -73,10 +73,10 @@ struct LibraryTrackResults: Sendable {
 
     @concurrent static func make(from tracks: [LibraryTrack], query: String, sort: LibraryTrackSort,
                                 ascending: Bool) async throws -> Self {
-        let query = normalized(query.trimmingCharacters(in: .whitespacesAndNewlines))
+        let query = LibraryText.normalized(query.trimmingCharacters(in: .whitespacesAndNewlines))
         let matches = try tracks.filter {
             try Task.checkCancellation()
-            return query.isEmpty || normalized($0.title).contains(query) || normalized($0.artists).contains(query)
+            return query.isEmpty || LibraryText.normalized($0.title).contains(query) || LibraryText.normalized($0.artists).contains(query)
         }
         let order: SortOrder = ascending ? .forward : .reverse
         let tieBreak = sort == .name ? LibraryTrackSort.artist : .name
@@ -88,8 +88,7 @@ struct LibraryTrackResults: Sendable {
         if sort == .name || sort == .artist {
             let groups = Dictionary(grouping: sorted) { track in
                 let name = sort == .name ? track.sortTitle : track.sortArtists
-                let initial = normalized(name).prefix(1).uppercased()
-                return initial.count == 1 && ("A"..."Z").contains(initial) ? initial : "#"
+                return LibraryText.indexLabel(name)
             }
             let labels = groups.keys.filter { $0 != "#" }.sorted() + (groups["#"] == nil ? [] : ["#"])
             sections = (ascending ? labels : Array(labels.reversed())).map { Section(label: $0, tracks: groups[$0, default: []]) }
@@ -97,10 +96,5 @@ struct LibraryTrackResults: Sendable {
             sections = sorted.isEmpty ? [] : [Section(label: nil, tracks: sorted)]
         }
         return Self(sections: sections, trackIDs: sections.flatMap { $0.tracks.map(\.id) })
-    }
-
-    private static func normalized(_ text: String) -> String {
-        text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US_POSIX"))
-            .replacingOccurrences(of: "đ", with: "d")
     }
 }

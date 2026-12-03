@@ -5,6 +5,7 @@ struct ArtworkCard: View {
     var maxPixelSize = 512
     var cornerRadius: CGFloat = 10
     var placeholderSize: CGFloat = 36
+    var placeholderSymbol = "music.note"
     var retainsArtworkWhileLoading = false
     var replacementAnimation: Animation? = nil
     var onResolved: ((URL) -> Void)? = nil
@@ -20,7 +21,7 @@ struct ArtworkCard: View {
                 LocalArtworkImage(url: url, maxPixelSize: maxPixelSize,
                                   retainsArtworkWhileLoading: retainsArtworkWhileLoading,
                                   replacementAnimation: replacementAnimation, onResolved: onResolved) {
-                    Image(systemName: "music.note")
+                    Image(systemName: placeholderSymbol)
                         .font(.system(size: placeholderSize))
                         .foregroundStyle(colors.textMuted)
                 }

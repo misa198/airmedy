@@ -30,6 +30,7 @@ final class SyncModel {
     private(set) var lastSyncedAt: Date?
     private(set) var libraryAnalysis = LibraryAnalysisProgress()
     private(set) var libraryRevision = 0
+    private(set) var playlistRevision = 0
     /// The library mirror could not be opened; pairing still works but transfers fail.
     private(set) var storageUnavailable = false
 
@@ -169,6 +170,25 @@ final class SyncModel {
     func libraryTracks() async throws -> [LibraryTrack] {
         guard let store else { return [] }
         return try await store.libraryTracks()
+    }
+
+    func libraryAlbums() async throws -> [LibraryAlbum] {
+        guard let store else { return [] }
+        return try await store.libraryAlbums()
+    }
+
+    func libraryPlaylists() async throws -> [LibraryPlaylist] {
+        try await store?.libraryPlaylists() ?? []
+    }
+
+    func addTracksToPlaylist(_ trackIDs: [String], playlistID: String) async throws {
+        guard let store else { throw LibraryStoreError.playlistUnavailable }
+        try await store.addTracksToPlaylist(trackIDs, playlistID: playlistID)
+        playlistRevision += 1
+    }
+
+    func libraryTrackInfo(trackID: String) async throws -> LibraryTrackInfo? {
+        try await store?.libraryTrackInfo(trackID: trackID)
     }
 
     // MARK: Lifecycle triggers
@@ -401,7 +421,9 @@ final class SyncModel {
                 transport: IOSPlaylistReconciliationTransport(identity: identity, listening: store),
                 publisher: MQTTPayloadPublisher { payload in try await session.publish(topic: resultTopic, payload: payload) })
             let outcome = try? await coordinator.handle(payload: payload, desktop: desktop)
-            if !(outcome is PlaylistReconciliationOutcomeCompleted) {
+            if let completed = outcome as? PlaylistReconciliationOutcomeCompleted {
+                if !completed.results.isEmpty { playlistRevision += 1 }
+            } else {
                 // The desktop abandons Sync without a reconciliation result; no plan will follow.
                 Log.sync.notice("Playlist reconciliation did not complete: \(outcome.map { String(describing: $0) } ?? "error")")
                 stopAwaitingPlan()

@@ -45,9 +45,9 @@ bar throughout, with a pinned large title at its root. Pushed pages use the
 system navigation bar.
 
 The iOS Library tab opens a plain list with Search, Artists, Albums,
-Tracks, Genres, Composers, and Playlists. Tracks opens the synced track list on
-the Library tab's navigation stack. The other links open placeholders. Recently
-Added appears below these links when the active library snapshot contains tracks.
+Tracks, Genres, Composers, and Playlists. Albums, Tracks, and Playlists browse
+the synced library on the Library tab's navigation stack. Recently Added
+appears below these links when the active library snapshot contains tracks.
 See the [iOS Library UI contract](catalog/ios-library/README.md).
 
 iOS plays synced tracks with AVAudioEngine and SFBAudioEngine 0.14.0 (a Swift

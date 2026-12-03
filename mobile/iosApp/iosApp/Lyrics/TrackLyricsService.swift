@@ -165,24 +165,31 @@ extension IOSLibrarySyncStore: LyricsLibrary {
 
     /// Android `trackLyricsQuery`: the first credited artist, the ISRC and the whole-second duration.
     static func lyricsQuery(title: String, artists: String, album: String, metadata: [String: Any]?) -> LyricsPluginQuery {
-        func text(_ value: Any?) -> String {
-            switch value {
-            case let string as String: string
-            case let number as NSNumber: number.stringValue
-            default: ""
-            }
-        }
-        let firstArtist = ((metadata?["artists"] as? [Any])?.first as? [String: Any]).map { text($0["name"]) } ?? ""
-        let fallbackArtist = artists.split(separator: ",", maxSplits: 1, omittingEmptySubsequences: false).first
-            .map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
-        let duration = Double(text(metadata?["duration"])).flatMap { $0.isFinite && $0 >= 0 ? Int32(min($0, Double(Int32.max))) : nil } ?? 0
+        let duration = Double(lyricsMetadataText(metadata?["duration"]))
+            .flatMap { $0.isFinite && $0 >= 0 ? Int32(min($0, Double(Int32.max))) : nil } ?? 0
         return LyricsPluginQuery(
             title: title,
-            artist: firstArtist.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? fallbackArtist : firstArtist,
+            artist: lyricsArtist(artists, metadata: metadata),
             album: album,
-            isrc: text(metadata?["isrc"]).trimmingCharacters(in: .whitespacesAndNewlines),
+            isrc: lyricsMetadataText(metadata?["isrc"]).trimmingCharacters(in: .whitespacesAndNewlines),
             durationSeconds: duration
         )
+    }
+
+    static func lyricsArtist(_ artists: String, metadata: [String: Any]?) -> String {
+        let firstArtist = (metadata?["artists"] as? [Any])?.first as? [String: Any]
+        let name = lyricsMetadataText(firstArtist?["name"])
+        if !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return name }
+        return artists.split(separator: ",", maxSplits: 1, omittingEmptySubsequences: false).first
+            .map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
+    }
+
+    private static func lyricsMetadataText(_ value: Any?) -> String {
+        switch value {
+        case let string as String: string
+        case let number as NSNumber: number.stringValue
+        default: ""
+        }
     }
 }
 
