@@ -3,6 +3,7 @@ package me.misa198.airmedy
 import me.misa198.airmedy.update.AppUpdateViewModel
 import me.misa198.airmedy.update.CheckForAppUpdate
 import me.misa198.airmedy.update.GitHubAppReleaseSource
+import me.misa198.airmedy.update.ReleaseChannel
 import me.misa198.airmedy.update.UpdateNoticePreferences
 
 import androidx.window.layout.WindowInfoTracker
@@ -123,6 +124,7 @@ class MainActivity : ComponentActivity() {
             CheckForAppUpdate(
                 GitHubAppReleaseSource(),
                 UpdateNoticePreferences(applicationContext),
+                ReleaseChannel.Android,
             ),
             BuildConfig.VERSION_NAME,
             { error -> android.util.Log.w("AirmedyUpdate", "Update check failed", error) },

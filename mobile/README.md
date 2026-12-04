@@ -283,7 +283,9 @@ bump both, run `bash scripts/bump-ios-version.sh 1.0.1`; it accepts only `X.Y.Z`
 and increments the build number by one. The iOS Tag workflow commits the bump
 to `master`, creates an `ios-vX.Y.Z` tag, and dispatches iOS Release, which
 publishes the IPA and `SHA256SUMS` as a prerelease. iOS release notes link to
-`iosApp/CHANGELOG.md`. Android update notices ignore `ios-v` tags.
+`iosApp/CHANGELOG.md`. Android update notices ignore `ios-v` tags. iOS Release
+builds announce a newer `ios-v` release once per version; see the
+[iOS update notice contract](catalog/ios-update/README.md).
 
 ### Android update notices
 
@@ -298,7 +300,8 @@ blocking startup and can be retried at the next app session.
 The shared `CheckForAppUpdate` use case owns version comparisons and eligibility;
 Android owns HTTP, Preferences DataStore, ViewModel state and Compose UI.
 The **Bump Landing Download Version** workflow updates `android.tag` in the
-[release manifest](../releases/latest-release.json) after the new APK is published.
+[release manifest](../releases/latest-release.json) after the new APK is published,
+and `ios.tag` when `ios` is selected after the new IPA is published.
 Android 1.x builds ignore the new tag because they expect the `mobile-v` prefix.
 
 ### FFmpeg player build

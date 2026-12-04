@@ -816,9 +816,10 @@ struct FullScreenPlayerView: View {
         } label: {
             let bounceCurve = UnitCurve.bezier(startControlPoint: UnitPoint(x: 0.4, y: 0),
                                                endControlPoint: UnitPoint(x: 0.2, y: 1))
+            let bounces = isFavorite && !reduceMotion
             circleButtonLabel(isFavorite ? "star.fill" : "star", alignment: .trailing)
                 .keyframeAnimator(initialValue: CGFloat(1), trigger: favoriteBounce) { label, scale in
-                    label.scaleEffect(isFavorite && !reduceMotion ? scale : 1)
+                    label.scaleEffect(bounces ? scale : 1)
                 } keyframes: { _ in
                     MoveKeyframe(1)
                     LinearKeyframe(1.14, duration: 0.12, timingCurve: bounceCurve)

@@ -24,6 +24,11 @@ on:
         required: false
         type: boolean
         default: false
+      ios:
+        description: Publish the iOS update notice
+        required: false
+        type: boolean
+        default: false
 
 concurrency:
   group: landing-download-version
@@ -44,13 +49,14 @@ jobs:
       - name: Test download publication logic
         run: node --test scripts/publish-download-versions.test.cjs
 
-      - name: Publish appcast and Android download version
+      - name: Publish appcast and app update versions
         uses: actions/github-script@v7
         env:
           UPDATE_DESKTOP: ${{ inputs.desktop }}
           MACOS_VERSION: ${{ inputs.macos_version }}
           MACOS_RELEASE_NOTES: ${{ inputs.macos_release_notes }}
           UPDATE_MOBILE: ${{ inputs.mobile }}
+          UPDATE_IOS: ${{ inputs.ios }}
         with:
           script: |
             const publish = require('./scripts/publish-download-versions.cjs')
@@ -61,4 +67,5 @@ jobs:
               macosVersion: process.env.MACOS_VERSION,
               macosReleaseNotes: process.env.MACOS_RELEASE_NOTES,
               mobile: process.env.UPDATE_MOBILE === 'true',
+              ios: process.env.UPDATE_IOS === 'true',
             })

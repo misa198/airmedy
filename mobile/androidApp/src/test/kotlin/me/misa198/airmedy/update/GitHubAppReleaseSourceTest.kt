@@ -13,8 +13,8 @@ class GitHubAppReleaseSourceTest {
                 """{"desktop":{"tag":"v9.0.0"},"android":{"tag":"android-v1.10.0"}}"""
             } else release()
         }
-        val tag = source.latestAndroidTag()
-        val update = source.androidRelease(tag)!!
+        val tag = source.latestTag()
+        val update = source.publishedRelease(tag)!!
         assertEquals("1.10.0", update.version)
         assertEquals("New features", update.notes)
         assertEquals("https://github.com/misa198/airmedy/releases/tag/android-v1.10.0", update.releaseUrl)
@@ -23,7 +23,7 @@ class GitHubAppReleaseSourceTest {
 
     @Test fun acceptsPrereleasesAndEmptyNotes() = runTest {
         val source = GitHubAppReleaseSource { release().replace("\"New features\"", "null") }
-        assertEquals("", source.androidRelease("android-v1.10.0")!!.notes)
+        assertEquals("", source.publishedRelease("android-v1.10.0")!!.notes)
     }
 
     @Test fun rejectsDraftsMissingApksUnpublishedAndMismatchedTags() = runTest {
@@ -34,7 +34,7 @@ class GitHubAppReleaseSourceTest {
             release().replace("\"2026-10-31T00:00:00Z\"", "null"),
             release().replace("android-v1.10.0", "android-v1.9.0"),
         )) {
-            assertNull(GitHubAppReleaseSource { body }.androidRelease("android-v1.10.0"))
+            assertNull(GitHubAppReleaseSource { body }.publishedRelease("android-v1.10.0"))
         }
     }
 
@@ -44,7 +44,7 @@ class GitHubAppReleaseSourceTest {
             GitHubAppReleaseSource { throw java.io.IOException("HTTP 403") },
         )) {
             try {
-                source.latestAndroidTag()
+                source.latestTag()
                 fail("Expected failure")
             } catch (_: Exception) { }
         }

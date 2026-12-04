@@ -196,6 +196,8 @@ struct LibraryMenuButton: UIViewRepresentable {
         let button = UIButton(type: .custom)
         button.backgroundColor = .clear
         button.showsMenuAsPrimaryAction = true
+        // Keep the declared order when the menu opens upward, matching the long-press context menus.
+        button.preferredMenuElementOrder = .fixed
         let coordinator = context.coordinator
         button.menu = UIMenu(children: [UIDeferredMenuElement.uncached { [weak coordinator] completion in
             guard let coordinator else { completion([]); return }

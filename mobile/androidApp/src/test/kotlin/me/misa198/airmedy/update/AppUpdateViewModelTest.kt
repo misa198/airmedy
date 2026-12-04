@@ -65,9 +65,9 @@ class AppUpdateViewModelTest {
 
     private fun checker(store: Notices, tag: suspend () -> String = { "android-v2.0.0" }) =
         CheckForAppUpdate(object : AppReleaseSource {
-            override suspend fun latestAndroidTag() = tag()
-            override suspend fun androidRelease(tag: String) = AppUpdate("2.0.0", "Notes", "https://github.com/release")
-        }, store)
+            override suspend fun latestTag() = tag()
+            override suspend fun publishedRelease(tag: String) = AppUpdate("2.0.0", "Notes", "https://github.com/release")
+        }, store, ReleaseChannel.Android)
 
     private class Notices : UpdateNoticeStore {
         val shown = mutableSetOf<String>()

@@ -1,8 +1,8 @@
 // Runs inside actions/github-script; all reads use the same branch snapshot.
 const { updateAppcast } = require('./macos-appcast.cjs')
 
-module.exports = async function publishDownloadVersions({ github, context, desktop, macosVersion, macosReleaseNotes, mobile }) {
-  if (!desktop && !mobile) throw new Error('Select desktop or mobile')
+module.exports = async function publishDownloadVersions({ github, context, desktop, macosVersion, macosReleaseNotes, mobile, ios }) {
+  if (!desktop && !mobile && !ios) throw new Error('Select desktop, mobile or ios')
   const { owner, repo } = context.repo
   const api = github.rest
   const configPath = 'public/static/config.json'
@@ -44,6 +44,28 @@ module.exports = async function publishDownloadVersions({ github, context, deskt
       if (manifest.android?.tag !== tag) {
         manifest.android = { ...manifest.android, tag }
         files.push([manifestPath, `${JSON.stringify(manifest, null, 2)}\n`])
+      }
+    }
+    if (ios) {
+      const source = await read('mobile/iosApp/Configuration/Config.xcconfig')
+      const version = source.match(/^MARKETING_VERSION=(\d+\.\d+\.\d+)\s*$/m)?.[1]
+      if (!version) throw new Error('Missing iOS version')
+      const tag = `ios-v${version}`
+      // iOS releases are published as prereleases; installed apps still read them by tag.
+      const { data: release } = await api.repos.getReleaseByTag({ owner, repo, tag })
+      if (release.draft || !release.published_at || release.tag_name !== tag) {
+        throw new Error(`Release is not published: ${tag}`)
+      }
+      if (!release.assets.some(asset => asset.state === 'uploaded' && asset.name.endsWith('.ipa'))) {
+        throw new Error(`Release has no uploaded IPA: ${tag}`)
+      }
+      const pending = files.find(([path]) => path === manifestPath)
+      const manifest = JSON.parse(pending ? pending[1] : await read(manifestPath))
+      if (manifest.ios?.tag !== tag) {
+        manifest.ios = { ...manifest.ios, tag }
+        const content = `${JSON.stringify(manifest, null, 2)}\n`
+        if (pending) pending[1] = content
+        else files.push([manifestPath, content])
       }
     }
     if (!files.length) return

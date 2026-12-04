@@ -14,15 +14,15 @@ internal class GitHubAppReleaseSource(
 ) : AppReleaseSource {
     private val json = Json { ignoreUnknownKeys = true }
 
-    override suspend fun latestAndroidTag(): String =
+    override suspend fun latestTag(): String =
         json.decodeFromString<ReleaseManifest>(fetch(ManifestUrl)).android.tag
 
-    override suspend fun androidRelease(tag: String): AppUpdate? {
-        require(tag.startsWith("android-v") && AppVersion.parse(tag.removePrefix("android-v")) != null)
+    override suspend fun publishedRelease(tag: String): AppUpdate? {
+        val version = requireNotNull(ReleaseChannel.Android.versionOf(tag))
         val release = json.decodeFromString<GitHubRelease>(fetch("$ReleasesUrl/$tag"))
         if (release.tag != tag || release.draft || release.publishedAt.isNullOrBlank()) return null
         if (release.assets.none { it.state == "uploaded" && it.name.endsWith(".apk") }) return null
-        return AppUpdate(tag.removePrefix("android-v"), release.body.orEmpty(), "https://github.com/misa198/airmedy/releases/tag/$tag")
+        return AppUpdate(version, release.body.orEmpty(), "https://github.com/misa198/airmedy/releases/tag/$tag")
     }
 
     companion object {

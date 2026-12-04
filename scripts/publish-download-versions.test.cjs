@@ -22,6 +22,7 @@ function fixture() {
       'releases/latest-release.json': JSON.stringify({ desktop: { tag: 'v1.0.0' }, android: { tag: 'mobile-v1.0.0' } }),
       [appcastPath]: seedAppcast,
       'mobile/androidApp/build.gradle.kts': '    versionName = "2.0.0"\n',
+      'mobile/iosApp/Configuration/Config.xcconfig': 'CURRENT_PROJECT_VERSION=3\nMARKETING_VERSION=1.1.0\n',
     },
     metadata: ['x86_64', 'arm64'].map((arch, index) => ({
       arch, version: '2.0.0', build: '10', minimumSystemVersion: '26.0.0',
@@ -45,11 +46,13 @@ function fixture() {
             digest: `sha256:${(state.invalid === 'digest' ? 'c' : 'a').repeat(64)}` },
           { name: 'Airmedy-2.0.0-arm64.dmg', state: 'uploaded', size: 901, digest: `sha256:${'b'.repeat(64)}` },
           { name: 'sparkle-update.json', id: 123, state: 'uploaded', size: 600 },
-        ] : [{ name: 'app.apk', state: 'uploaded' }]
+        ] : tag.startsWith('ios-') ? [{ name: 'Airmedy-ios-unsigned.ipa', state: 'uploaded' }]
+          : [{ name: 'app.apk', state: 'uploaded' }]
         return { data: { tag_name: tag, draft: state.invalid === 'draft', prerelease: state.invalid === 'prerelease',
           published_at: '2026-10-31', body: '## Fixes\n\n- Improve **playback** & pairing',
           assets: tag.startsWith('macos-') ? (state.invalid === 'dmg' ? assets.slice(1) : assets)
-            : (state.invalid === 'apk' ? [] : assets) } }
+            : tag.startsWith('ios-') ? (state.invalid === 'ipa' ? [] : assets)
+              : (state.invalid === 'apk' ? [] : assets) } }
       },
       getReleaseAsset: async ({ asset_id, headers }) => {
         assert.equal(asset_id, 123)
@@ -122,6 +125,33 @@ for (const options of [{ desktop: true }, { mobile: true }, { desktop: true, mob
     }
     await run(options)
     assert.equal(state.commits.length, 1, 'unchanged values must not create a commit')
+  })
+}
+
+for (const options of [{ ios: true }, { mobile: true, ios: true }]) {
+  test(`publishes the iOS tag in the shared manifest: ${JSON.stringify(options)}`, async () => {
+    const { state, run } = fixture()
+    state.invalid = 'prerelease'
+    await run(options)
+    assert.equal(state.commits.length, 1)
+    assert.equal(state.tree.filter(entry => entry.path === 'releases/latest-release.json').length, 1)
+    const manifest = JSON.parse(state.files['releases/latest-release.json'])
+    assert.equal(manifest.ios.tag, 'ios-v1.1.0')
+    assert.equal(manifest.android.tag, options.mobile ? 'android-v2.0.0' : 'mobile-v1.0.0')
+    assert.equal(manifest.desktop.tag, 'v1.0.0')
+    await run(options)
+    assert.equal(state.commits.length, 1, 'unchanged values must not create a commit')
+  })
+}
+
+for (const invalid of ['missing', 'draft', 'ipa']) {
+  test(`does not publish an invalid iOS release: ${invalid}`, async () => {
+    const { state, run } = fixture()
+    state.invalid = invalid
+    const before = { ...state.files }
+    await assert.rejects(run({ ios: true }), /Release (is not published|has no uploaded IPA)|Not found/)
+    assert.equal(state.commits.length, 0)
+    assert.deepEqual(state.files, before)
   })
 }
 
@@ -231,5 +261,5 @@ test('requires a plain macOS version when macOS is selected', async () => {
 
 test('requires a platform selection', async () => {
   const { run } = fixture()
-  await assert.rejects(run({}), /Select desktop or mobile/)
+  await assert.rejects(run({}), /Select desktop, mobile or ios/)
 })

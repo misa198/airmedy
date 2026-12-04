@@ -380,7 +380,7 @@ struct LyricsCreditText: View {
         }
     }
 
-    static func parse(_ markdown: String) -> AttributedString? {
+    nonisolated static func parse(_ markdown: String) -> AttributedString? {
         let text = markdown.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return nil }
         // Foundation loses image attributes inside links; strip inline images before parsing.

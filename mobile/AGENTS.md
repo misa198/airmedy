@@ -66,8 +66,10 @@ and root `scripts/`, mobile builds must not reference macOS packages or resource
 `catalog/ios-lyrics-plugins/README.md`.
 
 Update notices use the shared `AppReleaseSource` and `UpdateNoticeStore` ports
-and `CheckForAppUpdate` use case. Android owns GitHub HTTP access, DataStore
-history and presentation; do not move those effects into common logic. The
+and `CheckForAppUpdate` use case, scoped by `ReleaseChannel` (`android-v` or
+`ios-v` tags). Android owns GitHub HTTP access, DataStore history and
+presentation; iOS owns its Swift adapters, `UserDefaults` history and sheet (see
+`catalog/ios-update/README.md`). Do not move those effects into common logic. The
 public manifest and its publishing contract are documented in `../releases/README.md`.
 
 ## Mobile UI philosophy

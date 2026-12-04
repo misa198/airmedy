@@ -22,6 +22,17 @@ struct iOSApp: App {
                 .environment(dependencies.lyrics)
                 .airmedyTheme(themePreferences.themeMode)
                 .task { await dependencies.lastFm.restore() }
+                .task {
+                    // Like Android's dev flavor, local Debug builds do not announce releases.
+                    #if !DEBUG
+                    dependencies.appUpdate.checkOnce()
+                    #endif
+                }
+                .sheet(item: Binding(get: { dependencies.appUpdate.pending },
+                                     set: { if $0 == nil { dependencies.appUpdate.dismiss() } })) { update in
+                    AppUpdateSheet(update: update) { dependencies.appUpdate.dismiss() }
+                        .airmedyTheme(themePreferences.themeMode)
+                }
                 .onOpenURL(perform: open)
                 .onChange(of: dependencies.syncModel.libraryRevision) {
                     dependencies.playback.libraryChanged()
@@ -72,6 +83,8 @@ final class AppDependencies {
     let lyricsPluginSettings: LyricsPluginSettingsModel
     /// The current track's lyric, looked up automatically when needed.
     let lyrics: PlayerLyricsModel
+    /// The once-per-session startup update notice.
+    let appUpdate = AppUpdateModel()
 
     init() {
         let identity = PairingIdentityStore()

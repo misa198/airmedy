@@ -54,7 +54,6 @@ private struct SystemVolumeView: UIViewRepresentable {
 
     func makeUIView(context: Context) -> MPVolumeView {
         let view = MPVolumeView()
-        view.showsRouteButton = false
         context.coordinator.attach(to: view)
         return view
     }
