@@ -103,9 +103,10 @@ struct SongTransitionSettingsView: View {
                             .monospacedDigit()
                         Slider(value: duration, in: 1...Double(PlaybackPreferences.crossfadeMaxSeconds), step: 1) {
                             Text("playback_crossfade")
-                        } minimumValueLabel: {
+                        }
+                        HStack {
                             Text("playback_crossfade_minimum")
-                        } maximumValueLabel: {
+                            Spacer()
                             Text("playback_crossfade_maximum")
                         }
                         .font(.caption)
@@ -134,6 +135,14 @@ struct VolumeNormalizationSettingsView: View {
 
     var body: some View {
         @Bindable var preferences = preferences
+        let targetLoudness = Binding(
+            get: { preferences.normalizationTargetLufs },
+            set: { value in
+                let rounded = value.rounded()
+                guard rounded != preferences.normalizationTargetLufs else { return }
+                preferences.normalizationTargetLufs = rounded
+                UISelectionFeedbackGenerator().selectionChanged()
+            })
         ThemedList {
             Section {
                 Toggle(isOn: $preferences.normalizationEnabled) {
@@ -160,11 +169,12 @@ struct VolumeNormalizationSettingsView: View {
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                             .monospacedDigit()
-                        Slider(value: $preferences.normalizationTargetLufs, in: -30 ... -5, step: 1) {
+                        Slider(value: targetLoudness, in: -30 ... -5) {
                             Text("playback_normalization_target")
-                        } minimumValueLabel: {
+                        }
+                        HStack {
                             Text("playback_normalization_target_minimum")
-                        } maximumValueLabel: {
+                            Spacer()
                             Text("playback_normalization_target_maximum")
                         }
                         .font(.caption)
@@ -217,7 +227,12 @@ struct EqualizerSettingsView: View {
             : localizedFormat("equalizer_frequency_khz", frequency / 1_000)
         let gain = Binding(
             get: { preferences.equalizerGains[index] },
-            set: { preferences.setEqualizerBand(index, gain: $0) })
+            set: { value in
+                let normalized = EqualizerCatalog.normalize(value)
+                guard normalized != preferences.equalizerGains[index] else { return }
+                preferences.setEqualizerBand(index, gain: normalized)
+                UISelectionFeedbackGenerator().selectionChanged()
+            })
 
         return VStack(spacing: 4) {
             HStack {
@@ -229,7 +244,7 @@ struct EqualizerSettingsView: View {
             .font(.caption)
             .foregroundStyle(.secondary)
 
-            Slider(value: gain, in: -12...12, step: 0.5) {
+            Slider(value: gain, in: -12...12) {
                 Text(verbatim: "\(String(localized: "equalizer_enable")) \(frequencyLabel)")
             }
         }

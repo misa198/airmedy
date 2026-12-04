@@ -1,8 +1,6 @@
 import SwiftUI
 
-/// A labeled row whose current value opens a menu of options. Mirrors
-/// Android's `Selection`; the value and its chevron use primary so the
-/// selection reads as an accent control in every theme.
+/// A labeled row whose current value opens a menu of options.
 struct SettingsMenuPicker<Value: Hashable>: View {
     let label: Text
     let options: [Value]
@@ -29,7 +27,7 @@ struct SettingsMenuPicker<Value: Hashable>: View {
                         .font(.footnote.weight(.semibold))
                         .accessibilityHidden(true)
                 }
-                .foregroundStyle(colors.primary)
+                .foregroundStyle(colors.textMain)
             }
             .menuOrder(.fixed)
         } label: {
@@ -38,8 +36,7 @@ struct SettingsMenuPicker<Value: Hashable>: View {
     }
 }
 
-/// An inline single-choice list. Mirrors Android's `RadioList`: options use
-/// the main text colour and the selected one shows a primary checkmark.
+/// An inline single-choice list with a checkmark beside the selected option.
 struct SettingsRadioList<Value: Hashable>: View {
     let options: [Value]
     @Binding var selection: Value
@@ -59,7 +56,7 @@ struct SettingsRadioList<Value: Hashable>: View {
                     Spacer()
                     Image(systemName: "checkmark")
                         .font(.body.weight(.semibold))
-                        .foregroundStyle(colors.primary)
+                        .foregroundStyle(colors.textMain)
                         .opacity(selected ? 1 : 0)
                         .accessibilityHidden(true)
                 }
