@@ -20,7 +20,7 @@ struct LibraryFoldersSection: View {
                 .buttonStyle(SettingsActionStyle(primary: true))
                 .accessibilityIdentifier("library.sync")
             }
-            .disabled(model.busy || model.snapshot.folders.isEmpty)
+            .disabled(model.locked || model.snapshot.folders.isEmpty)
         } content: {
             SettingsCard {
                 ViewThatFits(in: .horizontal) {
@@ -65,7 +65,7 @@ struct LibraryFoldersSection: View {
         }
         .buttonStyle(SettingsActionStyle())
         .fixedSize()
-        .disabled(model.busy)
+        .disabled(model.locked)
         .accessibilityIdentifier("library.addFolder")
     }
 
@@ -89,7 +89,7 @@ struct LibraryFoldersSection: View {
             .labelStyle(.iconOnly)
             .buttonStyle(.borderless)
             .help(Text("settings.folders.remove_folder"))
-            .disabled(model.busy)
+            .disabled(model.locked)
         }
         .padding(16)
         .background(palette.text.opacity(0.02), in: RoundedRectangle(cornerRadius: 12))

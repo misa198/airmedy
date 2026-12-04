@@ -79,8 +79,8 @@ struct LibrarySettingsView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     LibraryFoldersSection(model: model, selectingFolder: $selectingFolder, folderToRemove: $folderToRemove)
 
-                    if (model.snapshot.busy && model.snapshot.background)
-                        || (!([.idle, .complete, .indexing] as [LibrarySnapshot.Phase]).contains(model.snapshot.phase))
+                    if (!(model.snapshot.busy && model.snapshot.background)
+                        && !([.idle, .complete, .indexing] as [LibrarySnapshot.Phase]).contains(model.snapshot.phase))
                         || model.snapshot.failed > 0 {
                         status
                     }
@@ -112,7 +112,7 @@ struct LibrarySettingsView: View {
                                 return String(localized: LocalizedStringResource(key, locale: locale))
                             }
                             .frame(width: 160, alignment: .trailing)
-                            .disabled(model.busy)
+                            .disabled(model.locked)
                         }
                         .frame(maxWidth: .infinity)
                     }
@@ -127,17 +127,19 @@ struct LibrarySettingsView: View {
                             delimiterResyncNotice
                         }
                         DelimiterInput(title: "settings.delimiters.artists", identifier: "artists",
-                                       values: model.binding(\.artists), canEdit: !model.busy)
+                                       values: model.binding(\.artists), canEdit: !model.locked)
                         DelimiterInput(title: "settings.delimiters.album_artists", identifier: "albumArtists",
-                                       values: model.binding(\.albumArtists), canEdit: !model.busy)
+                                       values: model.binding(\.albumArtists), canEdit: !model.locked)
                         DelimiterInput(title: "settings.delimiters.genres", identifier: "genres",
-                                       values: model.binding(\.genres), canEdit: !model.busy)
+                                       values: model.binding(\.genres), canEdit: !model.locked)
                         DelimiterInput(title: "settings.delimiters.composers", identifier: "composers",
-                                       values: model.binding(\.composers), canEdit: !model.busy)
+                                       values: model.binding(\.composers), canEdit: !model.locked)
                     }
                 }
             }
             .font(.system(size: 14))
+            // A settings save blocks input briefly without dimming the page.
+            .allowsHitTesting(model.locked || !model.busy)
             .settingsPageLayout()
         }
         .accessibilityIdentifier("library.settings")
@@ -177,9 +179,8 @@ struct LibrarySettingsView: View {
 
     private var status: some View {
         VStack(alignment: .leading, spacing: 12) {
-            if model.snapshot.busy && model.snapshot.background {
-                ProgressView("settings.sync.syncing")
-            } else if !([.idle, .complete, .indexing] as [LibrarySnapshot.Phase]).contains(model.snapshot.phase) {
+            if !(model.snapshot.busy && model.snapshot.background)
+                && !([.idle, .complete, .indexing] as [LibrarySnapshot.Phase]).contains(model.snapshot.phase) {
                 // Optimize Search progress is shown only in its dialog.
                 Text(phaseTitle)
             }

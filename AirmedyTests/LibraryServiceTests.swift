@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 @testable import Airmedy
 
@@ -203,6 +204,29 @@ final class LibraryServiceTests: XCTestCase {
         try await eventually { model.isLoaded }
         let settings = await fixture.service.currentSnapshot().settings
         XCTAssertEqual(model.snapshot.settings, settings)
+    }
+
+    @MainActor
+    func testSettingsModelSaveBlocksWithoutLockingControls() async throws {
+        let fixture = try await fixture()
+        let model = LibrarySettingsModel(service: fixture.service)
+        let observation = Task { await model.observe() }
+        defer { observation.cancel() }
+        try await eventually { model.isLoaded }
+
+        model.binding(\.interval).wrappedValue = "manual"
+        let savingBusy = model.busy, savingLocked = model.locked
+        XCTAssertTrue(savingBusy)
+        XCTAssertFalse(savingLocked)
+        try await eventually { !model.busy && model.snapshot.settings.interval == "manual" }
+        let savedLocked = model.locked
+        XCTAssertFalse(savedLocked)
+
+        model.sync()
+        let syncLocked = model.locked
+        XCTAssertTrue(syncLocked)
+        await fixture.service.waitForSync()
+        try await eventually { !model.busy }
     }
 
     func testSavingSettingsDoesNotReportBackgroundSync() async throws {
