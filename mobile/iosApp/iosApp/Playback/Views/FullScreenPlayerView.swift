@@ -121,6 +121,7 @@ struct FullScreenPlayerView: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dismiss) private var dismiss
     @Environment(\.layoutDirection) private var layoutDirection
+    @Environment(\.locale) private var locale
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
     @Environment(PlaybackModel.self) private var playback: PlaybackModel?
@@ -756,23 +757,23 @@ struct FullScreenPlayerView: View {
 
     private func overflowMenu(_ context: (track: LibraryDetailTrack, isFavorite: Bool)?,
                               alignment: Alignment) -> some View {
-        Menu {
-            if let context {
-                LibraryDetailTrackActions(track: context.track, showsQueueActions: false,
-                                          lyricsDuration: (playback?.snapshot.duration).flatMap { $0 > 0 ? $0 : nil },
-                                          onNavigate: openLibraryDestination, menu: $trackMenu) {
-                    LibraryMenuItems(items: $0())
+        // A native menu builds its items once on open; a SwiftUI Menu here would rebuild on every
+        // playback progress update, making its text flicker and its actions drop taps.
+        circleButtonLabel("ellipsis", alignment: alignment)
+            .accessibilityHidden(true)
+            .overlay {
+                LibraryMenuButton(accessibilityLabel: String(localized: "player_more", locale: locale),
+                                  accessibilityIdentifier: "fullScreenPlayer.more") {
+                    guard let context else { return [] }
+                    return LibraryTrackMenuItems.make(
+                        track: context.track, playback: playback, syncModel: syncModel, hasLyrics: lyrics != nil,
+                        isFavorite: context.isFavorite, locale: locale, menu: $trackMenu, showsQueueActions: false,
+                        lyricsDuration: (playback?.snapshot.duration).flatMap { $0 > 0 ? $0 : nil },
+                        onNavigate: router == nil ? nil : openLibraryDestination
+                    )
                 }
-                    .environment(\.libraryFavoriteTrackIDs, context.isFavorite ? [context.track.id] : [])
             }
-        } label: {
-            circleButtonLabel("ellipsis", alignment: alignment)
-        }
-        .menuOrder(.fixed)
-        .tint(Color(uiColor: .label))
-        .disabled(context == nil)
-        .accessibilityLabel(Text("player_more"))
-        .accessibilityIdentifier("fullScreenPlayer.more")
+            .disabled(context == nil)
     }
 
     private func openLibraryDestination(_ destination: LibraryTrackDestination) {

@@ -179,3 +179,43 @@ extension LibraryMenuItem {
         return .action(title: String(localized: title), symbol: symbol, destructive: destructive, perform: perform)
     }
 }
+
+/// A transparent native menu button. Its items are built when the menu opens, so frequent
+/// SwiftUI updates of the host (for example playback progress) never rebuild an open menu.
+struct LibraryMenuButton: UIViewRepresentable {
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.isEnabled) private var isEnabled
+
+    let accessibilityLabel: String
+    var accessibilityIdentifier: String?
+    let items: () -> [LibraryMenuItem]
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeUIView(context: Context) -> UIButton {
+        let button = UIButton(type: .custom)
+        button.backgroundColor = .clear
+        button.showsMenuAsPrimaryAction = true
+        let coordinator = context.coordinator
+        button.menu = UIMenu(children: [UIDeferredMenuElement.uncached { [weak coordinator] completion in
+            guard let coordinator else { completion([]); return }
+            let colorScheme = coordinator.colorScheme
+            completion(coordinator.items().map { $0.nativeElement(colorScheme: colorScheme) })
+        }])
+        return button
+    }
+
+    func updateUIView(_ button: UIButton, context: Context) {
+        context.coordinator.items = items
+        context.coordinator.colorScheme = colorScheme
+        button.overrideUserInterfaceStyle = colorScheme == .dark ? .dark : .light
+        button.isEnabled = isEnabled
+        button.accessibilityLabel = accessibilityLabel
+        button.accessibilityIdentifier = accessibilityIdentifier
+    }
+
+    final class Coordinator {
+        var items: () -> [LibraryMenuItem] = { [] }
+        var colorScheme: ColorScheme = .light
+    }
+}
