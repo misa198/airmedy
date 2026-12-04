@@ -167,6 +167,17 @@ final class SyncModel {
         try await store?.recentlyAddedTracks() ?? []
     }
 
+    func libraryInsight(_ period: InsightPeriod, now: Date) async throws -> LibraryInsight {
+        try await store?.libraryInsight(period, now: now) ?? LibraryInsight()
+    }
+
+    func listeningInsight(_ period: InsightPeriod, source: InsightSource, now: Date) async throws -> ListeningInsight {
+        guard let store else { return ListeningInsight() }
+        let desktopID = desktop?.desktopId
+        let mobileID = try await identity.identity().id
+        return try await store.listeningInsight(period, source: source, mobileID: mobileID, desktopID: desktopID, now: now)
+    }
+
     func homeTracks() async throws -> HomeTracks {
         try await store?.homeTracks() ?? HomeTracks()
     }

@@ -920,7 +920,7 @@ actor PlaybackService {
         for write in writes {
             do {
                 try library.recordListening(write)
-                if write is ListeningWriteSession || write is ListeningWriteQualifiedPlay {
+                if write is ListeningWriteSession || write is ListeningWriteQualifiedPlay || write is ListeningWriteAttemptFinished {
                     listeningRevision += 1
                 }
             } catch {

@@ -236,12 +236,12 @@ final class IOSLibrarySyncStore: NSObject, SharedLogic.LibrarySyncStore, Playlis
 
     // MARK: Library queries
 
-    private static let detailTrackColumns = """
+    static let detailTrackColumns = """
         t.trackId, t.title, t.artists, t.albumId, t.rawJson,
         COALESCE(artwork.relativePath, legacy.relativePath) AS artworkPath
         """
 
-    private static let activeDetailTrackSource = """
+    static let activeDetailTrackSource = """
         FROM sync_tracks t
         INNER JOIN sync_plans p ON p.planId = t.planId AND p.active = 1
         LEFT JOIN sync_assets artwork ON artwork.planId = t.planId
@@ -294,7 +294,7 @@ final class IOSLibrarySyncStore: NSObject, SharedLogic.LibrarySyncStore, Playlis
                               forgotten: forgotten.prefix(sectionLimit).compactMap { try detailTrack($0.row) })
     }
 
-    private func detailTrack(_ row: SQLiteDatabase.Row) throws -> LibraryDetailTrack? {
+    func detailTrack(_ row: SQLiteDatabase.Row) throws -> LibraryDetailTrack? {
         try Task.checkCancellation()
         guard let id = row["trackId"]?.string, let title = row["title"]?.string,
               let artists = row["artists"]?.string else { return nil }
@@ -976,11 +976,11 @@ struct PlaylistRow {
     }
 }
 
-private func jsonObject(_ json: String) -> [String: Any]? {
+func jsonObject(_ json: String) -> [String: Any]? {
     (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String: Any]
 }
 
-private func nonBlankText(_ value: Any?) -> String? {
+func nonBlankText(_ value: Any?) -> String? {
     guard let text = (value as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
     return text
 }

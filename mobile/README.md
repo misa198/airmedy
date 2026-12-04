@@ -48,6 +48,10 @@ The iOS Home tab shows Keep listening, Most played, and You seem to have
 forgotten in horizontally scrolling track grids.
 See the [iOS Home UI contract](catalog/ios-library/README.md#home).
 
+The iOS Insight tab shows library growth, audio quality, listening history,
+and artist and track rankings.
+See the [iOS Insight contract](catalog/ios-insight/README.md).
+
 The iOS Library tab opens a plain list with Search, Artists, Albums,
 Tracks, Genres, Composers, and Playlists. Search finds tracks, albums, artists,
 playlists, and composers in the synced library. Results open on the Library

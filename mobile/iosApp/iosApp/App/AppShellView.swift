@@ -46,7 +46,7 @@ private struct TabStackView: View {
             case .home:
                 HomeView()
             case .insight:
-                TabPlaceholderView(tab: tab)
+                InsightView()
             case .library:
                 LibraryView()
             case .settings:

@@ -49,9 +49,14 @@ enum SettingsRoute: String, Hashable, Identifiable {
 }
 
 extension View {
+    func settingsListTopMargin() -> some View {
+        contentMargins(.top, 16, for: .scrollContent)
+    }
+
     /// Shared chrome for a pushed settings page.
     func settingsPage(_ route: SettingsRoute) -> some View {
-        navigationTitle(Text(route.title))
+        settingsListTopMargin()
+            .navigationTitle(Text(route.title))
             .navigationBarTitleDisplayMode(.inline)
             .accessibilityIdentifier("screen.settings.\(route.rawValue)")
     }
