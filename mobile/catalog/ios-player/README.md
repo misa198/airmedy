@@ -99,13 +99,19 @@ detection; DSD falls back to `DSDPCMDecoder`.
 
 ## UI
 
+The [iOS app target](../../iosApp/iosApp.xcodeproj/project.pbxproj) declares
+portrait orientations throughout the app, including fullscreen playback. For
+example, turning an iPhone sideways during playback keeps the player upright.
+iPad also supports upside-down portrait.
+
 The mini player shows the current track alongside Previous, Play/Pause and Next
 when expanded. When it sits inline beside the minimized tab bar, it shows
 Play/Pause and Next. Both placements keep the same icon sizes and adjacent
 38 × 44 pt tap targets. They use the same transport
 animations as the [fullscreen player](../../iosApp/iosApp/Playback/Views/FullScreenPlayerView.swift),
 which keeps seek, transport, system volume and AirPlay below the artwork or selected panel
-in portrait. Short landscape windows lay the controls beside the media area.
+in portrait. A resized iPad window with short, wide bounds lays the controls
+beside the media area.
 Previous, Play/Pause and Next each have a 44 × 44 pt tap target within the
 transport row. Each icon shrinks on touch-down and a circular ripple expands
 and fades on release. For example, tapping Next fades the outgoing icon while
@@ -299,12 +305,12 @@ preferred source in Lyrics Settings:
   in the foreground. For example, pausing, switching to Queue, opening a track
   sheet or dismissing the player restores normal auto-lock. Returning
   to the foreground reapplies the setting if Lyrics is still open and playing.
-- In portrait, an open Lyrics panel collapses the progress, transport, volume
+- In the stacked layout, an open Lyrics panel collapses the progress, transport, volume
   and panel controls after five seconds without a touch on them
   ([LyricsControlsAutoHide](../../iosApp/iosApp/Playback/Views/LyricsControlsAutoHide.swift)).
   Holding a control pauses the timer and releasing it restarts the timer. Scrolling the panel
   does not count as a touch on the controls. A chevron below the language
-  button brings them back. Closing Lyrics, landscape, queue reordering,
+  button brings them back. Closing Lyrics, switching to the side-by-side layout, queue reordering,
   leaving the foreground and VoiceOver keep the controls shown.
 - Synced lyrics and the queue list lay out at the player's height and the
   panel reveals only its part. When the controls collapse, rows stay in place

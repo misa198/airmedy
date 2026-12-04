@@ -33,7 +33,9 @@ struct LibraryTracksView: View {
                         .id(track.id)
                         .padding(.trailing, section.label == nil ? 0 : 4)
                         .padding(.vertical, 5)
-                        .overlay(alignment: .bottom) { Divider() }
+                        .overlay(alignment: .bottom) {
+                            if track.id != results.trackIDs.last { Divider() }
+                        }
                     }
                 }
             }
