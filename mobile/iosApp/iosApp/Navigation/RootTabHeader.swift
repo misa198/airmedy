@@ -2,12 +2,16 @@ import SwiftUI
 
 extension View {
     func rootTabHeader(_ tab: AppTab) -> some View {
-        modifier(RootTabHeader(title: tab.title))
+        rootTabHeader { Text(tab.title) }
+    }
+
+    func rootTabHeader<Title: View>(title: () -> Title) -> some View {
+        modifier(RootTabHeader(title: title()))
     }
 }
 
-private struct RootTabHeader: ViewModifier {
-    let title: LocalizedStringResource
+private struct RootTabHeader<Title: View>: ViewModifier {
+    let title: Title
     @Environment(\.airmedyColors) private var colors
     @State private var isScrolled = false
 
@@ -20,7 +24,7 @@ private struct RootTabHeader: ViewModifier {
                 self.isScrolled = isScrolled
             }
             .safeAreaInset(edge: .top, spacing: 0) {
-                Text(title)
+                title
                     .font(.largeTitle.bold())
                     .foregroundStyle(colors.textMain)
                     .accessibilityAddTraits(.isHeader)

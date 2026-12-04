@@ -85,6 +85,7 @@ struct PlaybackSnapshot: Equatable, Sendable {
     var duration = 0.0
     var queue = Queue()
     var artworkTransition: ArtworkTransition?
+    var listeningRevision = 0
 
     var isPlaying: Bool { status == .playing }
 }
@@ -115,6 +116,7 @@ actor PlaybackService {
     private var settings = PlaybackSettings()
     private var tracker: ListeningTracker?
     private var state = PlaybackSnapshot()
+    private var listeningRevision = 0
     private var subscribers: [UUID: AsyncStream<PlaybackSnapshot>.Continuation] = [:]
     private var started = false
     /// The engine holds the current track; false after Stop or a repeat-off end.
@@ -153,6 +155,7 @@ actor PlaybackService {
     private func removeSubscriber(_ id: UUID) { subscribers.removeValue(forKey: id) }
 
     private func publish() {
+        state.listeningRevision = listeningRevision
         for continuation in subscribers.values { continuation.yield(state) }
     }
 
@@ -917,6 +920,9 @@ actor PlaybackService {
         for write in writes {
             do {
                 try library.recordListening(write)
+                if write is ListeningWriteSession || write is ListeningWriteQualifiedPlay {
+                    listeningRevision += 1
+                }
             } catch {
                 Log.playback.error("Unable to record listening: \(String(describing: error))")
             }

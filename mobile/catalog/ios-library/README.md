@@ -23,6 +23,33 @@ track title and artist alongside it.
 See the
 [iOS player](../ios-player/README.md).
 
+## Home
+
+The pinned Home header follows local time and uses the same greeting periods
+as Android. Morning starts at midnight, afternoon at 12:00, evening at 17:00,
+and night at 21:00. For example, the English title changes from “Good evening”
+to “Good night” at 21:00.
+
+[HomeView](../../iosApp/iosApp/Features/Home/HomeView.swift) uses the active
+library snapshot and listening history to show up to 28 tracks per section.
+Keep listening orders tracks by their latest session end, newest first.
+Most played includes tracks with a positive play count, highest first.
+You seem to have forgotten orders tracks by lowest play count, then oldest
+metadata update. Ties use the library's alphabetical sort title and track ID.
+For example, a synced track with no plays or sessions can appear in
+You seem to have forgotten while the other sections are still empty.
+
+Each nonempty section scrolls horizontally in two rows, with one row for a
+single track. Tapping a card plays the section from that track. A long press
+opens the Library track menu and linked album or artist details open on the
+Home stack. An empty mirror shows a prompt to start Sync on the desktop.
+Home reloads after a snapshot change, listening reconciliation, or a local
+session or qualified play write.
+
+[LibraryPlaybackTests](../../iosApp/iosAppTests/LibraryPlaybackTests.swift)
+cover section order, limits, and active snapshot filtering. Check scrolling,
+playback and context menu navigation with a synced library on iOS.
+
 ## Search
 
 Library → Search shows active-library results in horizontal sections for Tracks,

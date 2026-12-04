@@ -31,7 +31,7 @@ struct LibraryDetailTrackActions<Content: View>: View {
                 showsAlbum: showsAlbum, showsQueueActions: showsQueueActions,
                 removablePlaylistID: removablePlaylistID, lyricsDuration: lyricsDuration,
                 onNavigate: router.map { router in
-                    onNavigate ?? { router.push($0, in: .library) }
+                    onNavigate ?? { router.push($0) }
                 }
             )
         }

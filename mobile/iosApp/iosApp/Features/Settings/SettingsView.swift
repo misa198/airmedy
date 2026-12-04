@@ -14,6 +14,7 @@ struct SettingsView: View {
                 row(.about, symbol: "info.circle")
             }
         }
+        .contentMargins(.top, 16, for: .scrollContent)
         .rootTabHeader(.settings)
         .navigationDestination(for: SettingsRoute.self) { route in
             route.destination

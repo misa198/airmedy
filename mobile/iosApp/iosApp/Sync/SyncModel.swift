@@ -31,6 +31,7 @@ final class SyncModel {
     private(set) var libraryAnalysis = LibraryAnalysisProgress()
     private(set) var libraryRevision = 0
     private(set) var playlistRevision = 0
+    private(set) var listeningRevision = 0
     /// The library mirror could not be opened; pairing still works but transfers fail.
     private(set) var storageUnavailable = false
 
@@ -164,6 +165,10 @@ final class SyncModel {
 
     func recentlyAddedTracks() async throws -> [LibraryDetailTrack] {
         try await store?.recentlyAddedTracks() ?? []
+    }
+
+    func homeTracks() async throws -> HomeTracks {
+        try await store?.homeTracks() ?? HomeTracks()
     }
 
     func libraryTracks(includeSearchMetadata: Bool = false) async throws -> [LibraryTrack] {
@@ -464,6 +469,7 @@ final class SyncModel {
                 transport: IOSPlaylistReconciliationTransport(identity: identity, store: store),
                 publisher: MQTTPayloadPublisher { payload in try await session.publish(topic: resultTopic, payload: payload) })
             let outcome = try? await coordinator.handle(payload: payload, desktop: desktop)
+            listeningRevision += 1
             if let completed = outcome as? PlaylistReconciliationOutcomeCompleted {
                 if !completed.results.isEmpty { playlistRevision += 1 }
             } else {

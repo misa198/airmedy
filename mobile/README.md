@@ -44,6 +44,10 @@ the content scrolling underneath. The Library stack uses the system navigation
 bar throughout, with a pinned large title at its root. Pushed pages use the
 system navigation bar.
 
+The iOS Home tab shows Keep listening, Most played, and You seem to have
+forgotten in horizontally scrolling track grids.
+See the [iOS Home UI contract](catalog/ios-library/README.md#home).
+
 The iOS Library tab opens a plain list with Search, Artists, Albums,
 Tracks, Genres, Composers, and Playlists. Search finds tracks, albums, artists,
 playlists, and composers in the synced library. Results open on the Library

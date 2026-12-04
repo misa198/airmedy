@@ -58,6 +58,54 @@ final class LibraryPlaybackTests: XCTestCase {
         XCTAssertEqual(recentTrack.links.artists.map(\.id), ["a1"])
     }
 
+    func testHomeRanksActiveTracksFromListeningHistoryAndPlayCounts() async throws {
+        let initial = try await store.homeTracks()
+        XCTAssertTrue(initial.keepListening.isEmpty)
+        XCTAssertTrue(initial.mostPlayed.isEmpty)
+        XCTAssertEqual(initial.forgotten.map(\.id), ["t1", "t2", "t3"])
+
+        try insertTrack("t4", album: "al2", audio: false, analysis: nil)
+        try store.database.execute("INSERT INTO sync_plans VALUES('staging', 'desk', '{}', 'staging', 0)")
+        try store.database.execute("UPDATE sync_tracks SET planId = 'staging', playCount = 99 WHERE trackId = 't4'")
+        try store.database.execute("""
+            UPDATE sync_tracks SET playCount = 1, rawJson = CASE trackId
+                WHEN 't1' THEN '{"sort_title":"Zulu","updated_at":"2026-10-01","duration":215,"album":{"title":"Album One"}}'
+                ELSE '{"sort_title":"Điệp","updated_at":"2026-12-01"}'
+            END WHERE trackId IN ('t1', 't2')
+            """)
+        try store.database.execute("""
+            INSERT INTO listening_sessions VALUES
+                ('s1', 'desktop', 't1', 1000, 3000, 2, 0),
+                ('s2', 'phone', 't1', 0, 1000, 1, 0),
+                ('s3', 'phone', 't2', 0, 2000, 2, 0),
+                ('s4', 'phone', 't4', 0, 4000, 4, 1)
+            """)
+
+        let home = try await store.homeTracks()
+        XCTAssertEqual(home.keepListening.map(\.id), ["t1", "t2"])
+        XCTAssertEqual(home.mostPlayed.map(\.id), ["t2", "t1"])
+        XCTAssertEqual(home.forgotten.map(\.id), ["t3", "t1", "t2"])
+        XCTAssertEqual(home.keepListening.first?.duration, 215)
+        XCTAssertEqual(home.keepListening.first?.links.albumID, "al1")
+
+        try store.recordListening(ListeningWriteQualifiedPlay(sourceDeviceId: "phone", trackId: "t1", occurredAt: 5000))
+        let afterPlay = try await store.homeTracks()
+        XCTAssertEqual(afterPlay.mostPlayed.map(\.id), ["t1", "t2"])
+    }
+
+    func testHomeCapsEachSection() async throws {
+        for index in 0..<29 {
+            try insertTrack("home-\(index)", album: "al1", audio: false, analysis: nil)
+        }
+        try store.database.execute("UPDATE sync_tracks SET playCount = 1")
+        try store.database.execute("""
+            INSERT INTO listening_sessions
+            SELECT trackId, 'phone', trackId, 0, 1000, 1, 0 FROM sync_tracks
+            """)
+        let home = try await store.homeTracks()
+        XCTAssertEqual([home.keepListening.count, home.mostPlayed.count, home.forgotten.count], [28, 28, 28])
+    }
+
     func testPlayerTrackMenuUsesActiveLinksAndEffectiveFavoriteMembership() async throws {
         try store.database.execute("""
             UPDATE sync_tracks SET rawJson = '{

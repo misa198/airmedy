@@ -43,12 +43,14 @@ private struct TabStackView: View {
     var body: some View {
         NavigationStack(path: $path) {
             switch tab {
+            case .home:
+                HomeView()
+            case .insight:
+                TabPlaceholderView(tab: tab)
             case .library:
                 LibraryView()
             case .settings:
                 SettingsView()
-            default:
-                TabPlaceholderView(tab: tab)
             }
         }
     }

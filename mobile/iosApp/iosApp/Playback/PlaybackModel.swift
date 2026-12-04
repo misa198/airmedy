@@ -7,6 +7,7 @@ import Observation
 @Observable
 final class PlaybackModel {
     private(set) var snapshot = PlaybackSnapshot()
+    private(set) var listeningRevision = 0
     /// Titles and artwork for the queue panel, loaded for the active order.
     private(set) var queueEntries: [String: QueueEntry] = [:]
 
@@ -28,6 +29,9 @@ final class PlaybackModel {
                     self.positionSampledAt = .now
                 }
                 self.snapshot = snapshot
+                if listeningRevision != snapshot.listeningRevision {
+                    listeningRevision = snapshot.listeningRevision
+                }
                 if queueChanged { self.loadQueueEntries() }
             }
         }

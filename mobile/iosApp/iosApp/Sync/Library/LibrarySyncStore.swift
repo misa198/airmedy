@@ -236,28 +236,74 @@ final class IOSLibrarySyncStore: NSObject, SharedLogic.LibrarySyncStore, Playlis
 
     // MARK: Library queries
 
+    private static let detailTrackColumns = """
+        t.trackId, t.title, t.artists, t.albumId, t.rawJson,
+        COALESCE(artwork.relativePath, legacy.relativePath) AS artworkPath
+        """
+
+    private static let activeDetailTrackSource = """
+        FROM sync_tracks t
+        INNER JOIN sync_plans p ON p.planId = t.planId AND p.active = 1
+        LEFT JOIN sync_assets artwork ON artwork.planId = t.planId
+            AND artwork.assetId = ('artwork:' || t.artworkKey)
+        LEFT JOIN sync_assets legacy ON legacy.planId = t.planId AND legacy.assetId = t.artworkKey
+        """
+
     @concurrent func recentlyAddedTracks() async throws -> [LibraryDetailTrack] {
         try database.query("""
-            SELECT t.trackId, t.title, t.artists, t.albumId, t.rawJson,
-                COALESCE(artwork.relativePath, legacy.relativePath) AS artworkPath
-            FROM sync_tracks t
-            INNER JOIN sync_plans p ON p.planId = t.planId AND p.active = 1
-            LEFT JOIN sync_assets artwork ON artwork.planId = t.planId
-                AND artwork.assetId = ('artwork:' || t.artworkKey)
-            LEFT JOIN sync_assets legacy ON legacy.planId = t.planId AND legacy.assetId = t.artworkKey
+            SELECT \(Self.detailTrackColumns)
+            \(Self.activeDetailTrackSource)
             ORDER BY t.createdAt DESC, COALESCE(json_extract(t.rawJson, '$.sort_title'), '') COLLATE NOCASE, t.trackId
             LIMIT 50
-            """).compactMap { row in
-                try Task.checkCancellation()
-                guard let id = row["trackId"]?.string, let title = row["title"]?.string,
-                      let artists = row["artists"]?.string else { return nil }
-                let metadata = row["rawJson"]?.string.flatMap(jsonObject) ?? [:]
-                let artworkURL = cachedPath(row["artworkPath"]?.string).map { filesDirectory.appendingPathComponent($0) }
-                return LibraryDetailTrack(id: id, title: title, artists: artists,
-                                          duration: max(0, jsonInt(metadata["duration"])),
-                                          lyricsArtist: Self.lyricsArtist(artists, metadata: metadata),
-                                          artworkURL: artworkURL, links: trackLinks(row: row, metadata: metadata))
-            }
+            """).compactMap(detailTrack)
+    }
+
+    @concurrent func homeTracks() async throws -> HomeTracks {
+        try Task.checkCancellation()
+        let rows = try database.query("""
+            WITH last_listened AS (
+                SELECT trackId, MAX(endedAt) AS endedAt FROM listening_sessions GROUP BY trackId
+            )
+            SELECT \(Self.detailTrackColumns), last_listened.endedAt, t.playCount,
+                CASE WHEN json_valid(t.rawJson) THEN t.rawJson ->> 'sort_title' END AS sortTitle,
+                CASE WHEN json_valid(t.rawJson) THEN t.rawJson ->> 'updated_at' END AS updatedAt
+            \(Self.activeDetailTrackSource)
+            LEFT JOIN last_listened ON last_listened.trackId = t.trackId
+            """)
+        let ranked = try rows.map { row in
+            try Task.checkCancellation()
+            return (row: row, id: row["trackId"]?.string ?? "",
+                    title: LibraryText.AlphabeticalKey(row["sortTitle"]?.string ?? ""),
+                    playCount: row["playCount"]?.int ?? 0, updatedAt: row["updatedAt"]?.string ?? "",
+                    lastListenedAt: row["endedAt"]?.int64 ?? Int64.min)
+        }
+        let keepListening = ranked.filter { $0.lastListenedAt != .min }.sorted {
+            if $0.lastListenedAt != $1.lastListenedAt { return $0.lastListenedAt > $1.lastListenedAt }
+            return ($0.title, $0.id) < ($1.title, $1.id)
+        }
+        let mostPlayed = ranked.filter { $0.playCount > 0 }.sorted {
+            if $0.playCount != $1.playCount { return $0.playCount > $1.playCount }
+            return ($0.title, $0.id) < ($1.title, $1.id)
+        }
+        let forgotten = ranked.sorted {
+            ($0.playCount, $0.updatedAt, $0.title, $0.id) < ($1.playCount, $1.updatedAt, $1.title, $1.id)
+        }
+        let sectionLimit = 28
+        return try HomeTracks(keepListening: keepListening.prefix(sectionLimit).compactMap { try detailTrack($0.row) },
+                              mostPlayed: mostPlayed.prefix(sectionLimit).compactMap { try detailTrack($0.row) },
+                              forgotten: forgotten.prefix(sectionLimit).compactMap { try detailTrack($0.row) })
+    }
+
+    private func detailTrack(_ row: SQLiteDatabase.Row) throws -> LibraryDetailTrack? {
+        try Task.checkCancellation()
+        guard let id = row["trackId"]?.string, let title = row["title"]?.string,
+              let artists = row["artists"]?.string else { return nil }
+        let metadata = row["rawJson"]?.string.flatMap(jsonObject) ?? [:]
+        let artworkURL = cachedPath(row["artworkPath"]?.string).map { filesDirectory.appendingPathComponent($0) }
+        return LibraryDetailTrack(id: id, title: title, artists: artists,
+                                  duration: max(0, jsonInt(metadata["duration"])),
+                                  lyricsArtist: Self.lyricsArtist(artists, metadata: metadata),
+                                  artworkURL: artworkURL, links: trackLinks(row: row, metadata: metadata))
     }
 
     @concurrent func favoriteTrackIDs() async throws -> Set<String> {
