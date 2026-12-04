@@ -51,13 +51,19 @@ only presentation. Romanization comes from lyric content. Android advertises ext
 in the sync hello so current desktops can preserve those lyric formats in snapshots.
 
 Lyrics plugin management and lookup live in the shared `LyricsPluginService`.
-Android owns ZIP and file I/O, DataStore, Lua JNI and HTTP. Its build packages the
-macOS plugin bundle and compiles the shared `NativeLua` sandbox. Provider metadata
+Android owns ZIP and file I/O, DataStore, Lua JNI and HTTP. Its build packages
+the root `plugins/LyricsPlugins.bundle` and compiles the `mobile/NativeLua` sandbox. Provider metadata
 includes the optional manifest `version` for display in Settings. Keep
 `host.request` behavior aligned across the Swift and Android HTTP adapters. Both automatic
 playback lookup and Find Lyrics use this service.
 Android prepares the returned content through the shared parser and persists
 the chosen variant with its explicit format and credit.
+On iOS, Swift adapters implement the same `LyricsPluginStore` and
+`LyricsPluginSettings` ports. Android and iOS share `mobile/NativeLua` (C bridge;
+Lua sources fetched by `scripts/fetch-lua.sh mobile`). Bundled plugins come from
+the root `plugins/` folder, shared by macOS, Android and iOS. Apart from `plugins/`
+and root `scripts/`, mobile builds must not reference macOS packages or resources. See
+`catalog/ios-lyrics-plugins/README.md`.
 
 Update notices use the shared `AppReleaseSource` and `UpdateNoticeStore` ports
 and `CheckForAppUpdate` use case. Android owns GitHub HTTP access, DataStore
@@ -112,6 +118,20 @@ intent using native Android Compose.
   identify every destination.
 - New screens should compose inside the existing shell and preserve the
   selected destination; do not put app navigation state into `sharedLogic`.
+
+### iOS SwiftUI controls
+
+- For option lists opened from a navigation-bar button (sort, filter, view
+  options), use a native `Menu` with an inline `Picker` and `Button`s, not
+  `.popover`. On iOS 26 a toolbar popover ignores outside taps until its
+  Liquid Glass transition settles, so it cannot be dismissed for about a
+  second. A `Menu` keeps the glass morph animation and dismisses at once.
+  Example: Sort By in `Features/Library/LibraryTracksView.swift`.
+- For list rows that use a native `Menu` with a primary action, give a
+  successful long press one medium impact haptic using a simultaneous
+  gesture. Keep short taps, scrolling, and canceled holds quiet. On a device
+  with haptics, verify that a long press opens the menu with one impact.
+  See [LibraryPlaylistsView](iosApp/iosApp/Features/Library/LibraryPlaylistsView.swift).
 
 ## Kotlin and Android conventions
 

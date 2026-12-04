@@ -681,11 +681,11 @@ uses it for a full-height, prefilled search sheet with leading input icons and
 placeholders (not separate labels). Results show provider and format in
 configured priority order and retain their scroll position after closing a preview.
 A lookup error and a clean miss have distinct
-messages. The compact Editor and Preview selector sits below the preview
+messages. The compact Raw and Preview selector sits below the preview
 header, aligned to the trailing edge. Its selected background slides between
 the two labels. The controls have no tap ripple and show a focus outline for
 keyboard navigation. The sheet opens in a read-only,
-monospaced Editor with source line numbers. Source lines scroll horizontally without wrapping, and the
+monospaced Raw view with source line numbers. Source lines scroll horizontally without wrapping, and the
 line-number gutter stays fixed at the left edge. TTML is indented for display
 while preserving spaces inside lyric paragraphs. Preview shows the rendered lyric and the available
 romanization and translation below each line. Provider credit is pinned beneath both modes

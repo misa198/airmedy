@@ -51,6 +51,8 @@
     { "kind": "folder", "path": "AirmedyTests", "target-membership": [ "AirmedyTests" ] },
     { "kind": "folder", "path": "AirmedyUITests", "target-membership": [ "AirmedyUITests" ] },
     { "path": "AppIcon.icon", "target-membership": [ "Airmedy/resources" ] },
+    { "path": "plugins/LyricsPlugins.bundle", "target-membership": [ "Airmedy/resources" ] },
+    { "path": "plugins/ArtistArtworkPlugins.bundle", "target-membership": [ "Airmedy/resources" ] },
     {
       "kind": "group",
       "name": "Products",

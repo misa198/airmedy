@@ -46,7 +46,7 @@ runs:
         xcodebuild -version
         cmake --version
         bash scripts/fetch-taglib.sh
-        bash scripts/fetch-lua.sh
+        bash scripts/fetch-lua.sh macos
         bash scripts/build-analysis-deps.sh
         if [[ ! -d .macos-sfb/internal/infra/audio/sfb_libs/SFBAudioEngine.xcframework ]]; then
           bash .macos-sfb/scripts/build-sfbaudioengine-darwin.sh

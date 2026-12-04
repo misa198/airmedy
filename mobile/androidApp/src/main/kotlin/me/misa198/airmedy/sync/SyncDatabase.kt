@@ -271,8 +271,8 @@ internal interface SyncDao {
     """)
     suspend fun mergeActiveTrackPlayCounts(planId: String)
 
-    @Query("SELECT * FROM listening_sessions WHERE endedAt>=:since") suspend fun listeningSessionsSince(since: Long): List<ListeningSessionEntity>
-    @Query("SELECT * FROM playback_attempts WHERE endedAt>=:since AND endReason IS NOT NULL") suspend fun playbackAttemptsSince(since: Long): List<PlaybackAttemptEntity>
+    @Query("SELECT * FROM listening_sessions WHERE endedAt>=:since AND startedAt>0 AND endedAt>=startedAt AND endedAt<=:now") suspend fun listeningSessionsSince(since: Long, now: Long): List<ListeningSessionEntity>
+    @Query("SELECT * FROM playback_attempts WHERE endedAt>=:since AND endReason IS NOT NULL AND startedAt>0 AND endedAt>=startedAt AND endedAt<=:now") suspend fun playbackAttemptsSince(since: Long, now: Long): List<PlaybackAttemptEntity>
     @Query("SELECT * FROM daily_track_listening_stats") suspend fun dailyTrackStats(): List<DailyTrackListeningStatEntity>
     @Query("SELECT * FROM daily_playback_attempt_stats") suspend fun dailyAttemptStats(): List<DailyPlaybackAttemptStatEntity>
     @Query("SELECT * FROM daily_track_listening_stats") fun observeDailyTrackStats(): Flow<List<DailyTrackListeningStatEntity>>
@@ -1002,10 +1002,16 @@ internal class AndroidLibrarySyncStore(
         dao.deleteOldPlaybackAttempts(beforeMs)
     }
 
-    override suspend fun listeningSnapshot(reconciliationId: String, sinceMs: Long) = ListeningSyncSnapshot(
+    /**
+     * Raw rows outside a plausible span (for example, recorded while the device clock was set
+     * ahead) stay local: the desktop rejects a whole snapshot that contains one.
+     */
+    override suspend fun listeningSnapshot(reconciliationId: String, sinceMs: Long) = listeningSnapshot(reconciliationId, sinceMs, System.currentTimeMillis())
+
+    internal suspend fun listeningSnapshot(reconciliationId: String, sinceMs: Long, nowMs: Long) = ListeningSyncSnapshot(
         reconciliationId = reconciliationId,
-        sessions = dao.listeningSessionsSince(sinceMs).map { ListeningSession(it.id, it.sourceDeviceId, it.trackId, it.startedAt, it.endedAt, it.listenedSeconds, it.qualifiedPlay) },
-        attempts = dao.playbackAttemptsSince(sinceMs).map(PlaybackAttemptEntity::toModel),
+        sessions = dao.listeningSessionsSince(sinceMs, nowMs).map { ListeningSession(it.id, it.sourceDeviceId, it.trackId, it.startedAt, it.endedAt, it.listenedSeconds, it.qualifiedPlay) },
+        attempts = dao.playbackAttemptsSince(sinceMs, nowMs).map(PlaybackAttemptEntity::toModel),
         dailyTracks = dao.dailyTrackStats().map { DailyTrackListeningStat(it.sourceDeviceId, it.localDate, it.trackId, it.listenedSeconds, it.playCount) },
         dailyAttempts = dao.dailyAttemptStats().map { DailyPlaybackAttemptStat(it.sourceDeviceId, it.localDate, it.attempts, it.completed, it.skipped, it.stopped, it.listenedSeconds) },
     )

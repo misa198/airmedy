@@ -323,7 +323,7 @@
     <string name="find_lyrics_search_failed">Could not search for lyrics. Try again.</string>
     <string name="find_lyrics_save_failed">Could not save lyrics. Try again.</string>
     <string name="find_lyrics_preview">Lyrics preview</string>
-    <string name="find_lyrics_mode_editor">Editor</string>
+    <string name="find_lyrics_mode_raw">Raw</string>
     <string name="find_lyrics_mode_preview">Preview</string>
     <string name="find_lyrics_select">Select</string>
     <string name="track_context_add_to_favorites">Add to favorites</string>
@@ -331,7 +331,7 @@
     <string name="track_context_add_to_playlist">Add to playlist</string>
     <string name="track_context_remove_from_playlist">Remove from playlist</string>
     <string name="track_context_go_to_album">Go to album</string>
-    <string name="track_context_go_to_artist">Go to %1$s</string>
+    <string name="track_context_go_to_artist">Go to artist</string>
     <string name="track_context_go_to_artists">Go to artists</string>
     <string name="track_context_artist_picker_title">Artists</string>
     <string name="track_context_playlist_picker_title">Add to playlist</string>

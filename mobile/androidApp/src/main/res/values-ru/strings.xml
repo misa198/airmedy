@@ -298,7 +298,7 @@
     <string name="find_lyrics_search_failed">Не удалось найти текст песни. Попробуйте ещё раз.</string>
     <string name="find_lyrics_save_failed">Не удалось сохранить текст песни. Попробуйте ещё раз.</string>
     <string name="find_lyrics_preview">Предпросмотр текста</string>
-    <string name="find_lyrics_mode_editor">Редактор</string>
+    <string name="find_lyrics_mode_raw">Исходный текст</string>
     <string name="find_lyrics_mode_preview">Предпросмотр</string>
     <string name="find_lyrics_select">Выбрать</string>
     <string name="track_context_add_to_favorites">Добавить в избранное</string>
@@ -306,7 +306,7 @@
     <string name="track_context_add_to_playlist">Добавить в плейлист</string>
     <string name="track_context_remove_from_playlist">Удалить из плейлиста</string>
     <string name="track_context_go_to_album">Перейти к альбому</string>
-    <string name="track_context_go_to_artist">Перейти к %1$s</string>
+    <string name="track_context_go_to_artist">Перейти к исполнителю</string>
     <string name="track_context_go_to_artists">Перейти к исполнителям</string>
     <string name="track_context_artist_picker_title">Исполнители</string>
     <string name="track_context_playlist_picker_title">Добавить в плейлист</string>

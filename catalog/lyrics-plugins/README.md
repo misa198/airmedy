@@ -61,7 +61,7 @@ This manifest declares a custom provider that can return LRC and plain text. Rep
 }
 ```
 
-The [Swift provider](../../Airmedy/Infrastructure/Lyrics/LuaLyricsProvider.swift) validates manifests and maps Lua rows to explicit formats and source strings such as `<id>-ttml`, `<id>-synced`, `<id>-plain`, and `<id>-qrc`. The [NativeLua bridge](../../Packages/NativeLua/Sources/NativeLua/NativeLua.c) checks the module, builds the input table and reads the result array. See the bundled [lrc.red](../../Airmedy/Resources/LyricsPlugins.bundle/lrc-red/main.lua) and [LRCLIB](../../Airmedy/Resources/LyricsPlugins.bundle/lrclib/main.lua) scripts for examples.
+The [Swift provider](../../Airmedy/Infrastructure/Lyrics/LuaLyricsProvider.swift) validates manifests and maps Lua rows to explicit formats and source strings such as `<id>-ttml`, `<id>-synced`, `<id>-plain`, and `<id>-qrc`. The [NativeLua bridge](../../Packages/NativeLua/Sources/NativeLua/NativeLua.c) checks the module, builds the input table and reads the result array. See the bundled [lrc.red](../../plugins/LyricsPlugins.bundle/lrc-red/main.lua) and [LRCLIB](../../plugins/LyricsPlugins.bundle/lrclib/main.lua) scripts for examples.
 
 ### Lua host and network access
 

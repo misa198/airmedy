@@ -1,0 +1,93 @@
+name: iOS CI
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+
+on:
+  push:
+    branches:
+      - master
+    paths:
+      - 'mobile/**'
+      - '!mobile/androidApp/**'
+      - '!mobile/CHANGELOG.md'
+      - '!mobile/iosApp/CHANGELOG.md'
+      - 'plugins/LyricsPlugins.bundle/**'
+      - 'scripts/fetch-lua.sh'
+      - 'scripts/build-ios-ipa.sh'
+      - '.github/actions/setup-ios/**'
+      - '.github/workflows/ios-ci.yml'
+  pull_request:
+    types: [opened, synchronize, reopened]
+    branches:
+      - master
+    paths:
+      - 'mobile/**'
+      - '!mobile/androidApp/**'
+      - '!mobile/CHANGELOG.md'
+      - '!mobile/iosApp/CHANGELOG.md'
+      - 'plugins/LyricsPlugins.bundle/**'
+      - 'scripts/fetch-lua.sh'
+      - 'scripts/build-ios-ipa.sh'
+      - '.github/actions/setup-ios/**'
+      - '.github/workflows/ios-ci.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  ios:
+    name: Test and Build iOS
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && !contains(github.event.pull_request.title, 'skip-ci')) || (github.event_name == 'push' && !contains(github.event.head_commit.message, 'skip-ci'))
+    runs-on: xcode-27
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up iOS build
+        uses: ./.github/actions/setup-ios
+
+      - name: Select iPhone simulator
+        id: simulator
+        run: |
+          UDID=$(xcrun simctl list devices available --json | python3 -c '
+          import json, re, sys
+          runtimes = json.load(sys.stdin)["devices"]
+          # Runtime IDs can carry suffixes after the version (e.g. iOS-27-2-iPhone19-...), so read only the leading numeric parts.
+          def version(runtime):
+              match = re.search(r"\.iOS-(\d+(?:-\d+)*)", runtime)
+              return [int(p) for p in match.group(1).split("-")] if match else None
+          ios = sorted((r for r in runtimes if version(r) is not None), key=version)
+          for runtime in reversed(ios):
+              phones = [d for d in runtimes[runtime] if d["name"].startswith("iPhone")]
+              if phones:
+                  print(phones[0]["udid"])
+                  break
+          ')
+          test -n "$UDID"
+          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+
+      - name: Test iOS app
+        working-directory: mobile/iosApp
+        run: |
+          xcodebuild test \
+            -project iosApp.xcodeproj \
+            -scheme Airmedy \
+            -destination "id=${{ steps.simulator.outputs.udid }}" \
+            -resultBundlePath "$RUNNER_TEMP/AirmedyTests.xcresult"
+
+      - name: Build unsigned iOS app
+        run: bash scripts/build-ios-ipa.sh Debug "$RUNNER_TEMP/Airmedy-ci-unsigned.ipa"
+
+      - name: Upload test results
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-ci-test-results
+          path: ${{ runner.temp }}/AirmedyTests.xcresult
+          if-no-files-found: ignore

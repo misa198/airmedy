@@ -18,3 +18,4 @@ androidApp/src/main/jniLibs/
 !*.xcworkspace/contents.xcworkspacedata
 **/xcshareddata/WorkspaceSettings.xcsettings
 node_modules/
+/iosApp/**/LastFmSecrets.plist

@@ -4,5 +4,33 @@
 <dict>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>me.misa198.airmedy.pairing</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>airmedy</string>
+			</array>
+		</dict>
+	</array>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_airmedy-pair._tcp</string>
+	</array>
+	<key>NSCameraUsageDescription</key>
+	<string>Airmedy uses the camera to scan the pairing QR code shown in Airmedy Desktop.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>audio</string>
+	</array>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Airmedy finds, pairs with, and syncs your library from Airmedy Desktop on your local network.</string>
 </dict>
 </plist>

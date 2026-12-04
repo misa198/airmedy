@@ -48,17 +48,12 @@ private class AndroidLyricsPluginSettings(private val context: Context) : Lyrics
 
     override suspend fun save(preferences: LyricsPluginPreferences) {
         preferences.validate()
-        context.lyricsDataStore.edit { it[PluginSettingsKey] = PluginJson.encodeToString(preferences) }
+        context.lyricsDataStore.edit { it[PluginSettingsKey] = preferences.encode() }
     }
 }
 
 internal fun readPluginPreferences(json: String?, legacyLrclib: Boolean?): LyricsPluginPreferences =
-    (json?.let { PluginJson.decodeFromString<LyricsPluginPreferences>(it) }
-        ?: LyricsPluginPreferences().let { defaults ->
-            defaults.copy(providers = defaults.providers.map {
-                if (it.id == "lrclib" && legacyLrclib == false) it.copy(enabled = false) else it
-            })
-        }).completeFormats().also { it.validate() }
+    LyricsPluginPreferences.decode(json, legacyLrclib)
 
 private val InstallationIdLock = Any()
 

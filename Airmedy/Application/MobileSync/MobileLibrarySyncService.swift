@@ -647,10 +647,24 @@ actor MobileLibrarySyncService {
     }
 
     private func exchangeListening(_ body: Data, reconciliationID: String, deviceID: String) async -> SyncHTTPResponse {
-        guard let snapshot = MobileSyncProtocol.decodeListening(body), snapshot.reconciliationID == reconciliationID,
-              snapshot.recordCount <= ListeningSyncSnapshot.maxRecords else { return .error(status: 400) }
+        guard let snapshot = MobileSyncProtocol.decodeListening(body) else {
+            report("reject listening snapshot: malformed body (\(body.count) bytes)", "")
+            return .error(status: 400)
+        }
+        guard snapshot.reconciliationID == reconciliationID else {
+            report("reject listening snapshot: foreign reconciliation", "")
+            return .error(status: 400)
+        }
+        guard snapshot.recordCount <= ListeningSyncSnapshot.maxRecords else {
+            report("reject listening snapshot: \(snapshot.recordCount) records", "")
+            return .error(status: 400)
+        }
         let owned = snapshot.owned(by: deviceID)
-        guard owned.isValid(now: now()) else { return .error(status: 400) }
+        if let failure = owned.validationFailure(now: now()) {
+            // Row positions, dates and counters only; safe for the file log.
+            report("reject listening snapshot: \(failure)", "")
+            return .error(status: 400)
+        }
         do {
             try await repository.importListening(owned)
             let since = Calendar.current.date(byAdding: .day, value: -ListeningSyncSnapshot.rawHistoryDays, to: now()) ?? now()

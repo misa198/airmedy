@@ -1,17 +1,14 @@
 cmake_minimum_required(VERSION 3.22.1)
 project(airmedy_player LANGUAGES C CXX)
 
-get_filename_component(REPO_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../../../../.." ABSOLUTE)
-set(NATIVE_LUA "${REPO_ROOT}/Packages/NativeLua/Sources/NativeLua")
+get_filename_component(MOBILE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../../../.." ABSOLUTE)
+set(NATIVE_LUA "${MOBILE_ROOT}/NativeLua/Sources/NativeLua")
 set(LUA_ROOT "${NATIVE_LUA}")
 if(NOT EXISTS "${LUA_ROOT}/lua/lapi.c")
-    set(LUA_ROOT "${CMAKE_CURRENT_BINARY_DIR}")
-    if(NOT EXISTS "${LUA_ROOT}/lua/lapi.c")
-        execute_process(
-            COMMAND bash "${REPO_ROOT}/scripts/fetch-lua.sh" "${LUA_ROOT}/lua"
-            COMMAND_ERROR_IS_FATAL ANY
-        )
-    endif()
+    execute_process(
+        COMMAND bash "${MOBILE_ROOT}/../scripts/fetch-lua.sh" mobile "${LUA_ROOT}/lua"
+        COMMAND_ERROR_IS_FATAL ANY
+    )
 endif()
 file(GLOB LUA_SOURCES CONFIGURE_DEPENDS "${LUA_ROOT}/lua/*.c")
 add_library(airmedy_lyrics SHARED lyrics_plugin_jni.cpp "${NATIVE_LUA}/NativeLua.c" ${LUA_SOURCES})

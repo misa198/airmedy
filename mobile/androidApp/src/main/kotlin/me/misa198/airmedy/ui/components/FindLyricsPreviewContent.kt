@@ -124,7 +124,7 @@ private fun LyricsPreviewModePill(editor: Boolean, onEditorChanged: (Boolean) ->
                         Box(Modifier.matchParentSize().padding(vertical = 10.dp).border(1.dp, colors.textMuted, CircleShape))
                     }
                     Text(
-                        stringResource(if (showEditor) R.string.find_lyrics_mode_editor else R.string.find_lyrics_mode_preview),
+                        stringResource(if (showEditor) R.string.find_lyrics_mode_raw else R.string.find_lyrics_mode_preview),
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,

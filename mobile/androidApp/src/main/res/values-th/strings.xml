@@ -295,7 +295,7 @@
     <string name="find_lyrics_search_failed">ค้นหาเนื้อเพลงไม่ได้ โปรดลองอีกครั้ง</string>
     <string name="find_lyrics_save_failed">บันทึกเนื้อเพลงไม่ได้ โปรดลองอีกครั้ง</string>
     <string name="find_lyrics_preview">ตัวอย่างเนื้อเพลง</string>
-    <string name="find_lyrics_mode_editor">ตัวแก้ไข</string>
+    <string name="find_lyrics_mode_raw">ข้อความดิบ</string>
     <string name="find_lyrics_mode_preview">ดูตัวอย่าง</string>
     <string name="find_lyrics_select">เลือก</string>
     <string name="track_context_add_to_favorites">เพิ่มในรายการโปรด</string>
@@ -303,7 +303,7 @@
     <string name="track_context_add_to_playlist">เพิ่มลงในเพลย์ลิสต์</string>
     <string name="track_context_remove_from_playlist">ลบออกจากเพลย์ลิสต์</string>
     <string name="track_context_go_to_album">ไปที่อัลบั้ม</string>
-    <string name="track_context_go_to_artist">ไปที่ %1$s</string>
+    <string name="track_context_go_to_artist">ไปที่ศิลปิน</string>
     <string name="track_context_go_to_artists">ไปที่ศิลปิน</string>
     <string name="track_context_artist_picker_title">ศิลปิน</string>
     <string name="track_context_playlist_picker_title">เพิ่มลงในเพลย์ลิสต์</string>

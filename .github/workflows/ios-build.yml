@@ -1,0 +1,75 @@
+name: iOS Build
+run-name: "iOS Build · ${{ github.ref_name }} · Run ${{ github.run_number }}"
+
+# Builds an unsigned IPA without an Apple Developer account.
+# Re-sign it on install with AltStore, SideStore, Sideloadly, or TrollStore.
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+
+on:
+  workflow_dispatch:
+    inputs:
+      variant:
+        description: 'Build variant'
+        required: true
+        default: 'both'
+        type: choice
+        options:
+          - debug
+          - release
+          - both
+
+concurrency:
+  group: ios-build-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build unsigned IPA
+    runs-on: xcode-27
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Resolve build variant
+        id: vars
+        run: |
+          VARIANT="${{ github.event.inputs.variant }}"
+          echo "variant=${VARIANT:-both}" >> "$GITHUB_OUTPUT"
+          echo "sha=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Set up iOS build
+        uses: ./.github/actions/setup-ios
+        with:
+          lastfm-api-key: ${{ secrets.LASTFM_API_KEY }}
+          lastfm-api-secret: ${{ secrets.LASTFM_API_SECRET }}
+
+      # ── Debug IPA ─────────────────────────────────────────────────────────
+      - name: Build debug IPA
+        if: steps.vars.outputs.variant == 'debug' || steps.vars.outputs.variant == 'both'
+        run: bash scripts/build-ios-ipa.sh Debug "dist/Airmedy-ios-debug-${{ steps.vars.outputs.sha }}-unsigned.ipa"
+
+      - name: Upload debug IPA
+        if: steps.vars.outputs.variant == 'debug' || steps.vars.outputs.variant == 'both'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Airmedy-ios-debug-unsigned
+          path: dist/*-debug-*.ipa
+          if-no-files-found: error
+
+      # ── Release IPA ───────────────────────────────────────────────────────
+      - name: Build release IPA
+        if: steps.vars.outputs.variant == 'release' || steps.vars.outputs.variant == 'both'
+        run: bash scripts/build-ios-ipa.sh Release "dist/Airmedy-ios-release-${{ steps.vars.outputs.sha }}-unsigned.ipa"
+
+      - name: Upload release IPA
+        if: steps.vars.outputs.variant == 'release' || steps.vars.outputs.variant == 'both'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Airmedy-ios-release-unsigned
+          path: dist/*-release-*.ipa
+          if-no-files-found: error

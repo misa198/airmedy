@@ -39,6 +39,38 @@ open page in every other stack. Stack changes within a destination use the
 standard page transition; switching destination stacks changes the title and
 content together while the floating navigation remains in place.
 
+On iOS, Home, Insight, and Settings have pinned large-title headers that blur
+the content scrolling underneath. The Library stack uses the system navigation
+bar throughout, with a pinned large title at its root. Pushed pages use the
+system navigation bar.
+
+The iOS Home tab shows Keep listening, Most played, and You seem to have
+forgotten in horizontally scrolling track grids.
+See the [iOS Home UI contract](catalog/ios-library/README.md#home).
+
+The iOS Insight tab shows library growth, audio quality, listening history,
+and artist and track rankings.
+See the [iOS Insight contract](catalog/ios-insight/README.md).
+
+The iOS Library tab opens a plain list with Search, Artists, Albums,
+Tracks, Genres, Composers, and Playlists. Search finds tracks, albums, artists,
+playlists, and composers in the synced library. Results open on the Library
+tab's navigation stack or play from the ranked tracks. Recently Added
+appears below these links when the active library snapshot contains tracks.
+See the [iOS Library UI contract](catalog/ios-library/README.md).
+
+iOS plays synced tracks with AVAudioEngine and SFBAudioEngine 0.14.0 (a Swift
+package dependency of the iOS target). It shares the queue, listening and
+normalization rules with Android through `sharedLogic`, and supports gapless
+playback, crossfade, the 10-band equalizer, background audio, remote commands
+and session restore. See the [iOS player contract](catalog/ios-player/README.md).
+iOS runs lyrics provider plugins through the shared `LyricsPluginService` with
+the same `mobile/NativeLua` sandbox as Android and the bundled plugins in the root `plugins/` folder. Fetch the Lua sources once with
+`bash ../scripts/fetch-lua.sh mobile` (from `mobile/`) before
+building. See the [iOS lyrics plugin contract](catalog/ios-lyrics-plugins/README.md).
+Run the iOS unit tests from `iosApp/` with
+`xcodebuild test -project iosApp.xcodeproj -scheme Airmedy -destination 'platform=iOS Simulator,name=iPhone 17'`.
+
 `sharedLogic` must remain UI- and platform-neutral. Android implements its ports
 inside `androidApp`. When iOS work is authorized, it will have native SwiftUI and
 its own adapters while using the same shared business contracts.
@@ -82,10 +114,10 @@ connection state drives the desktop Online/Offline badge and provides the
 transport boundary for library sync messages. See the [macOS pairing contract](../catalog/mobile-sync/README.md#pairing)
 for trust, wire messages and revocation.
 
-Each activated library snapshot also carries `library_analysis_enabled`. It is
-the Android source of truth for Mood Radio: existing analysis documents never
-enable radio by themselves, and changing the desktop setting takes effect on
-the next completed sync.
+Each activated library snapshot also carries `library_analysis_enabled`, the
+source of truth for Mood Radio on both platforms. Changing the desktop setting
+takes effect on the next completed sync. See the
+[iOS Mood Radio contract](catalog/ios-player/README.md#mood-radio).
 
 Track and album documents carry `release_date` and `original_date` as sent by
 the macOS desktop (`YYYY`, `YYYY-MM` or `YYYY-MM-DD`; empty when unknown) and
@@ -217,7 +249,7 @@ namespace stays `me.misa198.airmedy`; it is independent of the application ID.
 
 ### Android versioning
 
-Mobile CI, Mobile Build, and Mobile Release run on GitHub's `ubuntu-26.04` x64
+Android CI, Android Build, and Android Release run on GitHub's `ubuntu-26.04` x64
 runner and cross-compile native libraries for `arm64-v8a` Android devices.
 
 Android releases use a three-part `versionName` and a monotonically increasing
@@ -228,11 +260,30 @@ task bump-mobile-version VERSION=0.0.2
 ```
 
 The command accepts only `X.Y.Z` versions and increments `versionCode` by one.
-The Mobile Tag workflow accepts Android 2.0.0 and later, commits the version bump
+The Android Tag workflow accepts Android 2.0.0 and later, commits the version bump
 to `master`, and creates an `android-vX.Y.Z` tag, such as `android-v2.0.0`. It
-dispatches Mobile Release for that tag. The automated bump uses `GITHUB_TOKEN`, so
-it does not trigger a separate Mobile CI run. Published 1.x releases retain their
+dispatches Android Release for that tag. The automated bump uses `GITHUB_TOKEN`, so
+it does not trigger a separate Android CI run. Published 1.x releases retain their
 `mobile-vX.Y.Z` tags.
+
+### iOS versioning and builds
+
+iOS CI, iOS Build, and iOS Release run on the `xcode-27` runner with Xcode 27.2.
+They build without an Apple Developer account: the result is an unsigned
+arm64 IPA that AltStore, SideStore, Sideloadly, or TrollStore re-sign on install.
+Build one locally from the repository root after `bash scripts/fetch-lua.sh mobile`:
+
+```bash
+bash scripts/build-ios-ipa.sh Release dist/Airmedy-ios-unsigned.ipa
+```
+
+`MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` in
+`iosApp/Configuration/Config.xcconfig` set the iOS version and build number. To
+bump both, run `bash scripts/bump-ios-version.sh 1.0.1`; it accepts only `X.Y.Z`
+and increments the build number by one. The iOS Tag workflow commits the bump
+to `master`, creates an `ios-vX.Y.Z` tag, and dispatches iOS Release, which
+publishes the IPA and `SHA256SUMS` as a prerelease. iOS release notes link to
+`iosApp/CHANGELOG.md`. Android update notices ignore `ios-v` tags.
 
 ### Android update notices
 
@@ -297,9 +348,10 @@ takes precedence. Otherwise, exactly one first-level folder must contain both.
 For example, `Provider/plugin.json` and `Provider/main.lua` select `Provider/`
 and retain `Provider/lib/util.lua`, while a sibling `notes.txt` is skipped.
 Pairs nested two levels deep or found in two first-level folders are rejected.
-The Android build packages LRCLIB and lrc.red directly from the macOS
-bundle. The shared C sandbox runs the same scripts through Android JNI. CMake
-uses the repository's checksum-verified Lua 5.4.7 setup when sources are missing.
+The Android build packages LRCLIB and lrc.red from the root `plugins/LyricsPlugins.bundle`
+and runs them in the `mobile/NativeLua` C sandbox through Android JNI. When its Lua
+sources are missing, CMake runs `scripts/fetch-lua.sh mobile` (pinned, checksum-verified
+Lua 5.4.7). The bundled plugins are shared with macOS; the Lua bridge is not.
 Android uses OkHttp for the shared `host.request` API, including GET, POST,
 PUT, PATCH and DELETE. [Lua network contract](../docs/plugins/plugin.md#lua-runtime-and-network-access)
 
@@ -389,6 +441,18 @@ Builds without them remain usable, but the Last.fm Connect action is disabled.
 The session key is encrypted with Android Keystore before DataStore persistence.
 Now Playing, scrobbling, and individual favorite love/unlove requests are sent
 directly from Android; they never depend on a paired desktop.
+
+### iOS setup
+
+Copy [LastFmSecrets.plist.example](iosApp/Configuration/LastFmSecrets.plist.example)
+to `iosApp/Configuration/LastFmSecrets.plist`, fill in `APIKey` and
+`APISecret`, and rebuild. Git ignores the local file. Xcode adds it to the
+app bundle when it exists.
+
+Open Settings → Integrations → Last.fm to connect through the browser.
+Without both values the Connect action is disabled. iOS stores its account
+session in Keychain and sends Now Playing and scrobbles directly to Last.fm.
+See the [iOS Last.fm contract](catalog/ios-lastfm/README.md).
 
 ## Listening tracking
 
