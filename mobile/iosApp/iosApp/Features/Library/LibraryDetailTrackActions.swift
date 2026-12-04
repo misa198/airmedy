@@ -40,6 +40,14 @@ struct LibraryDetailTrackActions<Content: View>: View {
 
 enum LibraryTrackMenuItems {
     @MainActor
+    static func moodRadio(trackID: String, playback: PlaybackModel?, locale: Locale) -> [LibraryMenuItem] {
+        guard let playback, playback.moodRadioEligibleTrackIDs.contains(trackID) else { return [] }
+        return [.action("track_context_start_mood_radio", "dot.radiowaves.left.and.right", locale: locale) {
+            playback.startMoodRadio(seedID: trackID)
+        }]
+    }
+
+    @MainActor
     static func make(track: LibraryDetailTrack, playback: PlaybackModel?, syncModel: SyncModel?, hasLyrics: Bool,
                      isFavorite: Bool, locale: Locale, menu: Binding<LibraryTrackMenuState>, showsAlbum: Bool = true,
                      showsQueueActions: Bool = true, isQueueRow: Bool = false, removablePlaylistID: String? = nil,
@@ -71,6 +79,8 @@ enum LibraryTrackMenuItems {
             })
         }
         items.append(.section(trackActions))
+        let radio = moodRadio(trackID: track.id, playback: playback, locale: locale)
+        if !radio.isEmpty { items.append(.section(radio)) }
         if let syncModel {
             items.append(.section([
                 .action(isFavorite ? "track_context_remove_from_favorites" : "track_context_add_to_favorites",

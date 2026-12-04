@@ -46,6 +46,14 @@ struct PlayerQueueDragGeometry {
     }
 }
 
+enum PlayerQueueRowUpdate {
+    /// The rows added when `new` only extends a non-empty `old` order, or nil when the table must reload.
+    static func appendedRows(from old: [String], to new: [String]) -> Range<Int>? {
+        guard !old.isEmpty, new.count > old.count, new.starts(with: old) else { return nil }
+        return old.count..<new.count
+    }
+}
+
 /// Inline queue with vertical long-press reordering and swipe-to-remove rows.
 struct PlayerQueuePanel: UIViewRepresentable {
     @Environment(\.airmedyColors) private var colors
@@ -62,6 +70,8 @@ struct PlayerQueuePanel: UIViewRepresentable {
     let playback: PlaybackModel
     let queue: PlaybackSnapshot.Queue
     let entries: [String: QueueEntry]
+    /// Track IDs whose metadata lookup has finished, with or without an entry.
+    let loadedEntryIDs: Set<String>
     let isPlaying: Bool
     let rowInsets: EdgeInsets
     @Binding var menu: LibraryTrackMenuState
@@ -236,13 +246,26 @@ struct PlayerQueuePanel: UIViewRepresentable {
             guard drag == nil else { return }
             let previous = rendered
             rendered = panel
-            if trackIDs != panel.queue.trackIDs || table.rowHeight != panel.rowHeight {
+            let newIDs = panel.queue.trackIDs
+            let appendedRows = table.rowHeight == panel.rowHeight
+                ? PlayerQueueRowUpdate.appendedRows(from: trackIDs, to: newIDs) : nil
+            let appended = appendedRows != nil
+            if let rows = appendedRows {
+                // Mood Radio refills and Add to Queue only extend the end. Reloading would hand the
+                // visible rows to other cells and rebuild their artwork, which flashes the list.
+                trackIDs = newIDs
+                UIView.performWithoutAnimation {
+                    table.insertRows(at: rows.map { IndexPath(row: $0, section: 0) }, with: .none)
+                }
+            }
+            if !appended, trackIDs != newIDs || table.rowHeight != panel.rowHeight {
                 table.rowHeight = panel.rowHeight
-                trackIDs = panel.queue.trackIDs
+                trackIDs = newIDs
                 table.reloadData()
-            } else if previous?.queue != panel.queue || previous?.isPlaying != panel.isPlaying
+            } else if appended || previous?.queue != panel.queue || previous?.isPlaying != panel.isPlaying
                         || previous?.reduceMotion != panel.reduceMotion
-                        || previous?.entries != panel.entries || previous?.locale != panel.locale
+                        || previous?.entries != panel.entries || previous?.loadedEntryIDs != panel.loadedEntryIDs
+                        || previous?.locale != panel.locale
                         || previous?.layoutDirection != panel.layoutDirection || previous?.rowInsets != panel.rowInsets
                         || previous?.colors != panel.colors || previous?.colorScheme != panel.colorScheme {
                 for index in table.indexPathsForVisibleRows ?? [] {
@@ -273,7 +296,9 @@ struct PlayerQueuePanel: UIViewRepresentable {
             let state = rendered ?? panel
             let entry = state.entries[trackID]
             let isCurrent = state.queue.currentTrackID == trackID
-            let title = entry?.title ?? String(localized: "player_queue_unknown_track", locale: state.locale)
+            // A row whose metadata is still loading stays blank rather than flashing "Unknown track".
+            let title = entry?.title ?? (state.loadedEntryIDs.contains(trackID)
+                ? String(localized: "player_queue_unknown_track", locale: state.locale) : "")
             cell.contentConfiguration = UIHostingConfiguration {
                 PlayerQueueRow(title: title, entry: entry, isCurrent: isCurrent, isPlaying: state.isPlaying,
                                reduceMotion: state.reduceMotion, rowInsets: state.rowInsets,

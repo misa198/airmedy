@@ -8,8 +8,11 @@ import Observation
 final class PlaybackModel {
     private(set) var snapshot = PlaybackSnapshot()
     private(set) var listeningRevision = 0
+    private(set) var moodRadioEligibleTrackIDs: Set<String> = []
     /// Titles and artwork for the queue panel, loaded for the active order.
     private(set) var queueEntries: [String: QueueEntry] = [:]
+    /// Track IDs `queueEntries` was loaded for; a queued track outside it is still loading.
+    private(set) var queueEntriesLoadedIDs: Set<String> = []
 
     /// When `snapshot.position` was last sampled, so lyrics can extrapolate between ticks.
     @ObservationIgnored private(set) var positionSampledAt = ContinuousClock.now
@@ -31,6 +34,9 @@ final class PlaybackModel {
                 self.snapshot = snapshot
                 if listeningRevision != snapshot.listeningRevision {
                     listeningRevision = snapshot.listeningRevision
+                }
+                if moodRadioEligibleTrackIDs != snapshot.moodRadioEligibleTrackIDs {
+                    moodRadioEligibleTrackIDs = snapshot.moodRadioEligibleTrackIDs
                 }
                 if queueChanged { self.loadQueueEntries() }
             }
@@ -72,6 +78,7 @@ final class PlaybackModel {
     func shuffle(_ trackIDs: [String]) { Task { await service.play(trackIDs, shuffled: true) } }
     func playNext(_ trackIDs: [String]) { Task { await service.playNext(trackIDs) } }
     func append(_ trackIDs: [String]) { Task { await service.append(trackIDs) } }
+    func startMoodRadio(seedID: String) { Task { await service.startMoodRadio(seedID: seedID) } }
     func togglePlayPause() { Task { await service.togglePlayPause() } }
     @discardableResult
     func next() -> Task<String?, Never> { Task { await service.next() } }
@@ -108,6 +115,7 @@ final class PlaybackModel {
             let entries = await service.queueEntries(ids)
             guard !Task.isCancelled else { return }
             queueEntries = entries
+            queueEntriesLoadedIDs = Set(ids)
         }
     }
 }

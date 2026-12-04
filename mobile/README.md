@@ -114,10 +114,10 @@ connection state drives the desktop Online/Offline badge and provides the
 transport boundary for library sync messages. See the [macOS pairing contract](../catalog/mobile-sync/README.md#pairing)
 for trust, wire messages and revocation.
 
-Each activated library snapshot also carries `library_analysis_enabled`. It is
-the Android source of truth for Mood Radio: existing analysis documents never
-enable radio by themselves, and changing the desktop setting takes effect on
-the next completed sync.
+Each activated library snapshot also carries `library_analysis_enabled`, the
+source of truth for Mood Radio on both platforms. Changing the desktop setting
+takes effect on the next completed sync. See the
+[iOS Mood Radio contract](catalog/ios-player/README.md#mood-radio).
 
 Track and album documents carry `release_date` and `original_date` as sent by
 the macOS desktop (`YYYY`, `YYYY-MM` or `YYYY-MM-DD`; empty when unknown) and

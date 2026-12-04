@@ -6,6 +6,8 @@ import kotlinx.cinterop.usePinned
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.serialization.json.JsonObject
+import me.misa198.airmedy.mood.MoodRadioTrack
+import me.misa198.airmedy.mood.selectMoodRadio
 import me.misa198.airmedy.pairing.PairedDesktop
 import me.misa198.airmedy.pairing.PairingBindingStore
 import me.misa198.airmedy.sync.LibrarySyncManifest
@@ -18,6 +20,12 @@ import me.misa198.airmedy.sync.PlaylistMutationResult
 import platform.Foundation.NSData
 import platform.Foundation.create
 import platform.posix.memcpy
+
+/** Exposes a typed List to Swift, since Kotlin Iterable is exported as Any. */
+object IosMoodRadio {
+    fun selectTrackIds(seedId: String, tracks: List<MoodRadioTrack>, excludedIds: Set<String>): List<String> =
+        selectMoodRadio(seedId, tracks, excludedIds).map(MoodRadioTrack::id)
+}
 
 /** Copies bytes across the Swift boundary without per-element bridging. */
 @OptIn(ExperimentalForeignApi::class, kotlinx.cinterop.BetaInteropApi::class)

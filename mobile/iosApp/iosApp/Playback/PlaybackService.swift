@@ -86,6 +86,8 @@ struct PlaybackSnapshot: Equatable, Sendable {
     var queue = Queue()
     var artworkTransition: ArtworkTransition?
     var listeningRevision = 0
+    var moodRadioEligibleTrackIDs: Set<String> = []
+    var moodRadioActive = false
 
     var isPlaying: Bool { status == .playing }
 }
@@ -116,6 +118,10 @@ actor PlaybackService {
     private var settings = PlaybackSettings()
     private var tracker: ListeningTracker?
     private var state = PlaybackSnapshot()
+    private var moodRadioTracks: [MoodRadioTrack] = []
+    private var moodRadioEligibleTrackIDs: Set<String> = []
+    private var moodRadioSeedID: String?
+    private var moodRadioLastRefill: (currentID: String, count: Int)?
     private var listeningRevision = 0
     private var subscribers: [UUID: AsyncStream<PlaybackSnapshot>.Continuation] = [:]
     private var started = false
@@ -156,6 +162,8 @@ actor PlaybackService {
 
     private func publish() {
         state.listeningRevision = listeningRevision
+        state.moodRadioEligibleTrackIDs = moodRadioEligibleTrackIDs
+        state.moodRadioActive = moodRadioSeedID != nil
         for continuation in subscribers.values { continuation.yield(state) }
     }
 
@@ -177,6 +185,8 @@ actor PlaybackService {
         started = true
         self.settings = settings
         self.onNormalizationUnavailable = onNormalizationUnavailable
+        reloadMoodRadioTracks()
+        publish()
         let now = Self.wallMs()
         do {
             try library.recoverListening(now: now, before: now - Self.listeningRetentionMs)
@@ -241,6 +251,7 @@ actor PlaybackService {
 
     func play(_ trackIDs: [String], startIndex: Int = 0, shuffled: Bool = false) async {
         guard !trackIDs.isEmpty, trackIDs.indices.contains(startIndex) else { return }
+        stopMoodRadio()
         let request = PlaybackRequest(trackIds: trackIDs, startIndex: Int32(startIndex))
         await handle(shuffled ? queue.playShuffled(request: request) : queue.play(request: request), ending: .skipped)
         publishQueue()
@@ -248,6 +259,7 @@ actor PlaybackService {
 
     func playNext(_ trackIDs: [String]) {
         guard !trackIDs.isEmpty else { return }
+        stopMoodRadio()
         _ = queue.playNext(trackIds: trackIDs)
         resyncPreload()
         publishQueue()
@@ -255,6 +267,7 @@ actor PlaybackService {
 
     func append(_ trackIDs: [String]) {
         guard !trackIDs.isEmpty else { return }
+        stopMoodRadio()
         _ = queue.append(trackIds: trackIDs)
         if state.status == .idle, !loaded, queue.snapshot().currentTrackId == nil {
             // Appending to an empty queue only selects; Play starts it.
@@ -271,6 +284,7 @@ actor PlaybackService {
     }
 
     func remove(_ trackID: String) async {
+        stopMoodRadio()
         await handle(queue.removeFromQueue(trackId: trackID), ending: .skipped)
         resyncPreload()
         publishQueue()
@@ -278,6 +292,7 @@ actor PlaybackService {
 
     func reorder(_ trackIDs: [String], replacing expectedOrder: [String]) {
         if queue.snapshot().activeTrackIds == expectedOrder {
+            stopMoodRadio()
             _ = queue.reorderQueue(trackIds: trackIDs)
             resyncPreload()
         }
@@ -285,6 +300,7 @@ actor PlaybackService {
     }
 
     func clearQueue() async {
+        stopMoodRadio()
         await handle(queue.clear(), ending: .stopped)
         publishQueue()
     }
@@ -299,6 +315,56 @@ actor PlaybackService {
         queue.setRepeatMode(mode: mode.kotlin)
         resyncPreload()
         publishQueue()
+    }
+
+    // MARK: Mood Radio
+
+    func startMoodRadio(seedID: String) async {
+        guard moodRadioEligibleTrackIDs.contains(seedID) else { return }
+        let selected = IosMoodRadio.shared.selectTrackIds(seedId: seedID, tracks: moodRadioTracks, excludedIds: [])
+        guard !selected.isEmpty else { return }
+        moodRadioSeedID = seedID
+        moodRadioLastRefill = nil
+        let trackIDs = [seedID] + selected
+        if queue.snapshot().currentTrackId == seedID {
+            _ = queue.replaceKeepingCurrent(trackIds: trackIDs)
+            resyncPreload()
+        } else {
+            let request = PlaybackRequest(trackIds: trackIDs, startIndex: 0)
+            await handle(queue.play(request: request), ending: .skipped)
+        }
+        publishQueue()
+    }
+
+    private func reloadMoodRadioTracks() {
+        do {
+            moodRadioTracks = try library.moodRadioTracks()
+        } catch {
+            Log.playback.error("Unable to load Mood Radio analysis: \(String(describing: error))")
+            moodRadioTracks = []
+        }
+        moodRadioEligibleTrackIDs = Set(moodRadioTracks.map(\.id))
+        moodRadioLastRefill = nil
+        if let seedID = moodRadioSeedID, !moodRadioEligibleTrackIDs.contains(seedID) { stopMoodRadio() }
+    }
+
+    private func refillMoodRadioIfNeeded() {
+        guard let seedID = moodRadioSeedID else { return }
+        let snapshot = queue.snapshot()
+        let trackIDs = snapshot.activeTrackIds
+        guard let currentID = snapshot.currentTrackId,
+              trackIDs.count - Int(snapshot.currentIndex) - 1 < Int(MoodRadioKt.MoodRadioRefillThreshold),
+              moodRadioLastRefill?.currentID != currentID || moodRadioLastRefill?.count != trackIDs.count else { return }
+        moodRadioLastRefill = (currentID, trackIDs.count)
+        let selected = IosMoodRadio.shared.selectTrackIds(seedId: seedID, tracks: moodRadioTracks, excludedIds: Set(trackIDs))
+        guard !selected.isEmpty else { return }
+        _ = queue.append(trackIds: selected)
+        preloadNext()
+    }
+
+    private func stopMoodRadio() {
+        moodRadioSeedID = nil
+        moodRadioLastRefill = nil
     }
 
     // MARK: Transport commands
@@ -394,6 +460,8 @@ actor PlaybackService {
     /// The library snapshot changed (a sync finished or the user unpaired).
     /// Tracks no longer available leave the queue; losing the current one stops playback.
     func libraryChanged() async {
+        reloadMoodRadioTracks()
+        publish()
         let snapshot = queue.snapshot()
         guard !snapshot.activeTrackIds.isEmpty else { return }
         let available: Set<String>
@@ -403,7 +471,10 @@ actor PlaybackService {
             Log.playback.error("Unable to validate the queue: \(String(describing: error))")
             return
         }
-        guard available.count != snapshot.activeTrackIds.count else { return }
+        guard available.count != snapshot.activeTrackIds.count else {
+            if moodRadioSeedID != nil { publishQueue() }
+            return
+        }
         if let current = snapshot.currentTrackId, !available.contains(current) {
             Log.playback.notice("The playing track left the library; stopping playback")
             stopPlayback()
@@ -515,6 +586,7 @@ actor PlaybackService {
     }
 
     private func stopPlayback() {
+        stopMoodRadio()
         finishFadeTracking()
         record(tracker?.finish(reason: .stopped, wallMs: Self.wallMs(), elapsedMs: Self.elapsedMs()))
         clearArtworkTransition()
@@ -892,6 +964,7 @@ actor PlaybackService {
     // MARK: Publishing
 
     private func publishQueue() {
+        refillMoodRadioIfNeeded()
         let snapshot = queue.snapshot()
         state.queue = PlaybackSnapshot.Queue(trackIDs: snapshot.activeTrackIds, currentIndex: Int(snapshot.currentIndex),
                                              shuffle: snapshot.shuffle, repeatMode: PlayerRepeatMode(snapshot.repeatMode))

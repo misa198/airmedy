@@ -1,3 +1,4 @@
+import CoreFoundation
 import Foundation
 import SharedLogic
 
@@ -79,6 +80,8 @@ protocol PlaybackLibrary: Sendable {
     /// Loudness of every analyzed track on `albumID` in the active snapshot.
     func albumLoudness(albumID: String) throws -> [PlaybackItem.Loudness]
     func hasLoudnessAnalysis() throws -> Bool
+    /// Downloaded tracks with complete features in the analysis-enabled active snapshot.
+    func moodRadioTracks() throws -> [MoodRadioTrack]
     func recordListening(_ write: any ListeningWrite) throws
     /// Closes attempts left open by a previous process as stopped, then drops
     /// raw history older than `before`.
@@ -188,6 +191,25 @@ extension IOSLibrarySyncStore: PlaybackLibrary {
             SELECT 1 AS present FROM sync_documents d INNER JOIN sync_plans p ON p.planId = d.planId AND p.active = 1
             WHERE d.kind = 'analysis' LIMIT 1
             """).isEmpty == false
+    }
+
+    func moodRadioTracks() throws -> [MoodRadioTrack] {
+        try database.query("""
+            SELECT t.trackId, t.albumId, json_extract(t.rawJson, '$.artists[0].id') AS artistId,
+                audio.relativePath AS audioPath, d.rawJson AS analysisJson
+            FROM sync_plans p
+            INNER JOIN sync_tracks t ON t.planId = p.planId
+            INNER JOIN sync_documents d ON d.planId = t.planId AND d.kind = 'analysis' AND d.documentKey = t.trackId
+            INNER JOIN sync_assets audio ON audio.planId = t.planId AND audio.assetId = ('audio:' || t.trackId)
+            WHERE p.active = 1 AND json_extract(p.manifestJson, '$.library_analysis_enabled') = 1
+            """).compactMap { row in
+                guard let id = row["trackId"]?.string, let analysis = playbackJSONObject(row["analysisJson"]?.string),
+                      let energy = moodFeature(analysis["energy"]), let danceability = moodFeature(analysis["danceability"]),
+                      let brightness = moodFeature(analysis["brightness"]), let tempo = moodFeature(analysis["tempo"]),
+                      cachedPath(row["audioPath"]?.string) != nil else { return nil }
+                return MoodRadioTrack(id: id, albumId: row["albumId"]?.string ?? "", primaryArtistId: row["artistId"]?.string ?? "",
+                                      energy: energy, danceability: danceability, brightness: brightness, tempo: tempo)
+            }
     }
 
     /// Mirrors Android's listening writer: each raw record is inserted once and
@@ -340,4 +362,10 @@ private func playbackDouble(_ value: Any?) -> Double? {
     case let text as String: Double(text)
     default: nil
     }
+}
+
+private func moodFeature(_ value: Any?) -> KotlinDouble? {
+    if let number = value as? NSNumber, CFGetTypeID(number) == CFBooleanGetTypeID() { return nil }
+    guard let number = playbackDouble(value), number.isFinite else { return nil }
+    return KotlinDouble(value: number)
 }

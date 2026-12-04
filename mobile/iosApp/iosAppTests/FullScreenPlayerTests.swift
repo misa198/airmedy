@@ -226,6 +226,15 @@ final class FullScreenPlayerTests: XCTestCase {
         XCTAssertTrue(bars.allSatisfy { $0.animationKeys()?.isEmpty ?? true })
     }
 
+    func testQueueInsertsOnlyRowsAppendedToTheEnd() {
+        XCTAssertEqual(PlayerQueueRowUpdate.appendedRows(from: ["a", "b"], to: ["a", "b", "c", "d"]), 2..<4)
+        XCTAssertNil(PlayerQueueRowUpdate.appendedRows(from: [], to: ["a"]))
+        XCTAssertNil(PlayerQueueRowUpdate.appendedRows(from: ["a", "b"], to: ["a", "b"]))
+        XCTAssertNil(PlayerQueueRowUpdate.appendedRows(from: ["a", "b"], to: ["b", "a", "c"]))
+        XCTAssertNil(PlayerQueueRowUpdate.appendedRows(from: ["a", "b"], to: ["a", "c", "b"]))
+        XCTAssertNil(PlayerQueueRowUpdate.appendedRows(from: ["a", "b"], to: ["a"]))
+    }
+
     func testQueueDragKeepsItsWidthAndStaysInsideTheVisibleRows() {
         let viewport = CGRect(x: 0, y: 120, width: 393, height: 420)
         let row = PlayerQueueDragGeometry.rowFrame(touchY: 100, grabOffset: 15, height: 52, in: viewport)

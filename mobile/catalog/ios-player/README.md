@@ -63,6 +63,30 @@ detection; DSD falls back to `DSDPCMDecoder`.
   Unavailable tracks are dropped; an unloadable selected track clears the
   session. The session is saved after queue and transport changes, every
   10 seconds while playing, and when the app enters the background.
+
+## Mood Radio
+
+Start Mood Radio appears in eligible track menus on Home, in Library and
+Search, on a long press of the mini player, in the fullscreen overflow menu,
+and on queue rows. The queue header shows the radio indicator while active.
+Eligibility requires an active snapshot with `library_analysis_enabled`, local
+audio, and numeric energy, danceability, brightness, and tempo.
+
+[PlaybackService](../../iosApp/iosApp/Playback/PlaybackService.swift) owns the
+radio seed and calls the [shared selector](../../sharedLogic/src/commonMain/kotlin/me/misa198/airmedy/mood/MoodRadio.kt).
+Starting from the current song replaces its queue and keeps its position and
+playback state. Starting from another song plays it first. For example, a seed
+with 20 eligible neighbors starts a 16-track queue. When only two successors
+remain, the five unused tracks can be appended, without changing the order of
+the current queue. A seed with no other candidates leaves playback alone.
+
+Replacing or editing the queue manually ends radio. A replacement snapshot
+with analysis disabled also ends radio, while the normal library reconciliation
+continues to remove unavailable tracks. Session restore keeps the queue and
+position with radio inactive.
+
+[LibraryPlaybackTests](../../iosApp/iosAppTests/LibraryPlaybackTests.swift)
+cover eligibility, starting from a paused track, refill, and disabling analysis.
 - When a sync activates a snapshot or the user unpairs, tracks no longer
   available leave the queue. If the current track is gone, playback stops and
   the queue clears.

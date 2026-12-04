@@ -697,6 +697,10 @@ struct FullScreenPlayerView: View {
                     Text(panel.title)
                         .font(.headline)
                         .accessibilityAddTraits(.isHeader)
+                    if playback?.snapshot.moodRadioActive == true {
+                        Image(systemName: "dot.radiowaves.left.and.right")
+                            .accessibilityLabel(Text("player_mood_radio_active"))
+                    }
                     Spacer()
                     toggleButton("shuffle", active: queue.shuffle, label: "player_shuffle") { playback?.toggleShuffle() }
                         .accessibilityIdentifier("fullScreenPlayer.shuffle")
@@ -714,6 +718,7 @@ struct FullScreenPlayerView: View {
             }
             if panel == .queue, let playback {
                 PlayerQueuePanel(playback: playback, queue: queue, entries: playback.queueEntries,
+                                 loadedEntryIDs: playback.queueEntriesLoadedIDs,
                                  isPlaying: playback.isPlaying, rowInsets: queueInsets,
                                  menu: $trackMenu, onNavigate: openLibraryDestination, onReorderDragChanged: { dragging in
                     guard panel == self.panel else { return }

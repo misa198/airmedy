@@ -1,3 +1,4 @@
+import AVFoundation
 import SharedLogic
 import XCTest
 @testable import Airmedy
@@ -38,6 +39,82 @@ final class LibraryPlaybackTests: XCTestCase {
         XCTAssertEqual(try store.queueEntries(["t2", "t3"]).keys.sorted(), ["t2", "t3"])
         XCTAssertEqual(try store.albumLoudness(albumID: "al1").count, 2)
         XCTAssertTrue(try store.hasLoudnessAnalysis())
+    }
+
+    func testMoodRadioUsesOnlyCompleteDownloadedAnalysisFromEnabledSnapshot() throws {
+        let features = #"{"energy":0.5,"danceability":"0.6","brightness":0.7,"tempo":110}"#
+        try insertTrack("seed", album: "al1", audio: true, analysis: features)
+        try insertTrack("undownloaded", album: "al2", audio: false, analysis: features)
+        try insertTrack("invalid", album: "al2", audio: true,
+                        analysis: #"{"energy":true,"danceability":0.6,"brightness":0.7,"tempo":110}"#)
+        XCTAssertTrue(try store.moodRadioTracks().isEmpty)
+
+        try store.database.execute("UPDATE sync_plans SET manifestJson = '{\"library_analysis_enabled\":true}'")
+        try store.database.execute("UPDATE sync_tracks SET rawJson = '{\"artists\":[{\"id\":\"a1\"}]}' WHERE trackId = 'seed'")
+        let tracks = try store.moodRadioTracks()
+        XCTAssertEqual(tracks.map(\.id), ["seed"])
+        XCTAssertEqual(tracks.first?.albumId, "al1")
+        XCTAssertEqual(tracks.first?.primaryArtistId, "a1")
+    }
+
+    @MainActor
+    func testMoodRadioPreservesCurrentTrackRefillsAndEndsWhenAnalysisIsDisabled() async throws {
+        let features = #"{"energy":0.5,"danceability":0.6,"brightness":0.7,"tempo":110}"#
+        try store.database.execute("UPDATE sync_plans SET manifestJson = '{\"library_analysis_enabled\":true}'")
+        for index in 0...20 {
+            try insertTrack("radio-\(index)", album: "al1", audio: true, analysis: features)
+        }
+        let relativePath = "\(IOSLibrarySyncStore.assetsDirectory)/radio.wav"
+        let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 2))
+        let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 44_100))
+        buffer.frameLength = 44_100
+        do {
+            let file = try AVAudioFile(forWriting: directory.appendingPathComponent(relativePath), settings: format.settings)
+            try file.write(from: buffer)
+        }
+        try store.database.execute("UPDATE sync_assets SET relativePath = ? WHERE assetId LIKE 'audio:radio-%'", .text(relativePath))
+
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let session = PlaybackSessionStore(defaults: defaults)
+        session.save(.init(snapshot: PlaybackQueueSnapshot(originalTrackIds: ["radio-0"], activeTrackIds: ["radio-0"],
+                    currentIndex: 0, shuffle: false, repeatMode: .off), positionMs: 250))
+        let controls = NowPlayingControls(favoriteMembership: { _ in nil }, updateFavoriteMembership: { _, _ in })
+        defer { controls.teardown() }
+        let service = PlaybackService(library: store, sessionStore: session, controls: controls, deviceID: { nil })
+
+        func snapshot() async throws -> PlaybackSnapshot {
+            var updates = await service.updates().makeAsyncIterator()
+            let value = await updates.next()
+            return try XCTUnwrap(value)
+        }
+
+        await service.start(settings: PlaybackSettings(), onNormalizationUnavailable: {})
+        let restored = try await snapshot()
+        XCTAssertEqual(restored.status, .paused)
+        XCTAssertEqual(restored.position, 0.25)
+        await service.startMoodRadio(seedID: "radio-0")
+        let initial = try await snapshot()
+        XCTAssertTrue(initial.moodRadioActive)
+        XCTAssertEqual(initial.item?.trackID, "radio-0")
+        XCTAssertEqual(initial.status, .paused)
+        XCTAssertEqual(initial.position, restored.position)
+        XCTAssertEqual(initial.queue.trackIDs.count, 16)
+
+        for _ in 0..<13 { await service.next() }
+        let refilled = try await snapshot()
+        XCTAssertEqual(refilled.queue.currentIndex, 13)
+        XCTAssertEqual(Array(refilled.queue.trackIDs.prefix(16)), initial.queue.trackIDs)
+        XCTAssertEqual(Set(refilled.queue.trackIDs).count, 21)
+
+        try store.database.execute("UPDATE sync_plans SET manifestJson = '{\"library_analysis_enabled\":false}'")
+        await service.libraryChanged()
+        let disabled = try await snapshot()
+        XCTAssertFalse(disabled.moodRadioActive)
+        XCTAssertTrue(disabled.moodRadioEligibleTrackIDs.isEmpty)
+        XCTAssertEqual(disabled.queue, refilled.queue)
+        await service.clearQueue()
     }
 
     func testRecentlyAddedUsesActiveTrackMenuMetadata() async throws {
