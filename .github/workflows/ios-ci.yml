@@ -72,6 +72,10 @@ jobs:
           test -n "$UDID"
           echo "udid=$UDID" >> "$GITHUB_OUTPUT"
 
+      # Start booting now so the simulator comes up while Gradle and Swift compile; xcodebuild waits for it.
+      - name: Boot iPhone simulator
+        run: xcrun simctl boot "${{ steps.simulator.outputs.udid }}" || xcrun simctl bootstatus "${{ steps.simulator.outputs.udid }}"
+
       - name: Test iOS app
         working-directory: mobile/iosApp
         run: |
@@ -81,7 +85,9 @@ jobs:
             -destination "id=${{ steps.simulator.outputs.udid }}" \
             -resultBundlePath "$RUNNER_TEMP/AirmedyTests.xcresult"
 
+      # Device builds run on master and manual runs; pull requests rely on the simulator test build.
       - name: Build unsigned iOS app
+        if: github.event_name != 'pull_request'
         run: bash scripts/build-ios-ipa.sh Debug "$RUNNER_TEMP/Airmedy-ci-unsigned.ipa"
 
       - name: Upload test results

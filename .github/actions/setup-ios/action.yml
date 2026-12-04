@@ -26,6 +26,14 @@ runs:
         java-version: '21'
         cache: gradle
 
+    # Kotlin/Native keeps its compiler, LLVM, and sysroot under ~/.konan, which the Gradle cache does not cover.
+    - name: Cache Kotlin/Native toolchain
+      uses: actions/cache@v4
+      with:
+        path: ~/.konan
+        key: konan-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('mobile/gradle/libs.versions.toml') }}
+        restore-keys: konan-${{ runner.os }}-${{ runner.arch }}-
+
     - name: Show toolchain
       shell: bash
       run: |
