@@ -12,7 +12,8 @@
 [![Last.fm](https://img.shields.io/badge/last.fm-da0b0b?style=flat-square&logo=last.fm&logoColor=white)](https://last.fm/)
 
 [![macOS CI](https://github.com/misa198/airmedy/actions/workflows/macos-ci.yml/badge.svg)](https://github.com/misa198/airmedy/actions/workflows/macos-ci.yml)
-[![Mobile CI](https://github.com/misa198/airmedy/actions/workflows/mobile-ci.yml/badge.svg)](https://github.com/misa198/airmedy/actions/workflows/mobile-ci.yml)
+[![Android CI](https://github.com/misa198/airmedy/actions/workflows/android-ci.yml/badge.svg)](https://github.com/misa198/airmedy/actions/workflows/android-ci.yml)
+[![iOS CI](https://github.com/misa198/airmedy/actions/workflows/ios-ci.yml/badge.svg)](https://github.com/misa198/airmedy/actions/workflows/ios-ci.yml)
 
 [![macOS](https://shields.io/badge/macOS--9cf?logo=Apple&style=social)](https://airmedy.pages.dev/)
 [![Android](https://custom-icon-badges.demolab.com/badge/Android-A4C639?logo=android&logoColor=white)](https://airmedy.pages.dev/)

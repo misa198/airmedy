@@ -1,4 +1,4 @@
-name: Mobile Build
+name: Android Build
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
@@ -17,7 +17,7 @@ on:
           - both
 
 concurrency:
-  group: mobile-build-${{ github.ref }}
+  group: android-build-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -111,7 +111,7 @@ jobs:
         if: steps.vars.outputs.variant == 'debug' || steps.vars.outputs.variant == 'both'
         uses: actions/upload-artifact@v4
         with:
-          name: Airmedy-mobile-dev-debug-arm64
+          name: Airmedy-android-dev-debug-arm64
           path: mobile/androidApp/build/intermediates/apk/dev/debug/*.apk
           if-no-files-found: error
 
@@ -132,6 +132,6 @@ jobs:
         if: steps.vars.outputs.variant == 'prod' || steps.vars.outputs.variant == 'both'
         uses: actions/upload-artifact@v4
         with:
-          name: Airmedy-mobile-prod-release-arm64
+          name: Airmedy-android-prod-release-arm64
           path: mobile/androidApp/build/intermediates/apk/prod/release/*.apk
           if-no-files-found: error

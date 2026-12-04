@@ -856,10 +856,16 @@ final class IOSLibrarySyncStore: NSObject, SharedLogic.LibrarySyncStore, Playlis
             try database.execute("""
                 CREATE INDEX IF NOT EXISTS playlist_edits_order ON playlist_edits(playlistId, updatedAt)
                 """)
-            try database.execute("ALTER TABLE playlist_edits ADD COLUMN trackId TEXT")
-            try database.execute("ALTER TABLE playlist_edits ADD COLUMN isMember INTEGER")
+            // Each step tolerates objects left by an earlier run, so any older version upgrades in place.
+            let editColumns = Set(try database.query("PRAGMA table_info(playlist_edits)").compactMap { $0["name"]?.string })
+            if !editColumns.contains("trackId") {
+                try database.execute("ALTER TABLE playlist_edits ADD COLUMN trackId TEXT")
+            }
+            if !editColumns.contains("isMember") {
+                try database.execute("ALTER TABLE playlist_edits ADD COLUMN isMember INTEGER")
+            }
             try database.execute("""
-                INSERT INTO playlist_edits(mutationId, playlistId, trackId, operation, updatedAt, acknowledged, isMember)
+                INSERT OR IGNORE INTO playlist_edits(mutationId, playlistId, trackId, operation, updatedAt, acknowledged, isMember)
                 SELECT mutationId, playlistId, trackId,
                     CASE WHEN playlistId = 'favorites' THEN 'SET_FAVORITE' ELSE 'ADD_TRACK' END,
                     updatedAt, acknowledged, 1
@@ -867,9 +873,10 @@ final class IOSLibrarySyncStore: NSObject, SharedLogic.LibrarySyncStore, Playlis
                 """)
             try database.execute("DROP TABLE playlist_additions")
             try database.execute("""
-                CREATE INDEX playlist_edits_membership ON playlist_edits(playlistId, trackId, updatedAt)
+                CREATE INDEX IF NOT EXISTS playlist_edits_membership ON playlist_edits(playlistId, trackId, updatedAt)
                 WHERE trackId IS NOT NULL
                 """)
+            try database.execute("DROP VIEW IF EXISTS favorite_tracks")
             try database.execute("""
                 CREATE VIEW favorite_tracks AS
                 SELECT t.trackId FROM sync_tracks t JOIN sync_plans p ON p.planId = t.planId AND p.active = 1

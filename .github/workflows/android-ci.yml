@@ -1,4 +1,4 @@
-name: Mobile CI
+name: Android CI
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
@@ -10,10 +10,11 @@ on:
     paths:
       - 'mobile/**'
       - '!mobile/CHANGELOG.md'
+      - '!mobile/iosApp/**'
       - 'plugins/LyricsPlugins.bundle/**'
       - 'scripts/build-ffmpeg-android.sh'
       - 'scripts/fetch-lua.sh'
-      - '.github/workflows/mobile-ci.yml'
+      - '.github/workflows/android-ci.yml'
   pull_request:
     types: [opened, synchronize, reopened]
     branches:
@@ -21,10 +22,11 @@ on:
     paths:
       - 'mobile/**'
       - '!mobile/CHANGELOG.md'
+      - '!mobile/iosApp/**'
       - 'plugins/LyricsPlugins.bundle/**'
       - 'scripts/build-ffmpeg-android.sh'
       - 'scripts/fetch-lua.sh'
-      - '.github/workflows/mobile-ci.yml'
+      - '.github/workflows/android-ci.yml'
   workflow_dispatch:
 
 concurrency:

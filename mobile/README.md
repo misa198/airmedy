@@ -249,7 +249,7 @@ namespace stays `me.misa198.airmedy`; it is independent of the application ID.
 
 ### Android versioning
 
-Mobile CI, Mobile Build, and Mobile Release run on GitHub's `ubuntu-26.04` x64
+Android CI, Android Build, and Android Release run on GitHub's `ubuntu-26.04` x64
 runner and cross-compile native libraries for `arm64-v8a` Android devices.
 
 Android releases use a three-part `versionName` and a monotonically increasing
@@ -260,11 +260,30 @@ task bump-mobile-version VERSION=0.0.2
 ```
 
 The command accepts only `X.Y.Z` versions and increments `versionCode` by one.
-The Mobile Tag workflow accepts Android 2.0.0 and later, commits the version bump
+The Android Tag workflow accepts Android 2.0.0 and later, commits the version bump
 to `master`, and creates an `android-vX.Y.Z` tag, such as `android-v2.0.0`. It
-dispatches Mobile Release for that tag. The automated bump uses `GITHUB_TOKEN`, so
-it does not trigger a separate Mobile CI run. Published 1.x releases retain their
+dispatches Android Release for that tag. The automated bump uses `GITHUB_TOKEN`, so
+it does not trigger a separate Android CI run. Published 1.x releases retain their
 `mobile-vX.Y.Z` tags.
+
+### iOS versioning and builds
+
+iOS CI, iOS Build, and iOS Release run on the `xcode-27` runner with Xcode 27.2.
+They build without an Apple Developer account: the result is an unsigned
+arm64 IPA that AltStore, SideStore, Sideloadly, or TrollStore re-sign on install.
+Build one locally from the repository root after `bash scripts/fetch-lua.sh mobile`:
+
+```bash
+bash scripts/build-ios-ipa.sh Release dist/Airmedy-ios-unsigned.ipa
+```
+
+`MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` in
+`iosApp/Configuration/Config.xcconfig` set the iOS version and build number. To
+bump both, run `bash scripts/bump-ios-version.sh 1.0.1`; it accepts only `X.Y.Z`
+and increments the build number by one. The iOS Tag workflow commits the bump
+to `master`, creates an `ios-vX.Y.Z` tag, and dispatches iOS Release, which
+publishes the IPA and `SHA256SUMS` as a prerelease. iOS release notes link to
+`iosApp/CHANGELOG.md`. Android update notices ignore `ios-v` tags.
 
 ### Android update notices
 

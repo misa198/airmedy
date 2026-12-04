@@ -1,0 +1,64 @@
+name: Set up Airmedy iOS
+description: Select Xcode, prepare JDK and Lua for the iOS app, and write optional Last.fm secrets.
+
+inputs:
+  lastfm-api-key:
+    description: Last.fm API key; Connect stays disabled when empty
+    required: false
+    default: ''
+  lastfm-api-secret:
+    description: Last.fm API secret; Connect stays disabled when empty
+    required: false
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    - name: Select Xcode 27.2
+      shell: bash
+      run: echo 'DEVELOPER_DIR=/Applications/Xcode_27.2.app/Contents/Developer' >> "$GITHUB_ENV"
+
+    # The Xcode build phase runs Gradle to compile the Kotlin sharedLogic framework.
+    - name: Set up JDK
+      uses: actions/setup-java@v5
+      with:
+        distribution: temurin
+        java-version: '21'
+        cache: gradle
+
+    - name: Show toolchain
+      shell: bash
+      run: |
+        xcodebuild -version
+        java -version
+
+    - name: Configure Android SDK path for Gradle
+      shell: bash
+      run: |
+        if [ -n "${ANDROID_HOME:-}" ]; then
+          echo "sdk.dir=$ANDROID_HOME" > mobile/local.properties
+        fi
+
+    - name: Fetch Lua
+      shell: bash
+      run: bash scripts/fetch-lua.sh mobile
+
+    - name: Write Last.fm secrets
+      shell: bash
+      env:
+        LASTFM_API_KEY: ${{ inputs.lastfm-api-key }}
+        LASTFM_API_SECRET: ${{ inputs.lastfm-api-secret }}
+      run: |
+        if [ -z "$LASTFM_API_KEY" ] || [ -z "$LASTFM_API_SECRET" ]; then
+          echo "::notice::Last.fm secrets are not set; Connect stays disabled in this build."
+          exit 0
+        fi
+        PLIST=mobile/iosApp/Configuration/LastFmSecrets.plist
+        cp mobile/iosApp/Configuration/LastFmSecrets.plist.example "$PLIST"
+        plutil -replace APIKey -string "$LASTFM_API_KEY" "$PLIST"
+        plutil -replace APISecret -string "$LASTFM_API_SECRET" "$PLIST"
+
+    - name: Resolve Swift packages
+      shell: bash
+      working-directory: mobile/iosApp
+      run: xcodebuild -resolvePackageDependencies -project iosApp.xcodeproj -scheme Airmedy

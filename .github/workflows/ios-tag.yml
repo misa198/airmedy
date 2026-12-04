@@ -1,4 +1,4 @@
-name: Mobile Tag
+name: iOS Tag
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
@@ -7,12 +7,12 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "New mobile version (e.g., 2.0.0)"
+        description: "New iOS version (e.g., 1.0.0)"
         required: true
         type: string
 
 concurrency:
-  group: tag-mobile-master
+  group: tag-ios-master
   cancel-in-progress: false
 
 permissions:
@@ -21,7 +21,7 @@ permissions:
 
 jobs:
   tag:
-    name: Bump mobile version to ${{ inputs.version }}
+    name: Bump iOS version to ${{ inputs.version }}
     if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     steps:
@@ -31,15 +31,10 @@ jobs:
           ref: master
           persist-credentials: false
 
-      - name: Bump mobile version
+      - name: Bump iOS version
         env:
           VERSION: ${{ inputs.version }}
-        run: |
-          if [[ ! "$VERSION" =~ ^([2-9]|[1-9][0-9]+)\.[0-9]+\.[0-9]+$ ]]; then
-            echo "Expected Android version 2.0.0 or later in X.Y.Z format" >&2
-            exit 1
-          fi
-          bash scripts/bump-mobile-version.sh "$VERSION"
+        run: bash scripts/bump-ios-version.sh "$VERSION"
 
       - name: Create verified bump commit and tag
         id: tag
@@ -52,19 +47,19 @@ jobs:
             const fs = require('fs')
             const { execFileSync } = require('child_process')
             const version = process.env.VERSION
-            const tagName = `android-v${version}`
+            const tagName = `ios-v${version}`
             const { owner, repo } = context.repo
             const { data: tags } = await github.rest.git.listMatchingRefs({ owner, repo, ref: `tags/${tagName}` })
             if (tags.some(({ ref }) => ref === `refs/tags/${tagName}`)) throw new Error(`Tag already exists: ${tagName}`)
 
-            const path = 'mobile/androidApp/build.gradle.kts'
+            const path = 'mobile/iosApp/Configuration/Config.xcconfig'
             const commit = await github.graphql(`mutation ($input: CreateCommitOnBranchInput!) {
               createCommitOnBranch(input: $input) { commit { oid } }
             }`, {
               input: {
                 branch: { repositoryNameWithOwner: `${owner}/${repo}`, branchName: 'master' },
                 expectedHeadOid: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
-                message: { headline: `chore(mobile): bump version to ${version}` },
+                message: { headline: `chore(ios): bump version to ${version}` },
                 fileChanges: { additions: [{ path, contents: fs.readFileSync(path).toString('base64') }] },
               },
             })
@@ -72,7 +67,7 @@ jobs:
               owner,
               repo,
               tag: tagName,
-              message: `Mobile release v${version}`,
+              message: `iOS release v${version}`,
               object: commit.createCommitOnBranch.commit.oid,
               type: 'commit',
             })
@@ -80,8 +75,8 @@ jobs:
             return tagName
 
       # Tags created with GITHUB_TOKEN need an explicit dispatch to run Release.
-      - name: Dispatch Mobile Release for the tag
+      - name: Dispatch iOS Release for the tag
         env:
           GH_TOKEN: ${{ github.token }}
-          ANDROID_TAG: ${{ steps.tag.outputs.result }}
-        run: gh workflow run mobile-release.yml --repo "$GITHUB_REPOSITORY" --ref "$ANDROID_TAG"
+          IOS_TAG: ${{ steps.tag.outputs.result }}
+        run: gh workflow run ios-release.yml --repo "$GITHUB_REPOSITORY" --ref "$IOS_TAG"

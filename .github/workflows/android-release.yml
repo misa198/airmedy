@@ -1,4 +1,4 @@
-name: Mobile Release
+name: Android Release
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: mobile-release-${{ github.ref }}
+  group: android-release-${{ github.ref }}
   cancel-in-progress: false
 
 permissions:
@@ -118,7 +118,7 @@ jobs:
         id: version
         run: printf 'number=%s\n' "${GITHUB_REF_NAME#android-v}" >> "$GITHUB_OUTPUT"
 
-      - name: Publish Mobile Release
+      - name: Publish Android Release
         uses: softprops/action-gh-release@v2
         with:
           name: Android ${{ steps.version.outputs.number }}

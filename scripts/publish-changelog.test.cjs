@@ -26,3 +26,10 @@ test('replaces only the old generated commit list and keeps curated notes', () =
   assert.equal(releaseNotes(mobile, 'android-v2.0.0', 'mobile-v1.2.1'), mobile)
   assert.equal(releaseNotes('## What\'s Changed\n\nAll commits:\n\nNo major changes (features or fixes) in this release.', 'v1.0.0', 'v0.1.14'), "## What's Changed\n\nChanges since v0.1.14:\n\nFull changelog: [CHANGELOG.md](https://github.com/misa198/airmedy/blob/master/CHANGELOG.md)")
 })
+
+test('links iOS releases to the iOS changelog', () => {
+  const ios = releaseNotes('Unsigned build.', 'ios-v1.0.0', undefined)
+  assert.match(ios, /Unsigned build\./)
+  assert.match(ios, /## What's Changed\n\nChanges since repository start:/)
+  assert.match(ios, /\[mobile\/iosApp\/CHANGELOG\.md\]\(https:\/\/github\.com\/misa198\/airmedy\/blob\/master\/mobile\/iosApp\/CHANGELOG\.md\)/)
+})

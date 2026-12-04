@@ -2,8 +2,30 @@ const fs = require('node:fs')
 const { execFileSync } = require('node:child_process')
 
 const repository = 'https://github.com/misa198/airmedy'
-const mobileTagPatterns = ['mobile-v*', 'android-v*']
-const isMobileTag = tag => /^(?:mobile|android)-v/.test(tag)
+const series = [
+  {
+    path: 'CHANGELOG.md',
+    title: 'Desktop',
+    patterns: ['v*'],
+    matches: tag => /^v/.test(tag),
+    paths: ['.', ':(exclude)mobile/**', ':(exclude)CHANGELOG.md'],
+  },
+  {
+    path: 'mobile/CHANGELOG.md',
+    title: 'Mobile',
+    patterns: ['mobile-v*', 'android-v*'],
+    matches: tag => /^(?:mobile|android)-v/.test(tag),
+    paths: ['mobile/', 'scripts/build-ffmpeg-android.sh', 'scripts/bump-mobile-version.sh', ':(exclude)mobile/CHANGELOG.md', ':(exclude)mobile/iosApp/CHANGELOG.md'],
+  },
+  {
+    path: 'mobile/iosApp/CHANGELOG.md',
+    title: 'iOS',
+    patterns: ['ios-v*'],
+    matches: tag => /^ios-v/.test(tag),
+    paths: ['mobile/', 'plugins/', 'scripts/fetch-lua.sh', 'scripts/build-ios-ipa.sh', 'scripts/bump-ios-version.sh', ':(exclude)mobile/androidApp/**', ':(exclude)mobile/CHANGELOG.md', ':(exclude)mobile/iosApp/CHANGELOG.md'],
+  },
+]
+const seriesFor = tag => series.find(entry => entry.matches(tag))
 
 function renderChangelog(title, tags, changes) {
   const sections = tags.map((tag, index) => {
@@ -15,8 +37,7 @@ function renderChangelog(title, tags, changes) {
 }
 
 function releaseNotes(body, tag, previous) {
-  const mobile = isMobileTag(tag)
-  const path = mobile ? 'mobile/CHANGELOG.md' : 'CHANGELOG.md'
+  const { path } = seriesFor(tag)
   const heading = `## What's Changed\n\nChanges since ${previous || 'repository start'}:`
   const link = `Full changelog: [${path}](${repository}/blob/master/${path})`
   const withoutGeneratedList = body.replace(/\n*## What's Changed\n\n(?:Changes since [^\n]+|All commits):\n\n(?:(?:- (?:feat|fix)[^\n]+\n?)+|No major changes \(features or fixes\) in this release\.)\s*$/, '')
@@ -36,9 +57,12 @@ function git(...args) {
   return execFileSync('git', args, { encoding: 'utf8' }).trim()
 }
 
-function changelog(tagPatterns, title, paths) {
+function listTags(patterns) {
+  return git('tag', '--sort=creatordate', '--list', ...patterns).split('\n').filter(Boolean)
+}
+
+function changelog(tags, title, paths) {
   // shortcut: two early desktop tags diverge; use reachable commits until exact release reconstruction is needed.
-  const tags = git('tag', '--sort=creatordate', '--list', ...tagPatterns).split('\n').filter(Boolean)
   return renderChangelog(title, tags, range => {
     const output = git('log', range, '--no-merges', '--format=%s (%h)', '--', ...paths)
     return output ? output.split('\n') : []
@@ -46,14 +70,17 @@ function changelog(tagPatterns, title, paths) {
 }
 
 function generateFiles() {
-  return {
-    'CHANGELOG.md': changelog(['v*'], 'Desktop', ['.', ':(exclude)mobile/**', ':(exclude)CHANGELOG.md']),
-    'mobile/CHANGELOG.md': changelog(mobileTagPatterns, 'Mobile', ['mobile/', 'scripts/build-ffmpeg-android.sh', 'scripts/bump-mobile-version.sh', ':(exclude)mobile/CHANGELOG.md']),
+  const files = {}
+  for (const entry of series) {
+    const tags = listTags(entry.patterns)
+    // A platform without releases has no changelog yet.
+    if (tags.length) files[entry.path] = changelog(tags, entry.title, entry.paths)
   }
+  return files
 }
 
 async function publish({ github, context, tag }) {
-  const allTags = git('tag', '--list').split('\n').filter(name => /^(?:(?:mobile|android)-)?v\d+\.\d+\.\d+$/.test(name))
+  const allTags = git('tag', '--list').split('\n').filter(name => /^(?:(?:mobile|android|ios)-)?v\d+\.\d+\.\d+$/.test(name))
   if (tag !== 'all' && !allTags.includes(tag)) {
     throw new Error(`Unknown release tag: ${tag}`)
   }
@@ -86,9 +113,8 @@ async function publish({ github, context, tag }) {
       if (tag === 'all' && error.status === 404) continue
       throw error
     }
-    const patterns = isMobileTag(releaseTag) ? mobileTagPatterns : ['v*']
-    const series = git('tag', '--sort=creatordate', '--list', ...patterns).split('\n')
-    const previous = series[series.indexOf(releaseTag) - 1]
+    const releases = listTags(seriesFor(releaseTag).patterns)
+    const previous = releases[releases.indexOf(releaseTag) - 1]
     const body = releaseNotes(release.data.body || '', releaseTag, previous)
     if (body !== release.data.body) {
       await github.rest.repos.updateRelease({ owner, repo, release_id: release.data.id, body })

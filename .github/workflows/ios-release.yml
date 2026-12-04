@@ -1,0 +1,85 @@
+name: iOS Release
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+
+on:
+  push:
+    tags:
+      - 'ios-v*'
+  workflow_dispatch:
+
+concurrency:
+  group: ios-release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build and publish unsigned IPA
+    if: startsWith(github.ref, 'refs/tags/ios-v')
+    runs-on: xcode-27
+    steps:
+      - name: Checkout tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+
+      - name: Read iOS version from tag
+        id: version
+        run: printf 'number=%s\n' "${GITHUB_REF_NAME#ios-v}" >> "$GITHUB_OUTPUT"
+
+      - name: Set up iOS build
+        uses: ./.github/actions/setup-ios
+        with:
+          lastfm-api-key: ${{ secrets.LASTFM_API_KEY }}
+          lastfm-api-secret: ${{ secrets.LASTFM_API_SECRET }}
+
+      - name: Build unsigned IPA
+        run: bash scripts/build-ios-ipa.sh Release "dist/Airmedy-ios-${GITHUB_REF_NAME}-unsigned.ipa"
+
+      - name: Verify IPA
+        env:
+          VERSION: ${{ steps.version.outputs.number }}
+        run: |
+          IPA="dist/Airmedy-ios-${GITHUB_REF_NAME}-unsigned.ipa"
+          CHECK="$RUNNER_TEMP/ipa-check"
+          rm -rf "$CHECK"
+          mkdir -p "$CHECK"
+          unzip -q "$IPA" -d "$CHECK"
+          APP="$CHECK/Payload/Airmedy.app"
+          ACTUAL=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$APP/Info.plist")
+          if [ "$ACTUAL" != "$VERSION" ]; then
+            echo "IPA version $ACTUAL does not match tag version $VERSION" >&2
+            exit 1
+          fi
+          lipo "$APP/Airmedy" -verify_arch arm64
+          test -d "$APP/LyricsPlugins.bundle"
+          test -d "$APP/Frameworks/FLAC.framework"
+
+      - name: Generate SHA256SUMS
+        shell: bash
+        working-directory: dist
+        run: |
+          shasum -a 256 -- *.ipa > SHA256SUMS
+          shasum -a 256 -c SHA256SUMS
+
+      - name: Publish iOS Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: iOS ${{ steps.version.outputs.number }}
+          prerelease: true
+          body: |
+            Unsigned IPA. Install it with AltStore, SideStore, Sideloadly, or TrollStore, which re-sign the app on install. Requires iOS 26.0 or later.
+          files: |
+            dist/*.ipa
+            dist/SHA256SUMS
+
+  changelog:
+    needs: release
+    uses: ./.github/workflows/changelog.yml
+    with:
+      tag: ${{ github.ref_name }}
+    secrets: inherit
