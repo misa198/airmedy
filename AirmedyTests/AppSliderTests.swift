@@ -167,7 +167,12 @@ final class AppSliderTests: XCTestCase {
         }
         control.synchronize(value: 0.6)
         XCTAssertEqual(control.doubleValue, 0.5, accuracy: 0.00001)
-        try await Task.sleep(for: .milliseconds(300))
+        // The 0.2s scroll-end timer runs on the main run loop; wait for it with a bound instead of a
+        // fixed sleep so a loaded CI runner cannot fail the test on timing alone.
+        let deadline = ContinuousClock.now + .seconds(3)
+        while abs(control.doubleValue - 0.6) > 0.00001, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
         XCTAssertEqual(control.doubleValue, 0.6, accuracy: 0.00001)
         control.synchronize(value: 0.7)
         XCTAssertEqual(control.doubleValue, 0.7, accuracy: 0.00001)
