@@ -174,7 +174,7 @@ Each plan has a new `plan_id`. Its manifest declares `version`, `plan_id`, `revi
 
 ## From Sync to an active Android library
 
-Every Sync starts with reconciliation, even when Android has no pending playlist edits. Android can use a `dataSync` foreground service to keep its app-owned MQTT session awake while the Mac prepares the plan. The Mac waits up to 30 seconds for the signed reconciliation result. Android’s foreground wait for a plan can last up to 10 minutes and also ends on session loss or reconciliation failure. When the plan arrives, the foreground service takes over the transfer and returns the borrowed session to the app after the transfer. If preparation fails or is cancelled after the reconciliation request, the Mac publishes a signed `library.sync.aborted` best effort. Android verifies it and ends the wait at once instead of waiting for the 10-minute limit. [Android entry point](../../mobile/androidApp/src/main/kotlin/me/misa198/airmedy/MainActivity.kt) · [Foreground service](../../mobile/androidApp/src/main/kotlin/me/misa198/airmedy/sync/LibrarySyncService.kt) · [Mac preparation](../../Airmedy/Application/MobileSync/MobileLibrarySyncService.swift)
+Every Sync starts with reconciliation, even when the client has no pending playlist edits. The Mac waits up to 30 seconds for the signed reconciliation result. If preparation fails or is cancelled after the reconciliation request, the Mac makes a best-effort attempt to publish a signed `library.sync.aborted`. Android and iOS use the abort to end their wait for the plan. [Mac preparation](../../Airmedy/Application/MobileSync/MobileLibrarySyncService.swift) · [Mobile transfer and client lifecycle](../../mobile/catalog/library-sync/README.md)
 
 ```mermaid
 sequenceDiagram

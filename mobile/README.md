@@ -48,9 +48,9 @@ The iOS Home tab shows Keep listening, Most played, and You seem to have
 forgotten in horizontally scrolling track grids.
 See the [iOS Home UI contract](catalog/ios-library/README.md#home).
 
-The iOS Insight tab shows library growth, audio quality, listening history,
+The Insight tab shows library growth, audio quality, listening history,
 and artist and track rankings.
-See the [iOS Insight contract](catalog/ios-insight/README.md).
+See the [Insight contract](catalog/insight/README.md).
 
 The iOS Library tab opens a plain list with Search, Artists, Albums,
 Tracks, Genres, Composers, and Playlists. Search finds tracks, albums, artists,
@@ -63,11 +63,8 @@ iOS plays synced tracks with AVAudioEngine and SFBAudioEngine 0.14.0 (a Swift
 package dependency of the iOS target). It shares the queue, listening and
 normalization rules with Android through `sharedLogic`, and supports gapless
 playback, crossfade, the 10-band equalizer, background audio, remote commands
-and session restore. See the [iOS player contract](catalog/ios-player/README.md).
-iOS runs lyrics provider plugins through the shared `LyricsPluginService` with
-the same `mobile/NativeLua` sandbox as Android and the bundled plugins in the root `plugins/` folder. Fetch the Lua sources once with
-`bash ../scripts/fetch-lua.sh mobile` (from `mobile/`) before
-building. See the [iOS lyrics plugin contract](catalog/ios-lyrics-plugins/README.md).
+and session restore. See the [mobile playback contract](catalog/playback/README.md).
+See the [mobile lyrics plugin contract](catalog/lyrics-plugins/README.md).
 Run the iOS unit tests from `iosApp/` with
 `xcodebuild test -project iosApp.xcodeproj -scheme Airmedy -destination 'platform=iOS Simulator,name=iPhone 17'`.
 
@@ -117,7 +114,7 @@ for trust, wire messages and revocation.
 Each activated library snapshot also carries `library_analysis_enabled`, the
 source of truth for Mood Radio on both platforms. Changing the desktop setting
 takes effect on the next completed sync. See the
-[iOS Mood Radio contract](catalog/ios-player/README.md#mood-radio).
+[Mood Radio catalog](catalog/mood-radio/README.md).
 
 Track and album documents carry `release_date` and `original_date` as sent by
 the macOS desktop (`YYYY`, `YYYY-MM` or `YYYY-MM-DD`; empty when unknown) and
@@ -290,26 +287,13 @@ bump both, run `bash scripts/bump-ios-version.sh 1.0.1`; it accepts only `X.Y.Z`
 and increments the build number by one. The iOS Tag workflow commits the bump
 to `master`, creates an `ios-vX.Y.Z` tag, and dispatches iOS Release, which
 publishes the IPA and `SHA256SUMS` as a prerelease. iOS release notes link to
-`iosApp/CHANGELOG.md`. Android update notices ignore `ios-v` tags. iOS Release
-builds announce a newer `ios-v` release once per version; see the
-[iOS update notice contract](catalog/ios-update/README.md).
+`iosApp/CHANGELOG.md`.
 
-### Android update notices
+### App update notices
 
-The `prod` flavor checks the repository's release manifest at startup, independently
-of the landing-page domain. A newer Android version opens a dismissible dialog
-with its version and rendered Markdown release notes, including images; Update
-opens that release in the browser.
-Each version is persisted before presentation and is never announced twice while
-that app data remains. The `dev` flavor does not check. Errors are logged without
-blocking startup and can be retried at the next app session.
-
-The shared `CheckForAppUpdate` use case owns version comparisons and eligibility;
-Android owns HTTP, Preferences DataStore, ViewModel state and Compose UI.
-The **Bump Landing Download Version** workflow updates `android.tag` in the
-[release manifest](../releases/latest-release.json) after the new APK is published,
-and `ios.tag` when `ios` is selected after the new IPA is published.
-Android 1.x builds ignore the new tag because they expect the `mobile-v` prefix.
+See [App updates](catalog/app-update/README.md) for the Android and iOS
+startup checks and [Build and release](catalog/build-and-release/README.md)
+for publishing their release pointers.
 
 ### FFmpeg player build
 
@@ -348,130 +332,26 @@ feature-specific Android host or UI test task.
 
 ## Lyrics provider plugins
 
-`AirmedyApplication.lyricsPlugins` exposes the shared `LyricsPluginService` on
-Android. It lists, installs, uninstalls, enables and reorders desktop API v1
-providers, and returns ranked variants in their declared format from fetch and search. Plugin ZIPs follow the macOS rules in
-[lyrics plugin contract](../catalog/lyrics-plugins/README.md#zip-layout-and-api-v1).
-Android reads the ZIP central directory and validates file types, paths, sizes
-and checksums before staging files. The root pair of `plugin.json` and `main.lua`
-takes precedence. Otherwise, exactly one first-level folder must contain both.
-For example, `Provider/plugin.json` and `Provider/main.lua` select `Provider/`
-and retain `Provider/lib/util.lua`, while a sibling `notes.txt` is skipped.
-Pairs nested two levels deep or found in two first-level folders are rejected.
-The Android build packages LRCLIB and lrc.red from the root `plugins/LyricsPlugins.bundle`
-and runs them in the `mobile/NativeLua` C sandbox through Android JNI. When its Lua
-sources are missing, CMake runs `scripts/fetch-lua.sh mobile` (pinned, checksum-verified
-Lua 5.4.7). The bundled plugins are shared with macOS; the Lua bridge is not.
-Android uses OkHttp for the shared `host.request` API, including GET, POST,
-PUT, PATCH and DELETE. [Lua network contract](../docs/plugins/plugin.md#lua-runtime-and-network-access)
-
-The service stores Android plugin files and an installation ID under
-`filesDir/plugins/lyrics`. Lyrics DataStore keeps provider order and enablement
-as well as format priority. In Lyrics Settings, Providers can be enabled,
-disabled, and reordered. The Providers card shows the provider type followed
-by its manifest version when available. The Formats card uses its drag grips to set priority
-across all formats. **Install plugin** at the bottom of the Providers card
-opens Android's file picker for a plugin ZIP.
-An installed provider appears enabled at the end of the list. Bundled providers
-start enabled in this order: lrc.red, then LRCLIB. Format
-priority defaults to TTML, LQE, LYS, YRC, QRC, SPL, LRC, LYL, then plain text.
-Upgrades retain saved priorities and append newly supported formats in default order.
-Any format previously disabled participates at its saved priority.
-The player and Find Lyrics both use these preferences. Format priority comes
-before provider priority. Users upgrading from the old LRCLIB toggle keep that
-setting until plugin preferences are saved for the first time.
-
-Desktop sync is the default source. Android looks up lyrics through enabled
-plugins when no provider lyric is saved and either Desktop sync has no lyrics
-or Auto fetch is preferred. Automatic lookup caches the
-highest-ranked playable variant. Find Lyrics shows ranked candidates with
-provider and format and previews their lyric text. Edited search terms omit
-the original track's ISRC so providers can match the entered title and artist.
-Before ranking, the Lua adapter skips timed results whose content disagrees
-with their declared format or has no playable timing. A QRC result tagged as
-LYL is skipped while a valid QRC result from the same call stays available.
-A provider error leaves successful candidates available.
-
-The provider cache keeps the source, explicit format, and credit with the lyric
-text. Room schema 13 adds these fields to the existing cache and older entries
-retain format detection. Switching provider or format preferences affects new
-lookups. Previously saved lyrics remain available offline.
-
-To exercise Lua with a fake transport and the HTTP adapter over loopback on macOS, run from
-the repository root with the JDK selected in `JAVA_HOME`:
-
-```bash
-cmake -S mobile/androidApp/src/main/cpp -B mobile/androidApp/build/lyrics-plugin-host
-cmake --build mobile/androidApp/build/lyrics-plugin-host
-./mobile/gradlew -p mobile :androidApp:testDevDebugUnitTest \
-    --tests me.misa198.airmedy.lyrics.AndroidLyricsPluginsTest \
-    -PlyricsHostLibrary=androidApp/build/lyrics-plugin-host/libairmedy_lyrics.dylib
-```
-
-Use `libairmedy_lyrics.so` on Linux. The host library enables the real JNI
-cases, while the regular host tests cover adapter and service behavior.
+See the [mobile lyrics plugins catalog](catalog/lyrics-plugins/README.md) for
+ZIP installation, provider and format priorities, and sandbox verification.
 
 ## Lyrics
 
-The fullscreen lyrics panel follows the macOS fullscreen lyrics. Shared logic
-owns the lyric parsers, timeline and auxiliary tracks. Android owns presentation.
-
-- Explicit formats parse as declared. For untagged text, playback recognizes a
-  TTML root, Lyricify headers and numeric timing signatures, then tries LRC.
-  Untagged text without usable timing falls back to plain text. Empty or oversized
-  input (over 1 MiB), invalid TTML and untimed explicitly timed formats show the
-  invalid state.
-- Rows are line groups (a background vocal joins its lead) plus interlude dots
-  for gaps of 7 s or more. Opacity and blur fade with distance from the focused
-  row; a line-timed active row scales 1.06. Duet lines align right, background
-  vocals use 60% of the main size.
-- Karaoke sweep applies to word-timed TTML, SPL and embedded LRC-family lyrics,
-  and to YRC, QRC, LYS and LQE. LYL and explicitly tagged LRC highlight by line.
-  In Playback Settings, Lyrics glow sits below Keep screen on while viewing lyrics.
-  It defaults to on and adds a glow to the sung region when enabled.
-- Translations and romanizations come from the lyric (TTML head or inline
-  content, LRC follow-up lines, or LQE sections matched by line start time).
-  The fullscreen languages button selects one
-  of each; the choice carries across tracks. Word-timed romanization aligns
-  under each word.
-- Follow mode anchors the focused row 40dp from the top, below a 32dp top fade (96dp at the bottom), with staggered
-  critically damped springs; dragging browses and following resumes after 3 s.
-- The lyric credit renders after the lyrics; only http(s) links are tappable.
+See the [mobile Lyrics catalog](catalog/lyrics/README.md) for source selection,
+Find Lyrics, provider caching, supported formats, and fullscreen rendering on
+Android and iOS.
 
 ## Last.fm
 
-Android authenticates independently from desktop through the browser and the
-`airmedy://lastfm/auth` callback. Copy [local.properties.example](local.properties.example)
-to `mobile/local.properties`, or add the Last.fm settings to your existing file.
-Uncomment and fill in `LASTFM_API_KEY` and `LASTFM_API_SECRET`. Gradle falls back
-to environment variables when these properties are absent. Git ignores the local file.
-
-Builds without them remain usable, but the Last.fm Connect action is disabled.
-
-The session key is encrypted with Android Keystore before DataStore persistence.
-Now Playing, scrobbling, and individual favorite love/unlove requests are sent
-directly from Android; they never depend on a paired desktop.
-
-### iOS setup
-
-Copy [LastFmSecrets.plist.example](iosApp/Configuration/LastFmSecrets.plist.example)
-to `iosApp/Configuration/LastFmSecrets.plist`, fill in `APIKey` and
-`APISecret`, and rebuild. Git ignores the local file. Xcode adds it to the
-app bundle when it exists.
-
-Open Settings → Integrations → Last.fm to connect through the browser.
-Without both values the Connect action is disabled. iOS stores its account
-session in Keychain and sends Now Playing and scrobbles directly to Last.fm.
-See the [iOS Last.fm contract](catalog/ios-lastfm/README.md).
+See the [mobile Last.fm catalog](catalog/lastfm/README.md) for account authorization,
+Now Playing, scrobbling, and Favorites integration. See
+[Last.fm credentials](catalog/build-and-release/README.md#optional-lastfm-credentials)
+for build setup.
 
 ## Listening tracking
 
-Android independently records actual playing time, qualified plays, and
-completed/skipped/stopped attempts in Room. Raw records are retained for 180
-days and daily origin-tagged aggregates are retained for all-time totals. A
-manual Library Sync exchanges this data in both directions: Android uploads
-only rows owned by its mobile identity, while desktop returns the union from
-all synchronized devices. Repeated syncs are idempotent.
+See [Listening](catalog/listening/README.md) for mobile playback accounting,
+local history and retention, and exchange with the Mac.
 
 ## Playlist reconciliation
 
