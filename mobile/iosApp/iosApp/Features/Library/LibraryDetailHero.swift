@@ -15,24 +15,30 @@ struct LibraryDetailHero<Artwork: View, MenuContent: View>: View {
     let title: Text
     var subtitle: String? = nil
     var year = 0
+    var albumCount: Int? = nil
     let trackIDs: [String]
-    let duration: Int
+    var duration: Int? = nil
+    var artworkWidth: CGFloat? = LibraryDetailLayout.artworkWidth
+    var moreOptionsLabel: LocalizedStringResource = "album_row_more_options"
     var showsMenuWhenEmpty = false
     @ViewBuilder let artwork: () -> Artwork
     @ViewBuilder let menu: () -> MenuContent
 
     private var metadata: String {
-        let count = String(localized: "\(trackIDs.count) tracks", locale: locale)
-        let time = LibraryAlbum.durationText(duration, locale: locale)
-        return (year > 0 ? [String(year), count, time] : [count, time]).joined(separator: " · ")
+        let albums = albumCount.map { String(localized: "\($0) albums", locale: locale) }
+        let tracks = String(localized: "\(trackIDs.count) tracks", locale: locale)
+        let time = duration.map { LibraryAlbum.durationText($0, locale: locale) }
+        return [year > 0 ? String(year) : nil, albums, tracks, time].compactMap { $0 }.joined(separator: " · ")
     }
 
     var body: some View {
         VStack(spacing: 8) {
-            artwork()
-                .frame(maxWidth: LibraryDetailLayout.artworkWidth)
-                .padding(.bottom, 8)
-                .accessibilityHidden(true)
+            if let artworkWidth {
+                artwork()
+                    .frame(maxWidth: artworkWidth)
+                    .padding(.bottom, 8)
+                    .accessibilityHidden(true)
+            }
             title
                 .font(LibraryDetailLayout.titleFont)
                 .lineLimit(2)
@@ -64,13 +70,13 @@ struct LibraryDetailHero<Artwork: View, MenuContent: View>: View {
                 }
                 .disabled(playback == nil || trackIDs.isEmpty)
                 Menu(content: menu) {
-                    circleAction("album_row_more_options", symbol: "ellipsis")
+                    circleAction(moreOptionsLabel, symbol: "ellipsis")
                 }
                 .menuStyle(.borderlessButton)
                 .menuOrder(.fixed)
                 .tint(colors.textMain)
                 .disabled(trackIDs.isEmpty && !showsMenuWhenEmpty)
-                .accessibilityLabel(Text("album_row_more_options"))
+                .accessibilityLabel(Text(moreOptionsLabel))
             }
             .buttonStyle(.plain)
             .padding(.top, 8)

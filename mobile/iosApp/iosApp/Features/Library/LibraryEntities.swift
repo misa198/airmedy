@@ -41,6 +41,18 @@ struct LibraryEntity: Identifiable, Sendable {
     var nameForSorting: String { sortName ?? name }
 }
 
+struct LibraryEntityDetails: Sendable {
+    let entity: LibraryEntity
+    let albums: [LibraryAlbum]
+    let trackIDs: [String]
+
+    @concurrent static func make(entity: LibraryEntity, albums: [LibraryAlbum]) async throws -> Self {
+        let members = Set(entity.trackIDs)
+        let results = try await LibraryAlbumResults.make(from: albums, query: "", sort: .name, ascending: true)
+        return Self(entity: entity, albums: results.albums, trackIDs: results.trackIDs.filter { members.contains($0) })
+    }
+}
+
 enum LibraryEntitySort: String, CaseIterable, Sendable {
     case name, dateAdded
 

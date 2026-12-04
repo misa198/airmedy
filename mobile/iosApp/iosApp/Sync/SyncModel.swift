@@ -166,12 +166,16 @@ final class SyncModel {
         try await store?.recentlyAddedTracks() ?? []
     }
 
-    func libraryTracks(kind: LibraryEntityKind = .artists, entityID: String? = nil) async throws -> [LibraryTrack] {
-        try await store?.libraryTracks(kind: kind, entityID: entityID) ?? []
+    func libraryTracks() async throws -> [LibraryTrack] {
+        try await store?.libraryTracks() ?? []
     }
 
     func libraryEntities(_ kind: LibraryEntityKind) async throws -> [LibraryEntity] {
         try await store?.libraryEntities(kind) ?? []
+    }
+
+    func libraryEntityDetails(kind: LibraryEntityKind, id: String) async throws -> LibraryEntityDetails? {
+        try await store?.libraryEntityDetails(kind: kind, id: id)
     }
 
     func libraryAlbums(albumID: String? = nil) async throws -> [LibraryAlbum] {
@@ -217,8 +221,12 @@ final class SyncModel {
     }
 
     func updateTrackMembership(_ trackID: String, playlistID: String, isMember: Bool) async throws {
+        try await updateTrackMembership([trackID], playlistID: playlistID, isMember: isMember)
+    }
+
+    func updateTrackMembership(_ trackIDs: [String], playlistID: String, isMember: Bool) async throws {
         guard let store else { throw LibraryStoreError.playlistUnavailable }
-        try await store.updateTrackMembership([trackID], playlistID: playlistID, isMember: isMember)
+        try await store.updateTrackMembership(trackIDs, playlistID: playlistID, isMember: isMember)
         playlistRevision += 1
     }
 

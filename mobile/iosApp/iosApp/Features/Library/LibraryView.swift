@@ -43,7 +43,7 @@ struct LibraryView: View {
         .navigationDestination(for: LibraryTrackDestination.self) { route in
             switch route {
             case .album(let id): LibraryLinkedAlbumView(albumID: id)
-            case .artist(let artist): LibraryTracksView(entityID: artist.id, entityName: artist.name)
+            case .artist(let artist): LibraryEntityDetailView(kind: .artists, entityID: artist.id)
             }
         }
         .modifier(LibraryTrackMenuPresentation(menu: $trackMenu))
@@ -206,7 +206,7 @@ private struct LibraryPlaceholderView: View {
     .airmedyTheme(.system)
 }
 
-private struct LibraryLinkedAlbumView: View {
+struct LibraryLinkedAlbumView: View {
     @Environment(SyncModel.self) private var syncModel: SyncModel?
     @State private var album: LibraryAlbum?
     @State private var isLoading = true

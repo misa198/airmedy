@@ -12,10 +12,6 @@ struct LibraryTracksView: View {
     @State private var loadFailed = false
     @State private var menu = LibraryTrackMenuState()
 
-    var entityKind: LibraryEntityKind = .artists
-    var entityID: String?
-    var entityName: String?
-
     var body: some View {
         let revision = syncModel?.libraryRevision ?? 0
         let request = Request(sourceID: source?.id, query: query, sort: sort, ascending: ascending)
@@ -37,12 +33,12 @@ struct LibraryTracksView: View {
                         .id(track.id)
                         .padding(.trailing, section.label == nil ? 0 : 4)
                         .padding(.vertical, 5)
-                        .overlay(alignment: .bottom) { Divider().padding(.leading, 56) }
+                        .overlay(alignment: .bottom) { Divider() }
                     }
                 }
             }
         }
-        .navigationTitle(entityName.map { Text($0) } ?? Text("library_tracks"))
+        .navigationTitle(Text("library_tracks"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -59,7 +55,7 @@ struct LibraryTracksView: View {
             }
             loadFailed = false
             do {
-                let tracks = try await syncModel?.libraryTracks(kind: entityKind, entityID: entityID) ?? []
+                let tracks = try await syncModel?.libraryTracks() ?? []
                 try Task.checkCancellation()
                 source = Source(revision: revision, tracks: tracks)
             } catch {

@@ -5,14 +5,14 @@ struct LibraryEntitiesView: View {
     let kind: LibraryEntityKind
 
     @Environment(SyncModel.self) private var syncModel: SyncModel?
-    @Environment(PlaybackModel.self) private var playback: PlaybackModel?
     @AppStorage private var sort: LibraryEntitySort
     @AppStorage private var ascending: Bool
     @State private var query = ""
     @State private var source: Source?
     @State private var results: LibraryEntityResults?
     @State private var loadFailed = false
-    @State private var playlistEntity: LibraryEntity?
+    @State private var selectedEntityID: String?
+    @State private var playlistSelection: LibraryEntityPlaylistSelection?
 
     init(kind: LibraryEntityKind) {
         self.kind = kind
@@ -49,8 +49,11 @@ struct LibraryEntitiesView: View {
                                 optionTitle: { $0.title }) { EmptyView() }
             }
         }
-        .sheet(item: $playlistEntity) { entity in
-            LibraryPlaylistPicker(trackIDs: entity.trackIDs)
+        .navigationDestination(item: $selectedEntityID) { id in
+            LibraryEntityDetailView(kind: kind, entityID: id)
+        }
+        .sheet(item: $playlistSelection) { selection in
+            LibraryPlaylistPicker(trackIDs: selection.trackIDs, mode: .entityAdd)
         }
         .accessibilityIdentifier("screen.library.\(kind.rawValue)")
         .task(id: revision) {
@@ -86,28 +89,34 @@ struct LibraryEntitiesView: View {
     }
 
     private func entityLink(_ entity: LibraryEntity) -> some View {
-        NavigationLink {
-            LibraryTracksView(entityKind: kind, entityID: entity.id, entityName: entity.name)
-        } label: {
-            LibraryEntityRow(name: entity.name, artworkURL: entity.artworkURL,
-                             artworkPlaceholder: kind == .artists ? kind.symbol : nil)
-        }
-        .buttonStyle(.plain)
-        .contextMenu {
-            if let playback {
-                Button("track_context_play_next", systemImage: "text.line.first.and.arrowtriangle.forward") {
-                    playback.playNext(entity.trackIDs)
-                }
-                let queued = Set(playback.snapshot.queue.trackIDs)
-                if entity.trackIDs.contains(where: { !queued.contains($0) }) {
-                    Button("track_context_add_to_queue", systemImage: "text.append") {
-                        playback.append(entity.trackIDs)
+        LibraryEntityMenu(addToPlaylist: { playlistSelection = LibraryEntityPlaylistSelection(trackIDs: $0) }) { items in
+            LibraryContextMenu(deferredItems: {
+                let revision = syncModel?.libraryRevision
+                do {
+                    let details = try await syncModel?.libraryEntityDetails(kind: kind, id: entity.id)
+                    guard !Task.isCancelled, revision == syncModel?.libraryRevision, let details else { return [] }
+                    return items(details.trackIDs)
+                } catch {
+                    if !Task.isCancelled {
+                        Log.sync.error("Unable to load library entity menu: \(String(describing: error))")
                     }
+                    return []
                 }
-            }
-            if syncModel != nil {
-                Button("track_context_add_to_playlist", systemImage: "text.badge.plus") {
-                    playlistEntity = entity
+            }) {
+                Button {
+                    selectedEntityID = entity.id
+                } label: {
+                    LibraryEntityRow(name: entity.name, artworkURL: entity.artworkURL,
+                                     artworkPlaceholder: kind == .artists ? kind.symbol : nil)
+                }
+                .buttonStyle(.plain)
+            } preview: {
+                DiscCardMenuPreview(title: Text(entity.name)) {
+                    if kind == .artists {
+                        LibraryArtistArtwork(url: entity.artworkURL, size: 88, symbol: kind.symbol, symbolSize: 32)
+                    } else {
+                        ArtworkCard(url: nil, cornerRadius: 16, placeholderSize: 32, placeholderSymbol: kind.symbol)
+                    }
                 }
             }
         }
@@ -137,19 +146,7 @@ private struct LibraryEntityRow: View {
     var body: some View {
         HStack(spacing: 12) {
             if let artworkPlaceholder {
-                LocalArtworkImage(url: artworkURL, maxPixelSize: 144) {
-                    Circle()
-                        .fill(colors.glass)
-                        .overlay { Circle().strokeBorder(colors.borderGlass) }
-                        .overlay {
-                            Image(systemName: artworkPlaceholder)
-                                .font(.system(size: 20, weight: .medium))
-                                .foregroundStyle(colors.textMuted)
-                        }
-                }
-                .frame(width: 48, height: 48)
-                .clipShape(.circle)
-                .accessibilityHidden(true)
+                LibraryArtistArtwork(url: artworkURL, size: 48, symbol: artworkPlaceholder, symbolSize: 20)
             }
 
             Text(name)
@@ -167,6 +164,63 @@ private struct LibraryEntityRow: View {
         .padding(.vertical, 6)
         .contentShape(.rect)
     }
+}
+
+struct LibraryArtistArtwork: View {
+    @Environment(\.airmedyColors) private var colors
+
+    let url: URL?
+    let size: CGFloat
+    let symbol: String
+    let symbolSize: CGFloat
+
+    var body: some View {
+        LocalArtworkImage(url: url, maxPixelSize: Int(size * 3)) {
+            Circle()
+                .fill(colors.glass)
+                .overlay { Circle().strokeBorder(colors.borderGlass) }
+                .overlay {
+                    Image(systemName: symbol)
+                        .font(.system(size: symbolSize, weight: .medium))
+                        .foregroundStyle(colors.textMuted)
+                }
+        }
+        .frame(width: size, height: size)
+        .clipShape(.circle)
+        .accessibilityHidden(true)
+    }
+}
+
+struct LibraryEntityMenu<Content: View>: View {
+    @Environment(PlaybackModel.self) private var playback: PlaybackModel?
+    @Environment(SyncModel.self) private var syncModel: SyncModel?
+    @Environment(\.locale) private var locale
+
+    let addToPlaylist: ([String]) -> Void
+    @ViewBuilder let content: (@escaping ([String]) -> [LibraryMenuItem]) -> Content
+
+    var body: some View { content(items) }
+
+    private func items(for trackIDs: [String]) -> [LibraryMenuItem] {
+        guard !trackIDs.isEmpty else { return [] }
+        var items: [LibraryMenuItem] = []
+        if let playback {
+            let queued = Set(playback.snapshot.queue.trackIDs)
+            items += LibraryQueueActions.items(playback: playback, trackIDs: trackIDs,
+                                               showAddToQueue: trackIDs.contains { !queued.contains($0) }, locale: locale)
+        }
+        if syncModel != nil {
+            items.append(.action("track_context_add_to_playlist", "text.badge.plus", locale: locale) {
+                addToPlaylist(trackIDs)
+            })
+        }
+        return items
+    }
+}
+
+struct LibraryEntityPlaylistSelection: Identifiable {
+    let id = UUID()
+    let trackIDs: [String]
 }
 
 #Preview {

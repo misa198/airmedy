@@ -68,6 +68,24 @@ struct LibraryAlbumMenuPresentation: ViewModifier {
 }
 
 struct LibraryPlaylistPicker: View {
+    enum Mode {
+        case add, track, entityAdd, entityMembership
+
+        var allowsCreation: Bool { self != .add }
+        var staysOpen: Bool { self == .entityAdd || self == .entityMembership }
+
+        func hasMembership(trackIDs: [String], playlistTrackIDs: [String]) -> Bool {
+            switch self {
+            case .track:
+                trackIDs.first.map { playlistTrackIDs.contains($0) } ?? false
+            case .entityMembership:
+                !trackIDs.isEmpty && Set(trackIDs).isSubset(of: Set(playlistTrackIDs))
+            case .add, .entityAdd:
+                false
+            }
+        }
+    }
+
     @Environment(\.airmedyColors) private var colors
     @Environment(\.dismiss) private var dismiss
     @Environment(SyncModel.self) private var syncModel: SyncModel?
@@ -76,32 +94,41 @@ struct LibraryPlaylistPicker: View {
     @State private var addFailed = false
     @State private var isAdding = false
     @State private var showCreate = false
+    @State private var closeAfterCreation = false
+    @State private var addedPlaylistIDs: Set<String> = []
+    @State private var loadedRevision: [Int?]?
 
     let trackIDs: [String]
-    var membershipTrackID: String?
+    var mode: Mode = .add
+
+    private var revision: [Int?] { [syncModel?.libraryRevision, syncModel?.playlistRevision] }
+    private var isLoading: Bool { !loadFailed && loadedRevision != revision }
 
     var body: some View {
         NavigationStack {
             List {
-                if membershipTrackID != nil {
+                if mode.allowsCreation {
                     Button("playlist_create", systemImage: "plus") { showCreate = true }
                         .foregroundStyle(colors.textMain)
                 }
                 ForEach(playlists ?? []) { playlist in
-                    let containsTrack = membershipTrackID.map { playlist.trackIDs.contains($0) } ?? false
+                    let hasMembership = mode.hasMembership(trackIDs: trackIDs, playlistTrackIDs: playlist.trackIDs)
+                    let wasAdded = addedPlaylistIDs.contains(playlist.id)
+                    let checked = hasMembership || wasAdded
                     Button {
-                        Task { await changeMembership(in: playlist.id, isMember: !containsTrack) }
+                        Task { await changeMembership(in: playlist.id, isMember: !hasMembership) }
                     } label: {
                         Label {
                             playlist.title
                         } icon: {
-                            Image(systemName: containsTrack ? "checkmark" : "music.note.list")
+                            Image(systemName: checked ? "checkmark" : "music.note.list")
                         }
                         .foregroundStyle(colors.textMain)
                     }
-                    .accessibilityAddTraits(containsTrack ? .isSelected : [])
+                    .disabled(wasAdded || isLoading)
+                    .accessibilityAddTraits(checked ? .isSelected : [])
                 }
-                if membershipTrackID != nil, playlists?.isEmpty == true {
+                if mode.allowsCreation, playlists?.isEmpty == true {
                     Text("library_no_editable_playlists").foregroundStyle(colors.textMuted)
                 }
             }
@@ -109,9 +136,9 @@ struct LibraryPlaylistPicker: View {
             .overlay {
                 if loadFailed {
                     ContentUnavailableView("library_playlists_load_error", systemImage: "exclamationmark.triangle")
-                } else if membershipTrackID == nil, playlists?.isEmpty == true {
+                } else if !mode.allowsCreation, playlists?.isEmpty == true {
                     ContentUnavailableView("library_no_editable_playlists", systemImage: "music.note.list")
-                } else if playlists == nil || isAdding {
+                } else if isLoading || isAdding {
                     ProgressView()
                 }
             }
@@ -125,25 +152,30 @@ struct LibraryPlaylistPicker: View {
                 }
             }
         }
-        .sheet(isPresented: $showCreate) {
+        .sheet(isPresented: $showCreate, onDismiss: {
+            if closeAfterCreation { dismiss() }
+        }) {
             LibraryPlaylistEditor { id in
-                await changeMembership(in: id, isMember: true)
+                await changeMembership(in: id, isMember: true, createdPlaylist: true)
             }
         }
         .interactiveDismissDisabled(isAdding)
         .tint(colors.textMain)
-        .alert(membershipTrackID == nil ? "library_album_add_error" : "library_track_membership_error",
+        .alert(mode == .add ? "library_album_add_error" : "library_track_membership_error",
                isPresented: $addFailed) {
             Button("ok", role: .cancel) {}
         }
-        .task(id: [syncModel?.libraryRevision, syncModel?.playlistRevision]) {
+        .task(id: revision) {
+            let requestedRevision = revision
             loadFailed = false
             do {
                 let loaded = try await syncModel?.libraryPlaylists() ?? []
                 try Task.checkCancellation()
+                guard requestedRevision == revision else { return }
                 playlists = loaded.filter { !$0.isFavorites && !$0.isSmart && !$0.syncFailed }
+                loadedRevision = requestedRevision
             } catch {
-                guard !Task.isCancelled else { return }
+                guard !Task.isCancelled, requestedRevision == revision else { return }
                 playlists = nil
                 loadFailed = true
                 Log.sync.error("Unable to load playlist choices: \(String(describing: error))")
@@ -151,17 +183,19 @@ struct LibraryPlaylistPicker: View {
         }
     }
 
-    private func changeMembership(in playlistID: String, isMember: Bool) async {
+    private func changeMembership(in playlistID: String, isMember: Bool, createdPlaylist: Bool = false) async {
         guard let syncModel, !isAdding else { return }
         isAdding = true
         defer { isAdding = false }
         do {
-            if let membershipTrackID {
-                try await syncModel.updateTrackMembership(membershipTrackID, playlistID: playlistID, isMember: isMember)
-            } else {
-                try await syncModel.addTracksToPlaylist(trackIDs, playlistID: playlistID)
+            try await syncModel.updateTrackMembership(trackIDs, playlistID: playlistID, isMember: isMember)
+            if createdPlaylist {
+                closeAfterCreation = true
+            } else if !mode.staysOpen {
+                dismiss()
+            } else if mode == .entityAdd {
+                addedPlaylistIDs.insert(playlistID)
             }
-            dismiss()
         } catch {
             Log.sync.error("Unable to update playlist membership: \(String(describing: error))")
             addFailed = true

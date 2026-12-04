@@ -282,7 +282,7 @@ final class IOSLibrarySyncStore: NSObject, SharedLogic.LibrarySyncStore, Playlis
         return (track, row["isFavorite"]?.int == 1)
     }
 
-    @concurrent func libraryEntities(_ kind: LibraryEntityKind) async throws -> [LibraryEntity] {
+    @concurrent func libraryEntities(_ kind: LibraryEntityKind, id: String? = nil) async throws -> [LibraryEntity] {
         let rows = try database.query("""
             WITH metadata AS (
                 SELECT t.planId, t.trackId, t.syncOrder, t.createdAt, entry.key AS position,
@@ -295,7 +295,7 @@ final class IOSLibrarySyncStore: NSObject, SharedLogic.LibrarySyncStore, Playlis
                     NULLIF(trim(entity ->> 'artwork_key_manual'), ''),
                     NULLIF(trim(entity ->> 'artwork_key_local'), ''),
                     NULLIF(trim(entity ->> 'artwork_key_online'), '')) AS artworkKey
-                FROM metadata WHERE entity IS NOT NULL
+                FROM metadata WHERE entity IS NOT NULL AND (?2 IS NULL OR trim(entity ->> 'id') = ?2)
             )
             SELECT e.trackId, e.createdAt, e.entity, artwork.relativePath AS artworkPath,
                 legacy.relativePath AS legacyArtworkPath
@@ -305,7 +305,7 @@ final class IOSLibrarySyncStore: NSObject, SharedLogic.LibrarySyncStore, Playlis
             LEFT JOIN sync_assets legacy ON legacy.planId = e.planId
                 AND legacy.assetId = e.artworkKey AND legacy.kind = 'artwork'
             ORDER BY e.syncOrder, e.trackId, e.position
-            """, .text(kind.metadataPath))
+            """, .text(kind.metadataPath), SQLiteValue(id))
 
         var entities: [String: LibraryEntity] = [:]
         for row in rows {
@@ -376,7 +376,14 @@ final class IOSLibrarySyncStore: NSObject, SharedLogic.LibrarySyncStore, Playlis
             }
     }
 
-    @concurrent func libraryAlbums(albumID: String? = nil) async throws -> [LibraryAlbum] {
+    @concurrent func libraryEntityDetails(kind: LibraryEntityKind, id: String) async throws -> LibraryEntityDetails? {
+        guard let entity = try await libraryEntities(kind, id: id).first else { return nil }
+        let albums = try await libraryAlbums(entity: (kind, id))
+        return try await LibraryEntityDetails.make(entity: entity, albums: albums)
+    }
+
+    @concurrent func libraryAlbums(albumID: String? = nil,
+                                   entity: (kind: LibraryEntityKind, id: String)? = nil) async throws -> [LibraryAlbum] {
         let rows = try database.query("""
             SELECT t.albumId, t.trackId, t.title, t.artists, t.createdAt, t.discNumber, t.trackNumber, t.rawJson,
                 artwork.relativePath AS artworkPath, legacy.relativePath AS legacyArtworkPath
@@ -387,8 +394,15 @@ final class IOSLibrarySyncStore: NSObject, SharedLogic.LibrarySyncStore, Playlis
             LEFT JOIN sync_assets legacy ON legacy.planId = t.planId
                 AND legacy.assetId = json_extract(t.rawJson, '$.album.artwork_key')
             WHERE t.albumId <> '' AND (?1 IS NULL OR t.albumId = ?1)
+                AND (?2 IS NULL OR t.albumId IN (
+                    SELECT member.albumId FROM sync_tracks member
+                    INNER JOIN sync_plans active ON active.planId = member.planId AND active.active = 1
+                    JOIN json_each(CASE WHEN json_valid(member.rawJson) THEN member.rawJson END, ?3) entry
+                    WHERE member.albumId <> ''
+                        AND CASE WHEN entry.type = 'object' THEN trim(entry.value ->> 'id') END = ?2
+                ))
             ORDER BY t.syncOrder, t.trackId
-            """, SQLiteValue(albumID))
+            """, SQLiteValue(albumID), SQLiteValue(entity?.id), SQLiteValue(entity?.kind.metadataPath))
         var albums: [String: AlbumProjection] = [:]
         for (offset, row) in rows.enumerated() {
             try Task.checkCancellation()

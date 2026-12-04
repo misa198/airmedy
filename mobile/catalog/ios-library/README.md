@@ -37,16 +37,33 @@ the index.
 reads entity memberships from the active snapshot and groups them by synced ID.
 Two artists with the same name remain separate. Artists show local artwork
 or a person icon. Composer and genre rows show their names. Tapping a row
-opens Tracks scoped to that entity ID. Touch and hold to play the entity's
-tracks next, add them to the queue, or add them to a manual playlist. These
-actions use the unfiltered membership in snapshot order. For example, an
-artist on two tracks in the active snapshot can add both to a playlist in
-one action.
+opens its details. Touch and hold a row to open the native context menu.
+It offers Play Next, Add to Queue and Add to Playlist. The row and detail
+menus use the same album and track order. Add to Queue appears when at least
+one of those tracks is outside the queue.
+
+[LibraryEntityDetailView](../../iosApp/iosApp/Features/Library/LibraryEntityDetailView.swift)
+shares its header, playback controls and album rows across Artists, Composers
+and Genres. Artist details show a circular portrait or person icon. All three
+show album and track counts and sort albums by sort title, sort artist and ID.
+Tapping an album opens its complete track list. Play, Shuffle, Play Next, Add
+to Queue and Add to Playlist use only the entity's tracks on those albums,
+in album order and then in disc and track order. For example, on a compilation
+with one track by the selected artist, the artist's Play action uses that one
+track. Opening the compilation shows every track on it. Details reload when
+the active snapshot changes.
+
+The entity playlist picker can create a manual playlist with the selected
+tracks or apply the selection to existing manual playlists. The list-row
+menus and Artist Details add tracks only. Composer and Genre Details show a
+checkmark when a playlist contains the entire group. Tapping a checked row
+removes the group. For example, if a genre selects `[t2, t1]` and a playlist
+contains `[t3, t2]`, the first tap appends `t1` and the second leaves `[t3]`.
 
 [LibraryPlaybackTests](../../iosApp/iosAppTests/LibraryPlaybackTests.swift)
-cover active-snapshot membership, artwork lookup, scoped tracks, search, and
-index targets. Check row navigation, index gestures, and context menus with a
-synced library on iOS Simulator or a device.
+cover active-snapshot membership, artwork lookup, detail album and track order,
+search and index targets. Check row navigation, detail actions, index gestures
+and context menus with a synced library on iOS Simulator or a device.
 
 ## Tracks
 
@@ -146,7 +163,7 @@ still offers Play Next.
 
 Recently Added, Tracks, and Playlist Details offer Go to Album when the track
 links to an album. Album Details already shows that album. Artist links use synced artist IDs. A
-single artist opens their tracks directly and multiple artists open a submenu.
+single artist opens their details directly and multiple artists open a submenu.
 Remove from Playlist appears on editable manual playlist details. Favorites
 uses the Favorites toggle to remove tracks. For example, removing track 8
 from Road Trip immediately leaves it out of that playlist, while its album still

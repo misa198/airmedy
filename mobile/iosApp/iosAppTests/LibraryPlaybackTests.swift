@@ -195,6 +195,29 @@ final class LibraryPlaybackTests: XCTestCase {
         XCTAssertEqual(playlists.first { $0.id == "mix" }?.trackIDs, ["t2", "t1"])
     }
 
+    func testEntityPlaylistMembershipTogglesTheCompleteGroup() async throws {
+        try store.database.execute("INSERT INTO sync_playlists VALUES ('plan', 'mix', 'Mix', '[\"t3\",\"t2\"]', '{}')")
+        let group = ["t2", "t1"]
+        let mode = LibraryPlaylistPicker.Mode.entityMembership
+
+        let before = try await store.libraryPlaylists().first { $0.id == "mix" }
+        XCTAssertFalse(mode.hasMembership(trackIDs: group, playlistTrackIDs: try XCTUnwrap(before).trackIDs))
+        try await store.updateTrackMembership(group, playlistID: "mix", isMember: true)
+
+        let afterAdding = try await store.libraryPlaylists().first { $0.id == "mix" }
+        let addedIDs = try XCTUnwrap(afterAdding).trackIDs
+        XCTAssertEqual(addedIDs, ["t3", "t2", "t1"])
+        XCTAssertTrue(mode.hasMembership(trackIDs: group, playlistTrackIDs: addedIDs))
+        XCTAssertFalse(LibraryPlaylistPicker.Mode.entityAdd.hasMembership(trackIDs: group, playlistTrackIDs: addedIDs))
+
+        try await store.updateTrackMembership(group, playlistID: "mix", isMember: false)
+        let afterRemoving = try await store.libraryPlaylists().first { $0.id == "mix" }
+        XCTAssertEqual(afterRemoving?.trackIDs, ["t3"])
+        let pending = try await store.pendingPlaylistMutations()
+        XCTAssertEqual(pending.map(\.operation), [.addTrack, .removeTrack, .removeTrack])
+        XCTAssertEqual(pending.compactMap(\.payload.trackId), ["t1", "t2", "t1"])
+    }
+
     func testMigratesVersionFivePlaylistAdditionsWithTheirAcknowledgements() async throws {
         try restoreLegacyPlaylistSchema(version: 5)
         try store.database.execute("""
@@ -269,6 +292,46 @@ final class LibraryPlaybackTests: XCTestCase {
         let genreTracks = try await store.libraryTracks(kind: .genres, entityID: "g1")
         XCTAssertEqual(composerTracks.map(\.id), ["t1"])
         XCTAssertEqual(Set(genreTracks.map(\.id)), ["t1", "t2"])
+    }
+
+    func testEntityDetailsScopePlaybackAndKeepCompleteAlbums() async throws {
+        try insertTrack("guest", album: "al1", audio: false, analysis: nil)
+        try insertTrack("orphan", album: "", audio: false, analysis: nil)
+        try insertTrack("staged", album: "staged-album", audio: false, analysis: nil)
+        try store.database.execute("INSERT INTO sync_plans VALUES ('staging', 'desk', '{}', 'staging', 0)")
+        let members = """
+            "artists":[{"id":"a1","name":"Alex"},{"id":"a1","name":"Alex"}],
+            "composers":[{"id":"c1","name":"Alex"}],"genres":[{"id":"g1","name":"Rock"}]
+            """
+        let albumOne = "{\"album\":{\"title\":\"First\",\"sort_title\":\"Zulu\"},\(members)}"
+        try store.database.execute("UPDATE sync_tracks SET rawJson = ?, discNumber = 2 WHERE trackId = 't1'", .text(albumOne))
+        try store.database.execute("UPDATE sync_tracks SET rawJson = ? WHERE trackId = 't2'", .text(albumOne))
+        try store.database.execute("""
+            UPDATE sync_tracks SET rawJson = '{"album":{"title":"First"},
+                "artists":[{"id":"a2","name":"Alex"}],"composers":[{"id":"c2","name":"Alex"}],
+                "genres":[{"id":"g2","name":"Rock"}]}' WHERE trackId = 'guest'
+            """)
+        try store.database.execute("UPDATE sync_tracks SET rawJson = ? WHERE trackId = 't3'",
+                                   .text("{\"album\":{\"title\":\"Second\",\"sort_title\":\"Álpha\"},\(members)}"))
+        try store.database.execute("UPDATE sync_tracks SET rawJson = ? WHERE trackId = 'orphan'",
+                                   .text("{\(members)}"))
+        try store.database.execute("UPDATE sync_tracks SET planId = 'staging', rawJson = ? WHERE trackId = 'staged'",
+                                   .text("{\"album\":{\"title\":\"Staged\"},\(members)}"))
+
+        let entities: [(LibraryEntityKind, String)] = [(.artists, "a1"), (.composers, "c1"), (.genres, "g1")]
+        for (kind, id) in entities {
+            let loaded = try await store.libraryEntityDetails(kind: kind, id: id)
+            let details = try XCTUnwrap(loaded)
+            XCTAssertEqual(details.entity.id, id)
+            XCTAssertEqual(details.albums.map(\.id), ["al2", "al1"])
+            XCTAssertEqual(details.trackIDs, ["t3", "t2", "t1"])
+            XCTAssertEqual(details.albums.last?.tracks.map(\.id), ["guest", "t2", "t1"])
+        }
+
+        let namesake = try await store.libraryEntityDetails(kind: .artists, id: "a2")
+        XCTAssertEqual(namesake?.trackIDs, ["guest"])
+        let missing = try await store.libraryEntityDetails(kind: .artists, id: "removed")
+        XCTAssertNil(missing)
     }
 
     func testEntityIndexUsesSortNamesAndFollowsFilteredRows() async throws {

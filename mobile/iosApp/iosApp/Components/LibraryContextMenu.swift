@@ -5,7 +5,8 @@ import UIKit
 struct LibraryContextMenu<Source: View, Preview: View>: UIViewControllerRepresentable {
     @Environment(\.self) private var environment
 
-    let items: () -> [LibraryMenuItem]
+    var items: () -> [LibraryMenuItem] = { [] }
+    var deferredItems: (() async -> [LibraryMenuItem])? = nil
     @ViewBuilder let source: () -> Source
     @ViewBuilder let preview: () -> Preview
 
@@ -21,14 +22,27 @@ struct LibraryContextMenu<Source: View, Preview: View>: UIViewControllerRepresen
     func updateUIViewController(_ controller: UIHostingController<Hosted<Source>>, context: Context) {
         controller.rootView = Hosted(content: source(), environment: environment)
         let environment = environment
-        context.coordinator.menu = { [items, preview] in
-            let children = items()
+        let coordinator = context.coordinator
+        coordinator.menu = { [weak coordinator, items, deferredItems, preview] in
+            let children: [UIMenuElement]
+            if let deferredItems {
+                children = [UIDeferredMenuElement.uncached { completion in
+                    guard let coordinator else { completion([]); return }
+                    coordinator.loadItems {
+                        let items = await deferredItems()
+                        completion(Task.isCancelled ? [] : items.map {
+                            $0.nativeElement(colorScheme: environment.colorScheme)
+                        })
+                    }
+                }]
+            } else {
+                children = items().map { $0.nativeElement(colorScheme: environment.colorScheme) }
+            }
             guard !children.isEmpty else { return nil }
-            let elements = children.map { $0.nativeElement(colorScheme: environment.colorScheme) }
             let configuration = UIContextMenuConfiguration(identifier: UUID() as NSUUID) {
                 Self.previewController(preview(), environment: environment)
             } actionProvider: { _ in
-                UIMenu(children: elements)
+                UIMenu(children: children)
             }
             configuration.preferredMenuElementOrder = .fixed
             return configuration
@@ -57,6 +71,18 @@ struct LibraryContextMenu<Source: View, Preview: View>: UIViewControllerRepresen
 
     final class Coordinator: NSObject, UIContextMenuInteractionDelegate {
         var menu: (() -> UIContextMenuConfiguration?)?
+        private var itemsTask: Task<Void, Never>?
+
+        func loadItems(_ load: @escaping @MainActor () async -> Void) {
+            itemsTask?.cancel()
+            itemsTask = Task { await load() }
+        }
+
+        func contextMenuInteraction(_ interaction: UIContextMenuInteraction, willEndFor configuration: UIContextMenuConfiguration,
+                                    animator: (any UIContextMenuInteractionAnimating)?) {
+            itemsTask?.cancel()
+            itemsTask = nil
+        }
 
         func contextMenuInteraction(_ interaction: UIContextMenuInteraction, configurationForMenuAtLocation location: CGPoint)
             -> UIContextMenuConfiguration? {

@@ -140,7 +140,7 @@ private struct LibraryAlbumRows: View {
     }
 }
 
-private struct LibraryAlbumItem: View {
+struct LibraryAlbumItem: View {
     let album: LibraryAlbum
     let grid: Bool
     @Binding var menu: LibraryAlbumMenuState

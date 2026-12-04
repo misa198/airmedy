@@ -188,7 +188,7 @@ struct LibraryTrackSheetContent: View {
         case .info(let id):
             LibraryTrackInfoView(trackID: id)
         case .playlist(let id):
-            LibraryPlaylistPicker(trackIDs: [id], membershipTrackID: id)
+            LibraryPlaylistPicker(trackIDs: [id], mode: .track)
         case .lyrics(let track):
             if let lyrics {
                 FindLyricsView(track: track, lyrics: lyrics)
