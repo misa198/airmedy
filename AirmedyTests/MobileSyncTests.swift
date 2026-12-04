@@ -229,6 +229,32 @@ final class MobileSyncTests: XCTestCase {
         XCTAssertEqual(try db.rows("SELECT DISTINCT source_device_id AS s FROM daily_track_listening_stats").map { $0["s"]!.string }, ["desk"])
     }
 
+    func testListeningValidationNamesTheBrokenRow() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let nowMS: Int64 = 1_800_000_000_000
+        var snapshot = ListeningSyncSnapshot(reconciliationID: "r")
+        snapshot.sessions = [ListeningSyncSession(id: "s", sourceDeviceID: "m", trackID: "t", startedAt: nowMS - 1000,
+                                                  endedAt: nowMS, listenedSeconds: 1, qualifiedPlay: false)]
+        XCTAssertNil(snapshot.validationFailure(now: now))
+        XCTAssertTrue(snapshot.isValid(now: now))
+
+        var future = snapshot
+        future.sessions[0].endedAt = nowMS + 301_000
+        XCTAssertEqual(future.validationFailure(now: now), "session[0]: ended_at \(nowMS + 301_000) after now \(nowMS + 300_000)")
+        XCTAssertFalse(future.isValid(now: now))
+
+        var attempt = snapshot
+        attempt.attempts = [ListeningSyncAttempt(id: "a", sourceDeviceID: "m", trackID: "t", startedAt: nowMS - 1000,
+                                                 endedAt: nowMS, startPositionMS: 0, listenedSeconds: 1, endReason: "")]
+        XCTAssertEqual(attempt.validationFailure(now: now), "attempt[0]: end_reason ''")
+
+        var daily = snapshot
+        daily.dailyAttempts = [DailyPlaybackAttemptStat(sourceDeviceID: "m", localDate: "2027-01-15", attempts: 1,
+                                                        completed: 1, skipped: 1, stopped: 0, listenedSeconds: 3)]
+        XCTAssertEqual(daily.validationFailure(now: now),
+                       "daily_attempt[0] 2027-01-15: more ended than attempts 1, completed 1, skipped 1, stopped 0, listened_seconds 3")
+    }
+
     // MARK: Wire contracts
 
     func testSignedJSONMatchesMobileEncoding() {

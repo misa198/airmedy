@@ -187,7 +187,10 @@ nonisolated struct ListeningSyncSnapshot: Sendable, Equatable {
     }
 
     /// Desktop `validListeningSnapshot`.
-    func isValid(now: Date) -> Bool {
+    func isValid(now: Date) -> Bool { validationFailure(now: now) == nil }
+
+    /// The first rule a row breaks, naming the row without its contents, or `nil` when valid.
+    func validationFailure(now: Date) -> String? {
         let maxCounter = 1_000_000_000
         let latest = Int64((now.timeIntervalSince1970 + 300) * 1000)
         func counter(_ value: Int) -> Bool { value >= 0 && value <= maxCounter }
@@ -195,25 +198,43 @@ nonisolated struct ListeningSyncSnapshot: Sendable, Equatable {
         func date(_ value: String) -> Bool {
             value.wholeMatch(of: #/\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])/#) != nil
         }
-        func span(_ started: Int64, _ ended: Int64) -> Bool { started > 0 && ended >= started && ended <= latest }
-        for row in sessions {
-            guard id(row.id), !row.sourceDeviceID.isEmpty, id(row.trackID),
-                  span(row.startedAt, row.endedAt), counter(row.listenedSeconds) else { return false }
+        func span(_ started: Int64, _ ended: Int64) -> String? {
+            if started <= 0 { return "started_at \(started)" }
+            if ended < started { return "ended_at \(ended) before started_at \(started)" }
+            if ended > latest { return "ended_at \(ended) after now \(latest)" }
+            return nil
         }
-        for row in attempts {
-            guard id(row.id), !row.sourceDeviceID.isEmpty, id(row.trackID), span(row.startedAt, row.endedAt),
-                  counter(row.listenedSeconds), PlaybackEndReason(rawValue: row.endReason) != nil else { return false }
+        for (index, row) in sessions.enumerated() {
+            let at = "session[\(index)]"
+            guard id(row.id), !row.sourceDeviceID.isEmpty, id(row.trackID) else { return "\(at): identifier" }
+            if let failure = span(row.startedAt, row.endedAt) { return "\(at): \(failure)" }
+            guard counter(row.listenedSeconds) else { return "\(at): listened_seconds \(row.listenedSeconds)" }
         }
-        for row in dailyTracks {
-            guard !row.sourceDeviceID.isEmpty, id(row.trackID), counter(row.listenedSeconds),
-                  counter(row.playCount), date(row.localDate) else { return false }
+        for (index, row) in attempts.enumerated() {
+            let at = "attempt[\(index)]"
+            guard id(row.id), !row.sourceDeviceID.isEmpty, id(row.trackID) else { return "\(at): identifier" }
+            if let failure = span(row.startedAt, row.endedAt) { return "\(at): \(failure)" }
+            guard counter(row.listenedSeconds) else { return "\(at): listened_seconds \(row.listenedSeconds)" }
+            guard PlaybackEndReason(rawValue: row.endReason) != nil else { return "\(at): end_reason '\(row.endReason)'" }
         }
-        for row in dailyAttempts {
-            guard !row.sourceDeviceID.isEmpty, counter(row.attempts), counter(row.completed), counter(row.skipped),
-                  counter(row.stopped), counter(row.listenedSeconds), date(row.localDate) else { return false }
-            let ended = row.completed + row.skipped + row.stopped
-            guard ended <= row.attempts else { return false }
+        for (index, row) in dailyTracks.enumerated() {
+            let at = "daily_track[\(index)] \(row.localDate)"
+            guard !row.sourceDeviceID.isEmpty, id(row.trackID) else { return "\(at): identifier" }
+            guard date(row.localDate) else { return "\(at): local_date" }
+            guard counter(row.listenedSeconds), counter(row.playCount) else {
+                return "\(at): listened_seconds \(row.listenedSeconds), play_count \(row.playCount)"
+            }
         }
-        return true
+        for (index, row) in dailyAttempts.enumerated() {
+            let at = "daily_attempt[\(index)] \(row.localDate)"
+            guard !row.sourceDeviceID.isEmpty else { return "\(at): identifier" }
+            guard date(row.localDate) else { return "\(at): local_date" }
+            let counts = "attempts \(row.attempts), completed \(row.completed), skipped \(row.skipped), "
+                + "stopped \(row.stopped), listened_seconds \(row.listenedSeconds)"
+            guard counter(row.attempts), counter(row.completed), counter(row.skipped), counter(row.stopped),
+                  counter(row.listenedSeconds) else { return "\(at): \(counts)" }
+            guard row.completed + row.skipped + row.stopped <= row.attempts else { return "\(at): more ended than \(counts)" }
+        }
+        return nil
     }
 }

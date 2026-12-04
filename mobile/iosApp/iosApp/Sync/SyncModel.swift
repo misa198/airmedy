@@ -479,13 +479,22 @@ final class SyncModel {
                 identityProvider: identity, clock: SystemClock(), store: store,
                 transport: IOSPlaylistReconciliationTransport(identity: identity, store: store),
                 publisher: MQTTPayloadPublisher { payload in try await session.publish(topic: resultTopic, payload: payload) })
-            let outcome = try? await coordinator.handle(payload: payload, desktop: desktop)
+            let outcome: PlaylistReconciliationOutcome?
+            let failure: String
+            do {
+                outcome = try await coordinator.handle(payload: payload, desktop: desktop)
+                failure = outcome.map { String(describing: $0) } ?? "no outcome"
+            } catch {
+                outcome = nil
+                failure = String(describing: error)
+            }
             listeningRevision += 1
             if let completed = outcome as? PlaylistReconciliationOutcomeCompleted {
                 if !completed.results.isEmpty { playlistRevision += 1 }
             } else {
                 // The desktop abandons Sync without a reconciliation result; no plan will follow.
-                Log.sync.notice("Playlist reconciliation did not complete: \(outcome.map { String(describing: $0) } ?? "error")")
+                // Outcomes carry protocol reasons and transport errors, never credentials.
+                Log.sync.notice("Playlist reconciliation did not complete: \(failure, privacy: .public)")
                 stopAwaitingPlan()
             }
         }

@@ -837,7 +837,7 @@ final class LibraryPlaybackTests: XCTestCase {
     }
 
     func testListeningWritesAreIdempotentAndAggregated() throws {
-        let start = Int64(Date(timeIntervalSince1970: 1_800_000_000).timeIntervalSince1970 * 1000)
+        let start = Int64(Date(timeIntervalSince1970: 1_790_000_000).timeIntervalSince1970 * 1000)
         let attempt = PlaybackAttempt(id: "a1", sourceDeviceId: "phone", trackId: "t1", startedAt: start, endedAt: 0,
                                       startPositionMs: 0, listenedSeconds: 0, endReason: nil)
         let session = ListeningSession(id: "s1", sourceDeviceId: "phone", trackId: "t1", startedAt: start,
@@ -864,9 +864,23 @@ final class LibraryPlaybackTests: XCTestCase {
         let playCount = try store.database.query("SELECT playCount FROM sync_tracks WHERE trackId = 't1'")
         XCTAssertEqual(playCount.first?["playCount"]?.int, 1)
 
+        // Recorded while the device clock was set two years ahead: kept locally, never sent.
+        let future = Int64((Date().timeIntervalSince1970 + 2 * 365 * 24 * 60 * 60) * 1000)
+        try store.recordListening(ListeningWriteSession(value: ListeningSession(
+            id: "future", sourceDeviceId: "phone", trackId: "t1", startedAt: future, endedAt: future + 60_000,
+            listenedSeconds: 60, qualifiedPlay: false)))
+        let ahead = PlaybackAttempt(id: "ahead", sourceDeviceId: "phone", trackId: "t1", startedAt: future, endedAt: 0,
+                                    startPositionMs: 0, listenedSeconds: 0, endReason: nil)
+        try store.recordListening(ListeningWriteAttemptStarted(value: ahead))
+        try store.recordListening(ListeningWriteAttemptFinished(value: ahead.doCopy(
+            id: "ahead", sourceDeviceId: "phone", trackId: "t1", startedAt: future, endedAt: future + 60_000,
+            startPositionMs: 0, listenedSeconds: 60, endReason: .completed)))
+
         let snapshot = try awaitSnapshot()
         XCTAssertEqual(snapshot.sessions.map(\.id), ["s1"])
+        XCTAssertEqual(snapshot.attempts.map(\.id), ["a1"])
         XCTAssertEqual(snapshot.attempts.first?.endReason, .completed)
+        XCTAssertEqual(try store.database.query("SELECT id FROM listening_sessions WHERE id = 'future'").count, 1)
     }
 
     func testRecoveryStopsOpenAttemptsAndDropsOldHistory() throws {

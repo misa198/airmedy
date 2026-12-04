@@ -161,15 +161,20 @@ final class IOSLibrarySyncStore: NSObject, SharedLogic.LibrarySyncStore, Playlis
 
     // MARK: ListeningSyncStore
 
+    /// Raw rows outside a plausible span (for example, recorded while the device clock was set
+    /// ahead) stay local: the desktop rejects a whole snapshot that contains one.
     func listeningSnapshot(reconciliationId: String, sinceMs: Int64) async throws -> ListeningSyncSnapshot {
-        let sessions = try database.query("SELECT * FROM listening_sessions WHERE endedAt >= ?", .integer(sinceMs)).compactMap { row -> ListeningSession? in
+        let nowMs = Int64((Date().timeIntervalSince1970 * 1000).rounded())
+        let span = "startedAt > 0 AND endedAt >= startedAt AND endedAt <= ?"
+        let sessions = try database.query("SELECT * FROM listening_sessions WHERE endedAt >= ? AND \(span)",
+                                          .integer(sinceMs), .integer(nowMs)).compactMap { row -> ListeningSession? in
             guard let id = row["id"]?.string, let source = row["sourceDeviceId"]?.string, let track = row["trackId"]?.string else { return nil }
             return ListeningSession(id: id, sourceDeviceId: source, trackId: track, startedAt: row["startedAt"]?.int64 ?? 0,
                                     endedAt: row["endedAt"]?.int64 ?? 0, listenedSeconds: Int32(row["listenedSeconds"]?.int ?? 0),
                                     qualifiedPlay: row["qualifiedPlay"]?.int == 1)
         }
-        let attempts = try database.query("SELECT * FROM playback_attempts WHERE endedAt >= ? AND endReason IS NOT NULL",
-                                          .integer(sinceMs)).compactMap { row -> PlaybackAttempt? in
+        let attempts = try database.query("SELECT * FROM playback_attempts WHERE endedAt >= ? AND endReason IS NOT NULL AND \(span)",
+                                          .integer(sinceMs), .integer(nowMs)).compactMap { row -> PlaybackAttempt? in
             guard let id = row["id"]?.string, let source = row["sourceDeviceId"]?.string, let track = row["trackId"]?.string else { return nil }
             return PlaybackAttempt(id: id, sourceDeviceId: source, trackId: track, startedAt: row["startedAt"]?.int64 ?? 0,
                                    endedAt: row["endedAt"]?.int64 ?? 0, startPositionMs: row["startPositionMs"]?.int64 ?? 0,
