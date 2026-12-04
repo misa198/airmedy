@@ -55,7 +55,6 @@ struct MiniPlayerView: View {
     var onExpand: () -> Void = {}
 
     @Environment(\.tabViewBottomAccessoryPlacement) private var placement
-    @Environment(\.locale) private var locale
     @Environment(PlaybackModel.self) private var playback: PlaybackModel?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.airmedyColors) private var colors
@@ -78,11 +77,6 @@ struct MiniPlayerView: View {
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .contextMenu {
-                if let trackID = playback?.item?.trackID {
-                    LibraryMenuItems(items: LibraryTrackMenuItems.moodRadio(trackID: trackID, playback: playback, locale: locale))
-                }
-            }
             .accessibilityElement(children: .combine)
             .accessibilityHint(Text("full_screen_player"))
             .accessibilityIdentifier("miniPlayer.expand")

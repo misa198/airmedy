@@ -56,9 +56,13 @@ jobs:
         id: simulator
         run: |
           UDID=$(xcrun simctl list devices available --json | python3 -c '
-          import json, sys
+          import json, re, sys
           runtimes = json.load(sys.stdin)["devices"]
-          ios = sorted((r for r in runtimes if ".iOS-" in r), key=lambda r: [int(p) for p in r.rsplit(".iOS-", 1)[1].split("-")])
+          # Runtime IDs can carry suffixes after the version (e.g. iOS-27-2-iPhone19-...), so read only the leading numeric parts.
+          def version(runtime):
+              match = re.search(r"\.iOS-(\d+(?:-\d+)*)", runtime)
+              return [int(p) for p in match.group(1).split("-")] if match else None
+          ios = sorted((r for r in runtimes if version(r) is not None), key=version)
           for runtime in reversed(ios):
               phones = [d for d in runtimes[runtime] if d["name"].startswith("iPhone")]
               if phones:

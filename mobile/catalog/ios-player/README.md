@@ -67,8 +67,8 @@ detection; DSD falls back to `DSDPCMDecoder`.
 ## Mood Radio
 
 Start Mood Radio appears in eligible track menus on Home, in Library and
-Search, on a long press of the mini player, in the fullscreen overflow menu,
-and on queue rows. The queue header shows the radio indicator while active.
+Search, in the fullscreen overflow menu, and on queue rows. The queue header
+shows the radio indicator while active.
 Eligibility requires an active snapshot with `library_analysis_enabled`, local
 audio, and numeric energy, danceability, brightness, and tempo.
 

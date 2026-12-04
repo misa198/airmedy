@@ -210,8 +210,7 @@ private struct FindLyricsPreview: View {
             .frame(maxHeight: .infinity)
 
             VStack(spacing: 8) {
-                LyricsCreditText(credit: LyricsCreditText.parse(result.lyric.credit), size: 13)
-                    .foregroundStyle(.secondary)
+                LyricsCreditText(credit: LyricsCreditText.parse(result.lyric.credit), size: 13, foreground: colors.textMain)
                 if saveFailed {
                     Text("find_lyrics_save_failed").font(.footnote).foregroundStyle(.secondary)
                 }

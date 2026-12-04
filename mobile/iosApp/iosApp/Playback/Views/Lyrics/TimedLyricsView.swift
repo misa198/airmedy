@@ -87,7 +87,7 @@ struct TimedLyricsView: View {
                                 LyricsRowEffects(opacity: contrast != .increased ? appearance.opacity : 1,
                                                  blur: contrast != .increased ? appearance.blur : 0,
                                                  scale: appearance.scale, scaleInset: 0) { _ in
-                                    LyricsCreditText(credit: credit, size: typography.credit * 0.6)
+                                    LyricsCreditText(credit: credit, size: typography.credit)
                                         .padding(.vertical, 8)
                                 }
                                 .animation(lyricsMotion(duration: 0.32), value: appearance)

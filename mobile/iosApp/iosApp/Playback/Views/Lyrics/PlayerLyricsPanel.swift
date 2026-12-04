@@ -129,7 +129,7 @@ struct PlayerLyricsPanel: View {
                     .foregroundStyle(LyricsPalette.text.opacity(0.7))
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                LyricsCreditText(credit: credit, size: mainSize * 0.5, opacity: 0.7)
+                LyricsCreditText(credit: credit, size: LyricsTypography(main: mainSize).credit, opacity: 0.7)
             }
             .padding(.top, 8)
             .padding(.bottom, max(48, bottomInset))

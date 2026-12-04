@@ -365,14 +365,15 @@ struct LyricsCreditText: View {
     let credit: AttributedString?
     let size: CGFloat
     var opacity = 1.0
+    var foreground: Color = LyricsPalette.text
 
     var body: some View {
         if let credit {
             Text("\(Text("player_lyrics_credit_prefix"))\(Text(credit))")
                 .font(.system(size: size, weight: .regular))
                 .lineSpacing(3)
-                .tint(LyricsPalette.text)
-                .foregroundStyle(LyricsPalette.text)
+                .tint(foreground)
+                .foregroundStyle(foreground)
                 .opacity(opacity)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityIdentifier("lyrics.credit")
