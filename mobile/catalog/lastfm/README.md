@@ -8,7 +8,7 @@ Android and iOS connect to Last.fm from Settings → Integrations → Last.fm. E
 | --- | --- | --- | --- |
 | Browser authorization | Callback route used by both apps | Intent routed by `MainActivity` | URL routed by `iOSApp` during an active authorization |
 | Now Playing and scrobble | Position thresholds and one event of each kind per attempt | Direct HTTPS submissions | Direct HTTPS submissions |
-| Love and unlove | Platform-owned | Individual Favorites toggle in the player | Service and client support, with no Favorites caller |
+| Love and unlove | Platform-owned | Individual Favorites toggle in the player | Individual Favorites toggles in track menus, the player, and the system Like command |
 | Account storage | Platform-owned | Keystore-encrypted session key in DataStore | Device-only Keychain item |
 
 ## Ownership and data flow
@@ -57,7 +57,8 @@ Playback submissions require a connected session and a title and artist. They ca
 ## iOS
 
 - The app handles the callback while authorization is active. Exactly one token is accepted, with 1–256 ASCII letters, digits, or `-._~`. User info, a port, or a fragment invalidates the URL. For example, `?token=approved` can start the exchange, while a duplicate token parameter fails and replaying the valid URL after connection has no effect. The exchange and profile lookup use GET. [URL routing](../../iosApp/iosApp/iOSApp.swift) · [Callback validation](../../iosApp/iosApp/LastFm/LastFmClient.swift) · [Authorization state](../../iosApp/iosApp/LastFm/IOSLastFmService.swift)
-- Playback uses the first structured artist and album artist. For example, `Earth, Wind & Fire` followed by a guest sends `Earth, Wind & Fire` intact. When the first structured name is missing or blank, the adapter takes the first comma-separated segment of the fallback. The client supports signed love and unlove requests for a future Favorites caller. [Playback metadata](../../iosApp/iosApp/Playback/LibraryPlayback.swift) · [Love and unlove](../../iosApp/iosApp/LastFm/IOSLastFmService.swift)
+- Playback uses the first structured artist and album artist. For example, `Earth, Wind & Fire` followed by a guest sends `Earth, Wind & Fire` intact. When the first structured name is missing or blank, the adapter takes the first comma-separated segment of the fallback. [Playback metadata](../../iosApp/iosApp/Playback/LibraryPlayback.swift)
+- An individual Favorites toggle goes through `SyncModel.setFavorite`. It commits the local change, then the composition root asks the service to send `track.love` or `track.unlove` for the library ID. The toggle can come from a track context menu, the full-screen player star, or the system Now Playing Like command. The service resolves metadata from the active snapshot with the same rules as playback, so a track that is not downloaded can still be loved. Bulk Add to Favorites from an album menu writes local membership only. A disconnected account, an unknown track, or a remote failure leaves the local change in place. [Favorites toggle](../../iosApp/iosApp/Sync/SyncModel.swift) · [Wiring](../../iosApp/iosApp/iOSApp.swift) · [Love and unlove](../../iosApp/iosApp/LastFm/IOSLastFmService.swift)
 
 ## Persistence and lifecycle
 
@@ -80,9 +81,10 @@ rtk proxy ./mobile/gradlew -p mobile :androidApp:testDevDebugUnitTest \
 rtk proxy xcodebuild test -project mobile/iosApp/iosApp.xcodeproj -scheme Airmedy \
   -destination 'id=<simulator-udid>' \
   -only-testing:iosAppTests/LastFmTests \
-  -only-testing:iosAppTests/LibraryPlaybackTests/testLastFmUsesFirstStructuredArtistWithoutSplittingItsName
+  -only-testing:iosAppTests/LibraryPlaybackTests/testLastFmUsesFirstStructuredArtistWithoutSplittingItsName \
+  -only-testing:iosAppTests/LibraryPlaybackTests/testLastFmTrackLookupMatchesPlaybackAndDoesNotRequireAudio
 ```
 
 - Shared tests cover threshold boundaries and per-attempt events. Android host tests cover signature generation, callback route validation, and avatar selection. Android Compose tests cover the Settings presentation. [Tracker tests](../../sharedLogic/src/commonTest/kotlin/me/misa198/airmedy/lastfm/LastFmScrobbleTrackerTest.kt) · [Android host tests](../../androidApp/src/test/kotlin/me/misa198/airmedy/lastfm/LastFmServiceTest.kt) · [Compose tests](../../androidApp/src/androidTest/kotlin/me/misa198/airmedy/ui/screens/IntegrationContentTest.kt)
-- iOS tests use HTTP fixtures and a temporary Keychain service to exercise authorization, restoration, disconnect, and signed playback submissions. The temporary library fixture verifies that a structured artist with commas is preserved. [iOS Last.fm tests](../../iosApp/iosAppTests/LastFmTests.swift) · [iOS metadata test](../../iosApp/iosAppTests/LibraryPlaybackTests.swift)
-- For live verification, connect a Last.fm test account in a configured build, relaunch to check session restore, then play a known track through both thresholds. Confirm the activity on Last.fm, toggle a player favorite on Android to verify love and unlove, then disconnect and confirm that relaunch shows Connect.
+- iOS tests use HTTP fixtures and a temporary Keychain service to exercise authorization, restoration, disconnect, signed playback submissions, and love and unlove by library ID. The temporary library fixture verifies that a structured artist with commas is preserved and that love metadata does not require downloaded audio. [iOS Last.fm tests](../../iosApp/iosAppTests/LastFmTests.swift) · [iOS metadata test](../../iosApp/iosAppTests/LibraryPlaybackTests.swift)
+- For live verification, connect a Last.fm test account in a configured build, relaunch to check session restore, then play a known track through both thresholds. Confirm the activity on Last.fm, toggle a player favorite on each platform to verify love and unlove, then disconnect and confirm that relaunch shows Connect.

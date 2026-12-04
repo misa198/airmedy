@@ -44,6 +44,8 @@ final class SyncModel {
     @ObservationIgnored private let pairing: MobilePairingUseCase
     @ObservationIgnored private let discovery: TrustedDesktopDiscovery
     @ObservationIgnored private let store: IOSLibrarySyncStore?
+    /// Set by the composition root; called after an individual Favorites toggle commits.
+    @ObservationIgnored var onFavoriteToggled: (@MainActor (String, Bool) -> Void)?
     @ObservationIgnored private let pathMonitor = NWPathMonitor()
     @ObservationIgnored private var lastPath: NWPath?
 
@@ -238,6 +240,13 @@ final class SyncModel {
 
     func updateTrackMembership(_ trackID: String, playlistID: String, isMember: Bool) async throws {
         try await updateTrackMembership([trackID], playlistID: playlistID, isMember: isMember)
+    }
+
+    /// An individual Favorites toggle: commits locally, then notifies
+    /// `onFavoriteToggled` (Last.fm love/unlove). Bulk additions stay local.
+    func setFavorite(_ trackID: String, isFavorite: Bool) async throws {
+        try await updateTrackMembership(trackID, playlistID: LibraryPlaylist.favoritesID, isMember: isFavorite)
+        onFavoriteToggled?(trackID, isFavorite)
     }
 
     func updateTrackMembership(_ trackIDs: [String], playlistID: String, isMember: Bool) async throws {

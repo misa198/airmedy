@@ -10,8 +10,8 @@ on:
     paths:
       - 'mobile/**'
       - '!mobile/androidApp/**'
-      - '!mobile/CHANGELOG.md'
-      - '!mobile/iosApp/CHANGELOG.md'
+      - '!mobile/**/*.md'
+      - '!mobile/catalog/**'
       - 'plugins/LyricsPlugins.bundle/**'
       - 'scripts/fetch-lua.sh'
       - 'scripts/build-ios-ipa.sh'
@@ -24,8 +24,8 @@ on:
     paths:
       - 'mobile/**'
       - '!mobile/androidApp/**'
-      - '!mobile/CHANGELOG.md'
-      - '!mobile/iosApp/CHANGELOG.md'
+      - '!mobile/**/*.md'
+      - '!mobile/catalog/**'
       - 'plugins/LyricsPlugins.bundle/**'
       - 'scripts/fetch-lua.sh'
       - 'scripts/build-ios-ipa.sh'

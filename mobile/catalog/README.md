@@ -38,7 +38,7 @@ This catalog documents the behavior, ownership, and verification of Airmedy on A
 | [Mood Radio](mood-radio/README.md) | Seed and refill from eligible tracks in the active Room mirror. | Uses the same selection logic and requires cached audio for eligible tracks. |
 | [Listening and Insight](listening/README.md) | Room-backed history and history exchange. Vico charts in Insight. | SQLite-backed history and history exchange. Swift Charts in [Insight](insight/README.md). |
 | [Lyrics and providers](lyrics/README.md) | Synced and provider lyrics, shared timeline rendered by Compose, and a Room provider cache. | The same sources and [provider rules](lyrics-plugins/README.md), with a SwiftUI timeline and a SQLite provider cache. |
-| [Last.fm](lastfm/README.md) | Account linking, Now Playing, scrobbles, and love or unlove from the player’s Favorites toggle. | Account linking, Now Playing, and scrobbles. The Favorites toggle updates library membership. |
+| [Last.fm](lastfm/README.md) | Account linking, Now Playing, scrobbles, and love or unlove from the player’s Favorites toggle. | Account linking, Now Playing, scrobbles, and love or unlove from individual Favorites toggles. |
 | [Update notices](app-update/README.md) | Production builds check the Android release channel. The dialog supports Markdown and images. | Release builds check the iOS release channel. The sheet renders Markdown text. |
 
 ## macOS catalog boundaries

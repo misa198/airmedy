@@ -9,7 +9,8 @@ on:
       - master
     paths:
       - 'mobile/**'
-      - '!mobile/CHANGELOG.md'
+      - '!mobile/**/*.md'
+      - '!mobile/catalog/**'
       - '!mobile/iosApp/**'
       - 'plugins/LyricsPlugins.bundle/**'
       - 'scripts/build-ffmpeg-android.sh'
@@ -21,7 +22,8 @@ on:
       - master
     paths:
       - 'mobile/**'
-      - '!mobile/CHANGELOG.md'
+      - '!mobile/**/*.md'
+      - '!mobile/catalog/**'
       - '!mobile/iosApp/**'
       - 'plugins/LyricsPlugins.bundle/**'
       - 'scripts/build-ffmpeg-android.sh'

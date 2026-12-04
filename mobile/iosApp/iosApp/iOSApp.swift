@@ -92,14 +92,19 @@ final class AppDependencies {
         syncModel = SyncModel(identity: identity, session: SyncSession(), discovery: TrustedDesktopDiscovery(), store: store)
         playbackPreferences = PlaybackPreferences()
         let library: any PlaybackLibrary = store ?? UnavailablePlaybackLibrary()
-        lastFm = IOSLastFmService(client: LastFmClient(bundle: .main), store: LastFmSessionStore())
+        let lastFm = IOSLastFmService(client: LastFmClient(bundle: .main), store: LastFmSessionStore()) { [store] trackID in
+            try await store?.lastFmTrack(trackID: trackID)
+        }
+        self.lastFm = lastFm
+        syncModel.onFavoriteToggled = { trackID, isFavorite in
+            Task { await lastFm.setLoved(trackID: trackID, loved: isFavorite) }
+        }
         nowPlayingControls = NowPlayingControls(
             favoriteMembership: { [syncModel] trackID in
                 try await syncModel.trackMenuContext(trackID: trackID)?.isFavorite
             },
             updateFavoriteMembership: { [syncModel] trackID, isFavorite in
-                try await syncModel.updateTrackMembership(trackID, playlistID: LibraryPlaylist.favoritesID,
-                                                          isMember: isFavorite)
+                try await syncModel.setFavorite(trackID, isFavorite: isFavorite)
             })
         let service = PlaybackService(library: library, controls: nowPlayingControls, lastFm: lastFm) {
             try? identity.mobileID()

@@ -13,6 +13,7 @@ final class IOSLastFmService {
     private static let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "me.misa198.airmedy", category: "lastfm")
     private let client: LastFmClient
     private let store: LastFmSessionStore
+    private let tracks: @Sendable (String) async throws -> LastFmTrack?
     private let tracker = LastFmScrobbleTracker()
     private var phase = Phase.unloaded
     @ObservationIgnored private var account: LastFmAccount?
@@ -23,9 +24,11 @@ final class IOSLastFmService {
     private(set) var avatarURL: URL?
     private(set) var failed = false
 
-    init(client: LastFmClient, store: LastFmSessionStore) {
+    init(client: LastFmClient, store: LastFmSessionStore,
+         tracks: @escaping @Sendable (String) async throws -> LastFmTrack? = { _ in nil }) {
         self.client = client
         self.store = store
+        self.tracks = tracks
     }
 
     var configured: Bool { client.configured }
@@ -118,7 +121,21 @@ final class IOSLastFmService {
         }
     }
 
-    /// Called after a local favorite mutation commits.
+    /// Called after an individual local Favorites toggle commits. A remote
+    /// failure is logged and leaves the local change in place.
+    func setLoved(trackID: String, loved: Bool) async {
+        guard phase == .connected, let sessionID else { return }
+        let track: LastFmTrack?
+        do {
+            track = try await tracks(trackID)
+        } catch {
+            Self.logger.notice("Last.fm love lookup failed")
+            return
+        }
+        guard let track, self.sessionID == sessionID else { return }
+        await setLoved(track, loved: loved)
+    }
+
     func setLoved(_ track: LastFmTrack, loved: Bool) async {
         guard phase == .connected, let account else { return }
         await submit(loved ? .love : .unlove, track: track, account: account)

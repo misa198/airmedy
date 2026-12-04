@@ -111,8 +111,7 @@ extension IOSLibrarySyncStore: PlaybackLibrary {
         }
         let document = playbackJSONObject(row["rawJson"]?.string)
         let quality = PlaybackItem.AudioQuality(document: document)
-        let albumArtist = ((document?["album_artists"] as? [Any])?.first as? [String: Any])?["name"] as? String
-            ?? document?["raw_album_artist_names"] as? String ?? ""
+        let albumArtist = Self.albumArtist(document)
         let artist = row["artists"]?.string ?? ""
         let title = row["title"]?.string ?? ""
         let album = row["album"]?.string ?? ""
@@ -123,16 +122,39 @@ extension IOSLibrarySyncStore: PlaybackLibrary {
             album: album,
             albumArtist: albumArtist,
             albumID: row["albumId"]?.string ?? "",
-            lastFmTrack: LastFmTrack(
-                id: trackID, title: document?["title"] as? String ?? title,
-                artist: lastFmArtist(document, key: "artists", fallback: artist),
-                album: album, albumArtist: lastFmArtist(document, key: "album_artists", fallback: albumArtist),
-                number: row["trackNumber"]?.int ?? 0),
+            lastFmTrack: Self.lastFmTrack(trackID: trackID, row: row, document: document, albumArtist: albumArtist),
             audioURL: filesDirectory.appendingPathComponent(audioPath),
             artworkURL: cachedPath(row["artworkPath"]?.string).map { filesDirectory.appendingPathComponent($0) },
             durationHint: playbackDouble(document?["duration"]) ?? 0,
             loudness: loudness(row["analysisJson"]?.string),
             audioQuality: quality?.tier == .lossy ? nil : quality)
+    }
+
+    /// Last.fm metadata for any track in the active snapshot, downloaded or not.
+    @concurrent func lastFmTrack(trackID: String) async throws -> LastFmTrack? {
+        guard let row = try database.query("""
+            SELECT t.title, t.artists, t.album, t.trackNumber, t.rawJson FROM sync_tracks t
+            INNER JOIN sync_plans p ON p.planId = t.planId AND p.active = 1
+            WHERE t.trackId = ? LIMIT 1
+            """, .text(trackID)).first else { return nil }
+        let document = playbackJSONObject(row["rawJson"]?.string)
+        return Self.lastFmTrack(trackID: trackID, row: row, document: document,
+                                albumArtist: Self.albumArtist(document))
+    }
+
+    private static func albumArtist(_ document: [String: Any]?) -> String {
+        ((document?["album_artists"] as? [Any])?.first as? [String: Any])?["name"] as? String
+            ?? document?["raw_album_artist_names"] as? String ?? ""
+    }
+
+    private static func lastFmTrack(trackID: String, row: [String: SQLiteValue], document: [String: Any]?,
+                                    albumArtist: String) -> LastFmTrack {
+        LastFmTrack(
+            id: trackID, title: document?["title"] as? String ?? row["title"]?.string ?? "",
+            artist: lastFmArtist(document, key: "artists", fallback: row["artists"]?.string ?? ""),
+            album: row["album"]?.string ?? "",
+            albumArtist: lastFmArtist(document, key: "album_artists", fallback: albumArtist),
+            number: row["trackNumber"]?.int ?? 0)
     }
 
     func availableTrackIDs(_ trackIDs: [String]) throws -> Set<String> {
