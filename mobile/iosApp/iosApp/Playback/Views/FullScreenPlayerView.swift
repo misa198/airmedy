@@ -149,6 +149,8 @@ struct FullScreenPlayerView: View {
     @State private var isQueueReordering = false
     @State private var airPlayOutput: PlayerAirPlayOutput?
     @State private var dragOffset: CGFloat = 0
+    /// Identifies this presentation's lyrics request among other idle timer holds.
+    @State private var idleTimerHold = UUID()
 
     private static let metadataButtonDiameter: CGFloat = 32
     private static let metadataButtonContentWidth: CGFloat = 36
@@ -210,10 +212,10 @@ struct FullScreenPlayerView: View {
             isSceneActive: scenePhase == .active,
             isFindingLyrics: trackMenu.sheet != nil
         ), initial: true) { _, keepScreenOn in
-            UIApplication.shared.isIdleTimerDisabled = keepScreenOn
+            IdleTimerHolds.shared.set(keepScreenOn, for: idleTimerHold)
         }
         .onDisappear {
-            UIApplication.shared.isIdleTimerDisabled = false
+            IdleTimerHolds.shared.set(false, for: idleTimerHold)
         }
         .onChange(of: playback?.item?.trackID) { _, trackID in
             if let pendingTrackSwipe, trackID != pendingTrackSwipe.trackID { returnMetadata() }

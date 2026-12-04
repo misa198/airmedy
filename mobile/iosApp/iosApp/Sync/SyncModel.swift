@@ -353,7 +353,7 @@ final class SyncModel {
         } else if !appForeground, idleDisconnectTask == nil {
             scheduleIdleDisconnect()
         }
-        UIApplication.shared.isIdleTimerDisabled = isHeld
+        IdleTimerHolds.shared.set(isHeld, for: ObjectIdentifier(self))
         if isHeld, backgroundTask == .invalid {
             backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "Airmedy library sync") { [weak self] in
                 MainActor.assumeIsolated { self?.endBackgroundTask() }

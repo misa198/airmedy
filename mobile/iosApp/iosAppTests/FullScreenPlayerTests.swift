@@ -184,6 +184,27 @@ final class FullScreenPlayerTests: XCTestCase {
     }
 
     @MainActor
+    func testIdleTimerStaysDisabledUntilEveryHoldIsReleased() {
+        var disabled = false
+        let holds = IdleTimerHolds { disabled = $0 }
+        let lyrics = UUID(), dismissedLyrics = UUID(), sync = "sync"
+
+        holds.set(true, for: lyrics)
+        holds.set(true, for: sync)
+        // Sync finishing must not end the lyrics request.
+        holds.set(false, for: sync)
+        XCTAssertTrue(disabled)
+
+        // A dismissed player disappearing after a new one appeared keeps the new request.
+        holds.set(false, for: dismissedLyrics)
+        XCTAssertTrue(disabled)
+
+        holds.set(false, for: lyrics)
+        XCTAssertFalse(disabled)
+        XCTAssertFalse(holds.isHeld)
+    }
+
+    @MainActor
     func testQueueStatusBadgeShowsOneSymbolWithShuffleTakingPrecedence() {
         let cases: [(PlaybackSnapshot.Queue, String?)] = [
             (.init(), nil),
