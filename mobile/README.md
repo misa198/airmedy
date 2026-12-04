@@ -277,6 +277,13 @@ Build one locally from the repository root after `bash scripts/fetch-lua.sh mobi
 bash scripts/build-ios-ipa.sh Release dist/Airmedy-ios-unsigned.ipa
 ```
 
+Debug builds use the bundle identifier `me.misa198.airmedy.Airmedy.dev` and the
+display name "Airmedy Dev", so they install beside the Release app
+(`me.misa198.airmedy.Airmedy`). Each app keeps its own data, pairing identity,
+and Keychain items. Both register the `airmedy://` URL scheme, so with both
+installed iOS chooses which one opens a pairing link or the Last.fm sign-in
+callback. Scan pairing QR codes from the intended app.
+
 `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` in
 `iosApp/Configuration/Config.xcconfig` set the iOS version and build number. To
 bump both, run `bash scripts/bump-ios-version.sh 1.0.1`; it accepts only `X.Y.Z`
