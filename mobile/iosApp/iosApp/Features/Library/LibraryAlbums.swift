@@ -51,7 +51,8 @@ struct LibraryAlbumResults: Sendable {
             guard query.isEmpty || LibraryText.normalized(album.title).contains(query)
                     || LibraryText.normalized(album.artist).contains(query) else { return nil }
             return SortableAlbum(
-                album: album, name: AlphabeticalKey(album.sortTitle), artist: AlphabeticalKey(album.sortArtist)
+                album: album, name: LibraryText.AlphabeticalKey(album.sortTitle),
+                artist: LibraryText.AlphabeticalKey(album.sortArtist)
             )
         }
         let order: SortOrder = ascending ? .forward : .reverse
@@ -94,25 +95,7 @@ struct LibraryAlbumResults: Sendable {
 
     private struct SortableAlbum {
         let album: LibraryAlbum
-        let name: AlphabeticalKey
-        let artist: AlphabeticalKey
-    }
-
-    private struct AlphabeticalKey: Comparable {
-        let text: String
-        let group: Int
-
-        init(_ value: String) {
-            text = LibraryText.normalized(value.trimmingCharacters(in: .whitespacesAndNewlines))
-            switch text.first ?? " " {
-            case "a"..."z": group = 0
-            case "0"..."9": group = 1
-            default: group = 2
-            }
-        }
-
-        static func < (lhs: Self, rhs: Self) -> Bool {
-            (lhs.group, lhs.text) < (rhs.group, rhs.text)
-        }
+        let name: LibraryText.AlphabeticalKey
+        let artist: LibraryText.AlphabeticalKey
     }
 }

@@ -23,6 +23,30 @@ track title and artist alongside it.
 See the
 [iOS player](../ios-player/README.md).
 
+## Search
+
+Library → Search shows active-library results in horizontal sections for Tracks,
+Albums, Artists, Playlists, and Composers. Tracks fill three rows per column.
+Tapping a track starts playback from that track in the ranked track results.
+Track and album menus reuse the existing Library actions. Tapping another result
+opens its Library detail, and returning preserves the query.
+
+[LibrarySearchView](../../iosApp/iosApp/Features/Library/LibrarySearchView.swift)
+debounces nonempty input by 200 ms. It reloads the source projections after a
+library or playlist revision and cancels outdated queries. Blank input shows a
+prompt. A completed search without matches shows an empty state.
+[LibrarySearchResults](../../iosApp/iosApp/Features/Library/LibrarySearchResults.swift)
+folds case and diacritics, requires every word prefix, and sorts exact field
+matches before phrase prefixes and other matches. Ties sort by name and ID.
+For example, `dc elec` can match an AC/DC track tagged Electronic. Track matches
+include titles, artists, album names, and genres. Album matches include titles
+and artists, and playlist matches include names and descriptions.
+
+[LibraryPlaybackTests](../../iosApp/iosAppTests/LibraryPlaybackTests.swift)
+covers ranking, metadata matching across sections, and exclusion of staged
+tracks. Check horizontal scrolling, returning from a detail, and playback and
+menu actions with a synced library on iOS Simulator or a device.
+
 ## Artists, Composers, and Genres
 
 [LibraryEntitiesView](../../iosApp/iosApp/Features/Library/LibraryEntitiesView.swift)

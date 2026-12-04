@@ -1,5 +1,38 @@
 import SwiftUI
 
+struct LibrarySearchField: View {
+    @Environment(\.airmedyColors) private var colors
+    @Binding var query: String
+    var focused: FocusState<Bool>.Binding
+    var prompt: LocalizedStringResource = "library_search"
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass")
+                .foregroundStyle(colors.textMuted)
+                .accessibilityHidden(true)
+            TextField(text: $query) { Text(prompt) }
+                .focused(focused)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .submitLabel(.search)
+                .onSubmit { focused.wrappedValue = false }
+
+            if !query.isEmpty {
+                Button("text_field_clear", systemImage: "xmark.circle.fill") { query = "" }
+                    .labelStyle(.iconOnly)
+                    .foregroundStyle(colors.textMuted)
+                    .buttonStyle(.plain)
+                    .frame(minWidth: 44, minHeight: 44)
+            }
+        }
+        .padding(.leading, 14)
+        .padding(.trailing, query.isEmpty ? 14 : 0)
+        .frame(minHeight: 44)
+        .background(colors.navigationActive, in: Capsule())
+    }
+}
+
 struct LibraryPlaybackActions: View {
     @Environment(\.airmedyColors) private var colors
     @Environment(PlaybackModel.self) private var playback: PlaybackModel?

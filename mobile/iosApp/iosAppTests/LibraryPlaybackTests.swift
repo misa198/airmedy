@@ -118,6 +118,37 @@ final class LibraryPlaybackTests: XCTestCase {
         XCTAssertTrue(afterStaleCommands.isEmpty)
     }
 
+    func testLibrarySearchRanksActiveResultsAndMatchesMetadataAcrossGroups() async throws {
+        try store.database.execute("INSERT INTO sync_plans VALUES('staging', 'desk', '{}', 'staging', 0)")
+        try store.database.execute("UPDATE sync_tracks SET planId = 'staging', title = 'Điệp' WHERE trackId = 't3'")
+        try store.database.execute("""
+            UPDATE sync_tracks SET title = 'Điệp khúc', artists = 'AC/DC', album = 'Đi xa', rawJson = ? WHERE trackId = 't1'
+            """, .text(#"{"sort_title":"A","album":{"title":"Đi xa"},"artists":[{"id":"a","name":"AC/DC"}],"genres":[{"name":"Electronic Pop"}],"composers":[{"id":"c","name":"Claude Debussy"}]}"#))
+        try store.database.execute("UPDATE sync_tracks SET title = 'Điệp', rawJson = '{\"sort_title\":\"Z\"}' WHERE trackId = 't2'")
+        try store.database.execute("""
+            INSERT INTO sync_playlists VALUES ('plan', 'mix', 'Mix', '["t1"]', '{"playlist":{"description":"Late night"}}')
+            """)
+        let source = try await LibrarySearchResults(
+            tracks: store.libraryTracks(includeSearchMetadata: true), albums: store.libraryAlbums(),
+            artists: store.libraryEntities(.artists), playlists: store.libraryPlaylists(), composers: store.libraryEntities(.composers)
+        )
+
+        let ranked = try await source.matching("  diep ", favoritesName: "Favorites")
+        XCTAssertEqual(ranked.tracks.map(\.id), ["t2", "t1"])
+        let metadata = try await source.matching("dc elec xa", favoritesName: "Favorites")
+        XCTAssertEqual(metadata.tracks.map(\.id), ["t1"])
+        let album = try await source.matching("di xa", favoritesName: "Favorites")
+        XCTAssertEqual(album.albums.map(\.id), ["al1"])
+        let artist = try await source.matching("ac/dc", favoritesName: "Favorites")
+        XCTAssertEqual(artist.artists.map(\.id), ["a"])
+        let playlist = try await source.matching("night", favoritesName: "Favorites")
+        XCTAssertEqual(playlist.playlists.map(\.id), ["mix"])
+        let composer = try await source.matching("deb", favoritesName: "Favorites")
+        XCTAssertEqual(composer.composers.map(\.id), ["c"])
+        let empty = try await source.matching("---", favoritesName: "Favorites")
+        XCTAssertTrue(empty.isEmpty)
+    }
+
     func testTrackSearchAndIndexFollowVisibleTextAndSortNames() async throws {
         try store.database.execute("""
             UPDATE sync_tracks SET title = 'Đi Giữa Trời', artists = 'Ngô Lan Hương',

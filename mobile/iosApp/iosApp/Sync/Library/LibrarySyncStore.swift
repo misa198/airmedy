@@ -332,7 +332,8 @@ final class IOSLibrarySyncStore: NSObject, SharedLogic.LibrarySyncStore, Playlis
         return Array(entities.values)
     }
 
-    @concurrent func libraryTracks(kind: LibraryEntityKind = .artists, entityID: String? = nil) async throws -> [LibraryTrack] {
+    @concurrent func libraryTracks(kind: LibraryEntityKind = .artists, entityID: String? = nil,
+                                   includeSearchMetadata: Bool = false) async throws -> [LibraryTrack] {
         try database.query("""
             SELECT t.trackId, t.title, t.artists, t.album, t.albumId, t.playCount, t.createdAt, t.discNumber, t.trackNumber, t.rawJson,
                 COALESCE(artwork.relativePath, legacy.relativePath) AS artworkPath
@@ -372,8 +373,22 @@ final class IOSLibrarySyncStore: NSObject, SharedLogic.LibrarySyncStore, Playlis
                                     composer: nonBlankText(metadata["raw_composer_names"]) ?? "",
                                     dateAdded: row["createdAt"]?.string ?? "",
                                     lyricsArtist: Self.lyricsArtist(artists, metadata: metadata),
-                                    links: trackLinks(row: row, metadata: metadata))
+                                    links: trackLinks(row: row, metadata: metadata),
+                                    searchMetadata: includeSearchMetadata ? [row["album"]?.string ?? ""]
+                                        + Self.searchGenreNames(metadata) : [])
             }
+    }
+
+    private static func searchGenreNames(_ metadata: [String: Any]) -> [String] {
+        func names(_ value: Any?) -> [String] {
+            switch value {
+            case let text as String: [text]
+            case let values as [Any]: values.flatMap { names($0) }
+            case let object as [String: Any]: ["name", "title", "description"].compactMap { object[$0] as? String }
+            default: []
+            }
+        }
+        return ["genres", "genre", "raw_genre_names", "raw_genres", "genre_names"].flatMap { names(metadata[$0]) }
     }
 
     @concurrent func libraryEntityDetails(kind: LibraryEntityKind, id: String) async throws -> LibraryEntityDetails? {
@@ -461,7 +476,8 @@ final class IOSLibrarySyncStore: NSObject, SharedLogic.LibrarySyncStore, Playlis
                 WITH synced AS (
                 SELECT s.playlistId, s.name, s.trackIdsJson, 0 AS syncFailed,
                     COALESCE(json_extract(s.rawJson, '$.playlist.is_smart'), json_extract(s.rawJson, '$.is_smart'), 0) AS isSmart,
-                    COALESCE(local.artworkPath, artwork.relativePath) AS artworkPath, legacy.relativePath AS legacyArtworkPath
+                    COALESCE(local.artworkPath, artwork.relativePath) AS artworkPath, legacy.relativePath AS legacyArtworkPath,
+                    COALESCE(json_extract(s.rawJson, '$.playlist.description'), json_extract(s.rawJson, '$.description')) AS description
                 FROM sync_playlists s
                 INNER JOIN sync_plans p ON p.planId = s.planId AND p.active = 1
                 LEFT JOIN local_playlists local ON local.playlistId = s.playlistId AND local.artworkMutationId IS NOT NULL
@@ -472,13 +488,14 @@ final class IOSLibrarySyncStore: NSObject, SharedLogic.LibrarySyncStore, Playlis
                 ), base AS (
                     SELECT * FROM synced
                     UNION ALL
-                    SELECT playlistId, name, '[]', syncFailed, 0, artworkPath, NULL FROM local_playlists
+                    SELECT playlistId, name, '[]', syncFailed, 0, artworkPath, NULL, NULL FROM local_playlists
                     WHERE playlistId NOT IN (SELECT playlistId FROM synced)
                     UNION ALL
-                    SELECT 'favorites', '', '[]', 0, 0, NULL, NULL
+                    SELECT 'favorites', '', '[]', 0, 0, NULL, NULL, NULL
                     WHERE NOT EXISTS (SELECT 1 FROM synced WHERE playlistId = 'favorites')
                 )
                 SELECT b.playlistId, COALESCE(rename.name, b.name) AS name, b.trackIdsJson, b.syncFailed, b.isSmart,
+                    COALESCE(rename.description, b.description) AS description,
                     CASE WHEN cover.mutationId IS NULL THEN b.artworkPath ELSE cover.artworkPath END AS artworkPath,
                     CASE WHEN cover.mutationId IS NULL THEN b.legacyArtworkPath END AS legacyArtworkPath
                 FROM base b
@@ -564,7 +581,8 @@ final class IOSLibrarySyncStore: NSObject, SharedLogic.LibrarySyncStore, Playlis
             let ordered = memberIDs.compactMap { tracksByID[$0] }
             return LibraryPlaylist(id: id, name: row["name"]?.string ?? "", tracks: ordered,
                                    customArtworkURL: artworkURL(row), isSmart: row["isSmart"]?.int == 1,
-                                   syncFailed: row["syncFailed"]?.int == 1)
+                                   syncFailed: row["syncFailed"]?.int == 1,
+                                   searchDescription: row["description"]?.string ?? "")
         }
         return [favoritesPlaylist] + synced
     }

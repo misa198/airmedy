@@ -4,12 +4,14 @@ struct DiscCard: View {
     let title: String
     let subtitle: String
     let artworkURL: URL?
+    var placeholderSymbol = "music.note"
+    var isCircular = false
 
     @Environment(\.airmedyColors) private var colors
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            ArtworkCard(url: artworkURL)
+            ArtworkCard(url: artworkURL, placeholderSymbol: placeholderSymbol, isCircular: isCircular)
                 .accessibilityHidden(true)
 
             Text(title)
@@ -18,11 +20,13 @@ struct DiscCard: View {
                 .padding(.top, 8)
                 .padding(.horizontal, 2)
 
-            Text(subtitle)
-                .font(.subheadline)
-                .foregroundStyle(colors.textMuted)
-                .padding(.top, 2)
-                .padding(.horizontal, 2)
+            if !subtitle.isEmpty {
+                Text(subtitle)
+                    .font(.subheadline)
+                    .foregroundStyle(colors.textMuted)
+                    .padding(.top, 2)
+                    .padding(.horizontal, 2)
+            }
         }
         .lineLimit(1)
         .accessibilityElement(children: .combine)

@@ -37,7 +37,7 @@ struct LibraryView: View {
             case .genres: LibraryEntitiesView(kind: .genres)
             case .composers: LibraryEntitiesView(kind: .composers)
             case .playlists: LibraryPlaylistsView()
-            case .search: LibraryPlaceholderView(route: route)
+            case .search: LibrarySearchView()
             }
         }
         .navigationDestination(for: LibraryTrackDestination.self) { route in
@@ -165,26 +165,6 @@ private enum LibraryRoute: String, CaseIterable, Identifiable {
         case .composers: "pencil.and.outline"
         case .playlists: "music.note.list"
         }
-    }
-}
-
-private struct LibraryPlaceholderView: View {
-    let route: LibraryRoute
-    @Environment(\.airmedyColors) private var colors
-
-    var body: some View {
-        ContentUnavailableView {
-            Label {
-                Text("placeholder_library")
-            } icon: {
-                Image(systemName: route.symbol)
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(colors.background)
-        .navigationTitle(Text(route.title))
-        .navigationBarTitleDisplayMode(.inline)
-        .accessibilityIdentifier("screen.library.\(route.rawValue)")
     }
 }
 

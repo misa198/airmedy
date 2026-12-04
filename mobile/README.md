@@ -45,9 +45,9 @@ bar throughout, with a pinned large title at its root. Pushed pages use the
 system navigation bar.
 
 The iOS Library tab opens a plain list with Search, Artists, Albums,
-Tracks, Genres, Composers, and Playlists. Artists, Albums, Tracks, Genres,
-Composers, and Playlists browse the synced library on the Library tab's
-navigation stack. Recently Added
+Tracks, Genres, Composers, and Playlists. Search finds tracks, albums, artists,
+playlists, and composers in the synced library. Results open on the Library
+tab's navigation stack or play from the ranked tracks. Recently Added
 appears below these links when the active library snapshot contains tracks.
 See the [iOS Library UI contract](catalog/ios-library/README.md).
 

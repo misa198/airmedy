@@ -166,8 +166,8 @@ final class SyncModel {
         try await store?.recentlyAddedTracks() ?? []
     }
 
-    func libraryTracks() async throws -> [LibraryTrack] {
-        try await store?.libraryTracks() ?? []
+    func libraryTracks(includeSearchMetadata: Bool = false) async throws -> [LibraryTrack] {
+        try await store?.libraryTracks(includeSearchMetadata: includeSearchMetadata) ?? []
     }
 
     func libraryEntities(_ kind: LibraryEntityKind) async throws -> [LibraryEntity] {

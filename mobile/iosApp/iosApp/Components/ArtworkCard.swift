@@ -6,14 +6,21 @@ struct ArtworkCard: View {
     var cornerRadius: CGFloat = 10
     var placeholderSize: CGFloat = 36
     var placeholderSymbol = "music.note"
+    var isCircular = false
     var retainsArtworkWhileLoading = false
     var replacementAnimation: Animation? = nil
     var onResolved: ((URL) -> Void)? = nil
     @Environment(\.airmedyColors) private var colors
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: cornerRadius)
+        if isCircular {
+            artwork(in: Circle())
+        } else {
+            artwork(in: RoundedRectangle(cornerRadius: cornerRadius))
+        }
+    }
 
+    private func artwork(in shape: some InsettableShape) -> some View {
         shape
             .fill(colors.glassElevated)
             .aspectRatio(1, contentMode: .fit)

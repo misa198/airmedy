@@ -20,6 +20,7 @@ struct LibraryTrack: Identifiable, Sendable {
     let dateAdded: String
     let lyricsArtist: String
     let links: LibraryTrackLinks
+    var searchMetadata: [String] = []
 
     var detailTrack: LibraryDetailTrack {
         LibraryDetailTrack(id: id, title: title, artists: artists, duration: duration,

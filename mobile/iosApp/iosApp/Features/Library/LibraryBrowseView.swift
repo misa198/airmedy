@@ -120,29 +120,7 @@ struct LibraryBrowseView<Status: View, Rows: View>: View {
     private var searchSlotHeight: CGFloat { max(44, searchHeight) + 8 }
 
     private var searchField: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass")
-                .foregroundStyle(colors.textMuted)
-                .accessibilityHidden(true)
-            TextField("library_search", text: $query)
-                .focused($searchFocused)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .submitLabel(.search)
-                .onSubmit { searchFocused = false }
-
-            if !query.isEmpty {
-                Button("text_field_clear", systemImage: "xmark.circle.fill") { query = "" }
-                    .labelStyle(.iconOnly)
-                    .foregroundStyle(colors.textMuted)
-                    .buttonStyle(.plain)
-                    .frame(minWidth: 44, minHeight: 44)
-            }
-        }
-        .padding(.leading, 14)
-        .padding(.trailing, query.isEmpty ? 14 : 0)
-        .frame(minHeight: 44)
-        .background(colors.navigationActive, in: Capsule())
+        LibrarySearchField(query: $query, focused: $searchFocused)
     }
 
     private enum HeaderRow {
