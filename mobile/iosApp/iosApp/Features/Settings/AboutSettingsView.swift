@@ -17,15 +17,9 @@ struct AboutSettingsView: View {
                 title: Text(verbatim: "Airmedy"),
                 description: Text("about_description")
             ) {
-                // Placeholder mark until the app icon is exported as an image asset.
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(colors.primary.gradient)
+                Image(.aboutAppIcon)
+                    .resizable()
                     .frame(width: 64, height: 64)
-                    .overlay {
-                        Image(systemName: "music.note")
-                            .font(.system(size: 30, weight: .semibold))
-                            .foregroundStyle(colors.onPrimary)
-                    }
             }
 
             Section {
@@ -34,13 +28,29 @@ struct AboutSettingsView: View {
                 } label: {
                     Text("about_version")
                 }
-                Link(destination: Self.githubURL) { Text("about_github") }
-                Link(destination: Self.sponsorURL) { Text("about_sponsor") }
-                Link(destination: Self.licenseURL) { Text("about_license") }
-                Link(destination: Self.noticesURL) { Text("about_third_party_licenses") }
+                linkRow("about_github", destination: Self.githubURL)
+                linkRow("about_sponsor", destination: Self.sponsorURL)
+                linkRow("about_license", destination: Self.licenseURL)
+                linkRow("about_third_party_licenses", destination: Self.noticesURL)
             }
         }
         .settingsPage(.about)
+    }
+
+    private func linkRow(_ title: LocalizedStringKey, destination: URL) -> some View {
+        Link(destination: destination) {
+            HStack {
+                Text(title)
+                    .foregroundStyle(colors.textMain)
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(colors.textMuted)
+                    .accessibilityHidden(true)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 }
 
