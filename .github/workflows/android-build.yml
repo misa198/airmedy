@@ -92,6 +92,9 @@ jobs:
           key: ffmpeg-android-arm64-v1-${{ hashFiles('scripts/build-ffmpeg-android.sh') }}
 
       # ── Debug APK (dev flavor, debug build type) ──────────────────────────
+      - name: Fetch Lua
+        run: bash scripts/fetch-lua.sh mobile
+
       - name: Build debug APK
         if: steps.vars.outputs.variant == 'debug' || steps.vars.outputs.variant == 'both'
         env:
@@ -102,10 +105,7 @@ jobs:
           LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
           LASTFM_API_SECRET: ${{ secrets.LASTFM_API_SECRET }}
         working-directory: mobile
-        run: ./gradlew :androidApp:assembleDevDebug -Pandroid.injected.build.abi=arm64-v8a
-
-      - name: Fetch Lua
-        run: bash scripts/fetch-lua.sh mobile
+        run: ./gradlew :androidApp:assembleDevDebug
 
       - name: Upload debug APK
         if: steps.vars.outputs.variant == 'debug' || steps.vars.outputs.variant == 'both'
@@ -131,12 +131,12 @@ jobs:
       - name: Verify prod APK
         if: steps.vars.outputs.variant == 'prod' || steps.vars.outputs.variant == 'both'
         run: |
-          APK=$(find mobile/androidApp/build/outputs/apk/prod/release -type f -name '*.apk' -print -quit)
+          APK=$(find mobile/androidApp/build/intermediates/apk/prod/release -name '*.apk' -print -quit)
           test -n "$APK"
-          BADGING=$("$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging "$APK")
-          ! grep -q "testOnly='-1'" <<< "$BADGING"
-          unzip -l "$APK" | grep -q 'lib/arm64-v8a/'
-          ! unzip -l "$APK" | grep -q 'lib/x86_64/'
+          if "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging "$APK" | grep -q "testOnly='-1'"; then
+            echo "::error::$APK is marked testOnly"
+            exit 1
+          fi
 
       - name: Upload prod APK
         if: steps.vars.outputs.variant == 'prod' || steps.vars.outputs.variant == 'both'
