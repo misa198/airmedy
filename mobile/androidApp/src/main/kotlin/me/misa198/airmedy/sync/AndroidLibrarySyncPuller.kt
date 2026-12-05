@@ -96,7 +96,7 @@ internal class AndroidLibrarySyncPuller(
                         in 200..299 -> return connection.inputStream.use { input ->
                             destination.outputStream().use { output ->
                                 val digest = MessageDigest.getInstance("SHA-256")
-                                val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                                val buffer = ByteArray(DownloadBufferBytes)
                                 var size = 0L
                                 while (true) {
                                     currentCoroutineContext().ensureActive()
@@ -170,5 +170,7 @@ internal class AndroidLibrarySyncPuller(
 
     private companion object {
         private const val LogTag = "AirmedySyncPuller"
+        /** Matches the desktop's 256 KiB response chunks to keep read and write syscalls few. */
+        private const val DownloadBufferBytes = 256 * 1024
     }
 }

@@ -239,6 +239,20 @@ class PlaybackQueue(private val random: Random = Random.Default) {
         }
     }
 
+    /**
+     * Drops entries that left the library. Removing the current entry, or every entry, clears
+     * the queue and stops playback; otherwise the current entry and its playback are kept.
+     */
+    fun retainAvailable(availableTrackIds: Set<String>): QueueTransition {
+        if (original.all(availableTrackIds::contains) && active.all(availableTrackIds::contains)) return QueueTransition.Unchanged
+        val current = currentTrackId()
+        if ((current != null && current !in availableTrackIds) || active.none(availableTrackIds::contains)) return clear()
+        original.retainAll(availableTrackIds::contains)
+        active.retainAll(availableTrackIds::contains)
+        currentIndex = current?.let(active::indexOf) ?: -1
+        return QueueTransition.Unchanged
+    }
+
     fun reorderQueue(trackIds: List<String>): QueueTransition {
         if (trackIds.size != active.size || trackIds.toSet().size != trackIds.size || trackIds.toSet() != active.toSet()) {
             return QueueTransition.Unchanged

@@ -62,9 +62,9 @@ class MiniPlayerTest {
 
         composeTestRule.onNodeWithText(item.title).assertExists()
         composeTestRule.onNodeWithText(item.artist).assertExists()
-        composeTestRule.onNodeWithContentDescription("Previous").performClick()
-        composeTestRule.onNodeWithContentDescription("Pause").performClick()
-        composeTestRule.onNodeWithContentDescription("Next").performClick()
+        composeTestRule.onNodeWithContentDescription("Previous").assertWidthIsEqualTo(38.dp).performClick()
+        composeTestRule.onNodeWithContentDescription("Pause").assertWidthIsEqualTo(40.dp).performClick()
+        composeTestRule.onNodeWithContentDescription("Next").assertWidthIsEqualTo(38.dp).performClick()
 
         assertEquals(listOf("previous", "pause", "next"), calls)
     }

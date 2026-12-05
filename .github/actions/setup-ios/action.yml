@@ -18,11 +18,11 @@ runs:
       shell: bash
       run: echo 'DEVELOPER_DIR=/Applications/Xcode_27.2.app/Contents/Developer' >> "$GITHUB_ENV"
 
-    # The Xcode build phase runs Gradle to compile the Kotlin sharedLogic framework.
+    # Match the Gradle daemon JVM criteria in mobile/gradle/gradle-daemon-jvm.properties.
     - name: Set up JDK
       uses: actions/setup-java@v5
       with:
-        distribution: temurin
+        distribution: zulu
         java-version: '21'
         cache: gradle
 

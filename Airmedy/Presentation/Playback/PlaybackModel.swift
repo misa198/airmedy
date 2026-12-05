@@ -16,6 +16,7 @@ final class PlaybackModel {
     private(set) var seekPreview = SeekPreviewState()
     /// The footer player and tray panel use the current track's `md` variant.
     private(set) var artwork: NSImage?
+    private(set) var fullscreenArtworkBlend: FullscreenArtworkBlend?
     /// Current track artwork, `sm` variant (64 px): menu bar tray pill.
     private(set) var smallArtwork: NSImage?
     private(set) var library: [Track]?
@@ -53,7 +54,10 @@ final class PlaybackModel {
         updates = Task {
             for await value in await service.updates() {
                 if value.error != snapshot.error { errorMessage = value.error }
-                if value.current?.id != snapshot.current?.id { seekPreview.cancelPreview() }
+                if value.current?.id != snapshot.current?.id {
+                    seekPreview.cancelPreview()
+                    fullscreenArtworkBlend = nil
+                }
                 let tablePlayback = (value.current?.id, value.state == .playing)
                 if self.tablePlayback != tablePlayback { self.tablePlayback = tablePlayback }
                 if tableQueue != value.queue {
@@ -66,22 +70,42 @@ final class PlaybackModel {
                 seekPreview.acknowledge(position: value.position, trackID: value.current?.id)
                 let key = value.current?.artworkKey ?? ""
                 if key != artworkKey {
+                    fullscreenArtworkBlend = nil
                     artworkKey = key
                     artworkTask?.cancel()
-                    if key.isEmpty || libraryService == nil { artwork = nil; smallArtwork = nil }
+                    if key.isEmpty || libraryService == nil {
+                        artworkTask = Task {
+                            guard !Task.isCancelled else { return }
+                            smallArtwork = nil
+                            await updateArtwork(nil)
+                        }
+                    }
                     if !key.isEmpty, let libraryService {
                         artworkTask = Task {
                             async let medium = try? libraryService.artwork(for: key, size: .medium)
                             async let small = try? libraryService.artwork(for: key, size: .small)
                             let (mediumData, smallData) = await (medium, small)
                             guard !Task.isCancelled, artworkKey == key else { return }
-                            artwork = mediumData.flatMap(NSImage.init(data:))
                             smallArtwork = smallData.flatMap(NSImage.init(data:))
+                            await updateArtwork(mediumData.flatMap(NSImage.init(data:)))
                         }
                     }
                 }
             }
         }
+    }
+
+    private func updateArtwork(_ next: NSImage?) async {
+        let now = ContinuousClock.now
+        let previous = artwork
+        artwork = next
+        guard let previous, let duration = PlaybackArtworkBlend.duration(
+            for: snapshot.crossfade, currentID: snapshot.current?.id, at: now
+        ) else { return }
+        let blend = FullscreenArtworkBlend(previous: previous, start: now, duration: duration)
+        fullscreenArtworkBlend = blend
+        try? await Task.sleep(until: blend.end, clock: .continuous)
+        if !Task.isCancelled { fullscreenArtworkBlend = nil }
     }
 
     func stop() {
@@ -90,6 +114,7 @@ final class PlaybackModel {
         favorites?.cancel(); favorites = nil
         artworkTask?.cancel(); artworkTask = nil
         artworkKey = ""
+        fullscreenArtworkBlend = nil
         artwork = nil
         smallArtwork = nil
         libraryRequest += 1
@@ -222,6 +247,8 @@ final class PlaybackModel {
     func previous() { perform { try await $0.previous() } }
     /// Seek-bar position: the drag preview, else playback.
     var seekPosition: Double { seekPreview.position ?? snapshot.position }
+
+    func cancelSeekPreview() { seekPreview.cancelPreview() }
 
     /// Slider value change: previews while dragging; a keyboard or accessibility
     /// step (no drag) is committed by the `editSeek(false)` that follows it.

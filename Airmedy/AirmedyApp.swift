@@ -72,7 +72,7 @@ struct AirmedyApp: App {
                 switch storage.status {
                 case .ready:
                     ContentView(preferences: Self.layoutPreferences, library: storage.library, analysis: storage.analysis,
-                                analytics: storage.analytics, playback: storage.playback,
+                                analytics: storage.analytics, player: appPlayer,
                                 lastFm: storage.lastFm, lyricsPlugins: storage.lyricsPlugins, lyrics: storage.lyrics,
                                 artistArtworkPlugins: storage.artistArtworkPlugins, lyricsSelection: lyricsSelection,
                                 playlists: storage.playlists, search: storage.search,

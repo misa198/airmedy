@@ -10,17 +10,16 @@ flowchart LR
     Main --> Content["ContentView"]
     Content --> Layout["MainLayoutState"]
     Content --> Native["VirtualTable and VirtualGrid"]
-    Content --> MainModel["Main-window PlaybackModel"]
+    Content --> AppModel["App-scoped PlaybackModel"]
     App --> Mini["MiniPlayerController"]
     App --> Tray["TrayController"]
     App --> Commands["PlaybackCommands"]
     Mini --> MiniView["NSWindow hosts MiniPlayerView"]
     Tray --> TrayView["NSStatusItem and NSPanel hosting TrayPanelView"]
-    MiniView --> AppModel["App-scoped PlaybackModel"]
+    MiniView --> AppModel
     TrayView --> AppModel
     Commands --> AppModel
-    MainModel <-->|"Commands and snapshots"| Service["PlaybackService"]
-    AppModel <-->|"Commands and snapshots"| Service
+    AppModel <-->|"Commands and snapshots"| Service["PlaybackService"]
 ```
 
 | Surface | Ownership and observable behavior |
@@ -41,7 +40,7 @@ Right-click the mini player's controls in normal or compact mode to open the cur
 
 ## Pause from the tray while the mini player is open
 
-The mini player and tray share the app-scoped `PlaybackModel`, whose observation starts in `TrayController.start()`. Hiding the status item or panel leaves that observation active. The main window creates a second `PlaybackModel` for its view state. It starts observing on appearance and cancels its subscriptions and pending artwork work on disappearance. Each new `PlaybackService.updates()` subscriber immediately receives the current snapshot. [TrayController](../../Airmedy/Presentation/Tray/TrayController.swift) · [ContentView](../../Airmedy/Presentation/Layout/ContentView.swift) · [PlaybackModel](../../Airmedy/Presentation/Playback/PlaybackModel.swift) · [PlaybackService](../../Airmedy/Application/Playback/PlaybackService.swift)
+The main window, mini player, and tray share the app-scoped `PlaybackModel`, whose observation starts in `TrayController.start()`. Hiding the status item or panel leaves that observation active. When a track notification reopens the main window, fullscreen can render the current cover and any outgoing cover from this model immediately. [TrayController](../../Airmedy/Presentation/Tray/TrayController.swift) · [ContentView](../../Airmedy/Presentation/Layout/ContentView.swift) · [PlaybackModel](../../Airmedy/Presentation/Playback/PlaybackModel.swift) · [PlaybackService](../../Airmedy/Application/Playback/PlaybackService.swift)
 
 ```mermaid
 sequenceDiagram
@@ -50,7 +49,7 @@ sequenceDiagram
     participant AppModel as App-scoped PlaybackModel
     participant Service as PlaybackService
     participant Mini as MiniPlayerView
-    participant Main as Main-window PlaybackModel
+    participant Main as Main window
     autonumber
     Listener->>Tray: Click Pause while a track is playing
     Tray->>AppModel: toggle()
@@ -61,8 +60,7 @@ sequenceDiagram
     AppModel-->>Mini: Show Play control
     Listener->>Mini: Close mini player
     Note over Mini,Main: Mini player close callback reopens main
-    Main->>Service: Subscribe with updates()
-    Service-->>Main: Yield current paused snapshot
+    AppModel-->>Main: Render current paused snapshot
     Note over Main: Footer shows the same track paused
 ```
 

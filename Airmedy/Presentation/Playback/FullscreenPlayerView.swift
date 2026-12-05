@@ -345,19 +345,37 @@ private struct FullscreenPlayerControls: View {
         }
     }
 
-    private var cover: some View {
-        PlaybackArtworkImage(image: player?.artwork, crossfade: snapshot.crossfade, currentID: snapshot.current?.id) {
+    private var artworkBlend: FullscreenArtworkBlend? {
+        appearance.artworkCrossfade && !reduceMotion ? player?.fullscreenArtworkBlend : nil
+    }
+
+    @ViewBuilder
+    private func coverImage(_ image: NSImage?) -> some View {
+        if let image {
+            Image(nsImage: image).resizable().scaledToFill()
+        } else {
             Color.white.opacity(0.05)
                 .overlay { Image(systemName: "music.note").font(.system(size: 80)).foregroundStyle(.white.opacity(0.15)) }
         }
-        .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
+    }
+
+    private var cover: some View {
+        coverImage(player?.artwork)
+            .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
+            .overlay {
+                if let blend = artworkBlend {
+                    TimelineView(.animation) { _ in
+                        coverImage(blend.previous).opacity(blend.remainingOpacity(at: .now))
+                    }
+                }
+            }
     }
 
     private var artwork: some View {
         Group {
             if appearance.fullscreenArtwork == .vinyl {
                 VinylArtwork(isPlaying: isPlaying, progress: progress, image: player?.artwork,
-                             crossfade: snapshot.crossfade, trackID: snapshot.current?.id)
+                             blend: artworkBlend)
             } else {
                 cover
                     .clipShape(RoundedRectangle(cornerRadius: 16))

@@ -56,11 +56,15 @@ func desktopSyncURL(_ raw: String) -> URL? {
     return url
 }
 
+/// Concurrent asset pulls. They wait on the LAN and storage rather than the CPU, and the desktop
+/// accepts up to 32 connections; the URL session allows the same number per host.
+let syncDownloadParallelism = 6
+
 func makeSyncURLSession() -> URLSession {
     let configuration = URLSessionConfiguration.ephemeral
     configuration.waitsForConnectivity = false
     configuration.timeoutIntervalForRequest = 60
-    configuration.httpMaximumConnectionsPerHost = 4
+    configuration.httpMaximumConnectionsPerHost = syncDownloadParallelism
     return URLSession(configuration: configuration)
 }
 

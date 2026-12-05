@@ -53,13 +53,9 @@ struct SyncSettingsView: View {
         } message: { failure in
             Text(failure.message)
         }
-        .confirmationDialog(
-            Text("sync_revoke_confirm_title"),
-            isPresented: $isRevokeConfirmationPresented,
-            titleVisibility: .visible
-        ) {
-            Button("sync_revoke", role: .destructive) { sync.unpair() }
+        .alert("sync_revoke_confirm_title", isPresented: $isRevokeConfirmationPresented) {
             Button("cancel", role: .cancel) {}
+            Button("sync_revoke", role: .destructive) { sync.unpair() }
         } message: {
             Text("sync_revoke_confirm_description")
         }
