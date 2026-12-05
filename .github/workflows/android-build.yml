@@ -112,7 +112,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Airmedy-android-dev-debug-arm64
-          path: mobile/androidApp/build/intermediates/apk/dev/debug/*.apk
+          path: mobile/androidApp/build/outputs/apk/dev/debug/*.apk
           if-no-files-found: error
 
       # ── Production APK (prod flavor, release build type) ─────────────────
@@ -131,9 +131,10 @@ jobs:
       - name: Verify prod APK
         if: steps.vars.outputs.variant == 'prod' || steps.vars.outputs.variant == 'both'
         run: |
-          APK=$(find mobile/androidApp/build/intermediates/apk/prod/release -name '*.apk' -print -quit)
+          APK=$(find mobile/androidApp/build/outputs/apk/prod/release -maxdepth 1 -type f -name '*.apk' -print -quit)
           test -n "$APK"
-          if "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging "$APK" | grep -q "testOnly='-1'"; then
+          BADGING=$("$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging "$APK")
+          if grep -q "testOnly='-1'" <<< "$BADGING"; then
             echo "::error::$APK is marked testOnly"
             exit 1
           fi
