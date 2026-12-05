@@ -6,7 +6,7 @@ import './globals.css'
 import './App.css'
 
 const title = 'Airmedy — A home for your music'
-const description = 'Airmedy is a native Mac music player and library manager with an Android companion for listening to your own music offline.'
+const description = 'Airmedy is a native Mac music player and library manager. Sync your collection to Android or iOS and listen offline.'
 const socialImage = {
   url: '/airmedy-social.jpg',
   type: 'image/jpeg',

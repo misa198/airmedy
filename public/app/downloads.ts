@@ -50,3 +50,17 @@ export async function loadAndroidRelease(signal: AbortSignal): Promise<DownloadR
   const tag = `android-v${version}`
   return { version, files: [{ label: 'APK (ARM64)', href: `${releases}/download/${tag}/Airmedy-mobile-${tag}.apk` }] }
 }
+
+export async function loadIOSRelease(signal: AbortSignal): Promise<DownloadRelease | null> {
+  const response = await fetchReleaseConfig('releases/latest-release.json', signal)
+  if (!response) return null
+
+  const manifest = await response.json() as { ios?: { tag?: unknown } } | null
+  const tag = manifest?.ios?.tag
+  if (typeof tag !== 'string' || !tag.startsWith('ios-v')) return null
+
+  const version = tag.slice('ios-v'.length)
+  if (!versionPattern.test(version)) return null
+
+  return { version, files: [{ label: 'Download unsigned IPA', href: `${releases}/download/${tag}/Airmedy-ios-${tag}-unsigned.ipa` }] }
+}

@@ -60,11 +60,11 @@ struct FullscreenPlayerView: View {
                                         queuePanel
                                             .padding(.vertical, content.size.height * 0.05)
                                             .padding(panelInsets)
-                                            .padding(.trailing, FullscreenLyricAppearance.scaleInset(for: lyricsWidth))
                                     } else {
                                         lyricsPanel
                                     }
                                 }
+                                .padding(.trailing, FullscreenLyricAppearance.scaleInset(for: lyricsWidth))
                                 .frame(width: panelWidth, height: content.size.height)
                                 .frame(width: halfWidth)
                                 .geometryGroup()
