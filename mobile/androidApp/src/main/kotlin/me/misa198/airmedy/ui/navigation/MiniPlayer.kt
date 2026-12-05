@@ -336,7 +336,7 @@ internal fun MiniPlayer(
         Row(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(start = 16.dp, top = 4.dp, end = 4.dp, bottom = 4.dp),
+                .padding(start = 16.dp, top = 4.dp, end = 11.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
         Box(
@@ -366,7 +366,7 @@ internal fun MiniPlayer(
         Column(
             modifier = Modifier
                 .weight(1f)
-                .padding(start = 10.dp),
+                .padding(start = 10.dp, end = 4.dp),
             verticalArrangement = Arrangement.Center,
         ) {
             Box(
@@ -441,7 +441,6 @@ internal fun MiniPlayer(
                 symbol = MaterialSymbols.SkipPrevious,
                 label = stringResource(R.string.player_previous),
                 onClick = onPreviousClick,
-                horizontalOffset = 8.dp,
                 skipForward = false,
                 enabled = canNavigatePrevious,
             )
@@ -450,7 +449,6 @@ internal fun MiniPlayer(
             label = stringResource(if (isPlaying) R.string.player_pause else R.string.player_play),
             onClick = onPlayPauseClick,
             enabled = !isPreparing,
-            horizontalOffset = 4.dp,
             isPlaying = isPlaying,
         )
         MiniPlayerControl(
@@ -490,7 +488,6 @@ private fun MiniPlayerControl(
     label: String,
     onClick: () -> Unit,
     enabled: Boolean = true,
-    horizontalOffset: Dp = 0.dp,
     isPlaying: Boolean? = null,
     skipForward: Boolean? = null,
     symbol: String? = null,
@@ -498,10 +495,10 @@ private fun MiniPlayerControl(
     val colors = LocalAirmedyColors.current
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
+    val controlWidth = if (isPlaying != null) 40.dp else 38.dp
     Box(
         modifier = Modifier
-            .size(48.dp)
-            .offset(x = horizontalOffset)
+            .size(width = controlWidth, height = 48.dp)
             .clickable(
                 enabled = enabled,
                 role = Role.Button,
@@ -521,8 +518,8 @@ private fun MiniPlayerControl(
                 isPreparing = !enabled,
                 isPressed = isPressed,
                 tint = tint,
-                size = 24.dp,
-                touchTargetSize = 48.dp,
+                size = 26.dp,
+                touchTargetSize = controlWidth,
             )
         } else if (skipForward != null) {
             AnimatedSkipSymbol(
@@ -530,7 +527,7 @@ private fun MiniPlayerControl(
                 isPressed = isPressed,
                 tint = tint,
                 size = 24.dp,
-                touchTargetSize = 48.dp,
+                touchTargetSize = controlWidth,
             )
         } else {
             MaterialSymbol(
