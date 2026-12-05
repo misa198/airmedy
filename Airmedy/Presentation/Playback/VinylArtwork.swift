@@ -24,9 +24,7 @@ struct VinylArtwork: View {
     let isPlaying: Bool
     let progress: Double
     let image: NSImage?
-    let crossfade: PlaybackCrossfade?
-    let trackID: String?
-    @Environment(AppearanceState.self) private var appearance
+    let blend: FullscreenArtworkBlend?
 
     var body: some View {
         GeometryReader { geometry in
@@ -42,7 +40,7 @@ struct VinylArtwork: View {
                 }
                 .overlay {
                     VinylDiscLabel(image: image, isPlaying: isPlaying, reduceMotion: reduceMotion,
-                                   crossfade: appearance.artworkCrossfade ? crossfade : nil, trackID: trackID)
+                                   blend: blend)
                         .equatable()
                         .frame(width: diameter * 0.66, height: diameter * 0.66)
                         .clipShape(Circle())
@@ -64,25 +62,25 @@ private struct VinylDiscLabel: NSViewRepresentable, Equatable {
     let image: NSImage?
     let isPlaying: Bool
     let reduceMotion: Bool
-    let crossfade: PlaybackCrossfade?
-    let trackID: String?
+    let blend: FullscreenArtworkBlend?
 
     func makeNSView(context: Context) -> VinylDiscView { VinylDiscView() }
 
     func updateNSView(_ view: VinylDiscView, context: Context) {
-        view.setArtwork(image, blend: reduceMotion ? nil : PlaybackArtworkBlend.duration(
-            for: crossfade, currentID: trackID, at: .now))
+        view.setArtwork(image, blend: blend)
         view.setTransport(isPlaying: isPlaying, reduceMotion: reduceMotion)
     }
 }
 
 final class VinylDiscView: NSView {
     private let artwork = CALayer()
+    private let outgoing = CALayer()
     private lazy var placeholder: CGImage? = ImageRenderer(content:
         Color.white.opacity(0.05).overlay {
             Image(systemName: "music.note").font(.system(size: 80)).foregroundStyle(.white.opacity(0.15))
         }.frame(width: 200, height: 200)
     ).cgImage
+    private var displayedBlend: FullscreenArtworkBlend?
     private var image: NSImage?
     private var playing: Bool?
     private var reduced = false
@@ -95,6 +93,9 @@ final class VinylDiscView: NSView {
         artwork.contentsGravity = .resizeAspectFill
         artwork.masksToBounds = true
         layer?.addSublayer(artwork)
+        outgoing.contentsGravity = .resizeAspectFill
+        outgoing.opacity = 0
+        artwork.addSublayer(outgoing)
         // Keep the placeholder in the same rotating coordinate system as the artwork.
         artwork.contents = placeholder
     }
@@ -106,27 +107,34 @@ final class VinylDiscView: NSView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         artwork.bounds = CGRect(origin: .zero, size: bounds.size)
+        outgoing.frame = artwork.bounds
         artwork.position = CGPoint(x: bounds.midX, y: bounds.midY)
         CATransaction.commit()
     }
 
-    func setArtwork(_ next: NSImage?, blend: Double?) {
-        guard next !== image else { return }
+    func setArtwork(_ next: NSImage?, blend: FullscreenArtworkBlend?) {
+        guard next !== image || blend != displayedBlend else { return }
+        displayedBlend = blend
         image = next
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        if let blend {
-            let fade = CATransition()
-            fade.type = .fade
-            fade.duration = blend
-            artwork.add(fade, forKey: "artworkFade")
-        } else {
-            artwork.removeAnimation(forKey: "artworkFade")
-        }
         if let next {
             artwork.contents = next
         } else {
             artwork.contents = placeholder
+        }
+        outgoing.removeAnimation(forKey: "artworkFade")
+        outgoing.contents = blend?.previous
+        if let blend {
+            let opacity = blend.remainingOpacity(at: .now)
+            if opacity > 0 {
+                let fade = CABasicAnimation(keyPath: "opacity")
+                fade.fromValue = opacity
+                fade.toValue = 0
+                fade.duration = opacity * blend.duration
+                fade.timingFunction = CAMediaTimingFunction(name: .linear)
+                outgoing.add(fade, forKey: "artworkFade")
+            }
         }
         CATransaction.commit()
     }

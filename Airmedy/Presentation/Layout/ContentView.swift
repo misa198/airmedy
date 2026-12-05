@@ -24,7 +24,7 @@ struct ContentView: View {
     let dataDirectory: URL?
     @State private var pairingPrompt: PairingPromptModel?
     private let preferences: UserDefaults
-    @State private var player: PlaybackModel?
+    private let player: PlaybackModel?
     // Like the desktop search store, the query and results survive navigating away.
     @State private var searchModel = SearchModel()
     @State private var playlistBrowser = PlaylistBrowserModel()
@@ -37,7 +37,7 @@ struct ContentView: View {
 
     init(preferences: UserDefaults = .standard, library: LibraryService? = nil, analysis: AnalysisService? = nil,
          analytics: AnalyticsService? = nil,
-         playback: PlaybackService? = nil, lastFm: LastFmService? = nil,
+         player: PlaybackModel? = nil, lastFm: LastFmService? = nil,
          lyricsPlugins: LyricsPluginService? = nil, lyrics: LyricsService? = nil,
          artistArtworkPlugins: ArtistArtworkPluginService? = nil,
          lyricsSelection: LyricsAuxiliarySelection = LyricsAuxiliarySelection(), playlists: PlaylistService? = nil,
@@ -59,7 +59,7 @@ struct ContentView: View {
         self.playlists = playlists
         self.search = search
         self.preferences = preferences
-        _player = State(initialValue: playback.map { PlaybackModel(service: $0, library: library, canFindLyrics: lyrics != nil) })
+        self.player = player
         _layout = State(initialValue: MainLayoutState(preferences: preferences))
         _favoritesPinned = AppStorage(wrappedValue: true, "playlists.favoritesPinned", store: preferences)
         _albumsViewMode = AppStorage(wrappedValue: "grid", "albums.viewMode", store: preferences)
@@ -258,7 +258,6 @@ struct ContentView: View {
             }
         }
         .onAppear {
-            player?.start()
             if let category = pendingSettings {
                 layout.showSettings(category)
                 pendingSettings = nil
@@ -277,7 +276,8 @@ struct ContentView: View {
         .onDisappear {
             layout.cancelMetadataEdit()
             player?.editMetadataTrack = nil
-            player?.stop()
+            player?.findLyricsTrack = nil
+            player?.cancelSeekPreview()
             if dragStartWidth != nil {
                 layout.saveSidebarWidth()
                 dragStartWidth = nil

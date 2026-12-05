@@ -130,7 +130,7 @@ Each subscriber receives the current `PlaybackSnapshot` on subscription, then
 updates from the same service. In the example, the main window and tray both
 show B even though the request came from the mini player. The service also
 forwards the snapshot's track, position, and state to macOS Now Playing.
-Closing the main window ends its subscription while playback continues. A
+Closing the main window leaves the shared playback model subscribed. A
 failed command reaches the initiating model, and a published snapshot can
 precede its SQLite save.
 [Mini-player controls](../../Airmedy/Presentation/MiniPlayer/MiniPlayerPlaybackControls.swift) ·

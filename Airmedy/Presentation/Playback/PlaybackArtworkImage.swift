@@ -11,6 +11,17 @@ enum PlaybackArtworkBlend {
     }
 }
 
+struct FullscreenArtworkBlend: Equatable {
+    let previous: NSImage
+    let start: ContinuousClock.Instant
+    let duration: Double
+    var end: ContinuousClock.Instant { start + .seconds(duration) }
+
+    func remainingOpacity(at time: ContinuousClock.Instant) -> Double {
+        min(1, max(0, time.duration(to: end) / .seconds(duration)))
+    }
+}
+
 /// Fades in artwork that arrives during a playback crossfade.
 /// Other artwork changes swap immediately.
 struct PlaybackArtworkImage<Placeholder: View>: View {

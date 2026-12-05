@@ -46,7 +46,7 @@ sequenceDiagram
     autonumber
     actor Listener
     participant Table as Library TrackTable
-    participant Model as Window PlaybackModel
+    participant Model as App-scoped PlaybackModel
     participant Player as PlaybackService
     participant Store as PlaybackRepository / SQLiteStore
     participant Audio as PlaybackAudio / SFBAudioOutput
@@ -73,9 +73,8 @@ sequenceDiagram
 ```
 
 Each subscriber receives the current snapshot on subscription and later updates
-from the same service. The main-window model derives the active row from the
-snapshot. The app-level model receives the same playback state for the mini
-player and tray. The service publishes before awaiting the save, so a visible
+from the same service. The shared playback model derives the active row from the
+snapshot and supplies the main window, mini player, and tray. The service publishes before awaiting the save, so a visible
 playing state can precede persistence. The initiating model surfaces errors
 thrown by the command.
 [PlaybackService](../../Airmedy/Application/Playback/PlaybackService.swift) ·
@@ -86,9 +85,9 @@ thrown by the command.
 
 | Owner | Lifetime and state |
 | --- | --- |
-| [AirmedyApp](../../Airmedy/AirmedyApp.swift) | Creates the store and bootstrap. Holds shared appearance and the app-level `PlaybackModel` used by the mini player, tray, and Playback menu. |
+| [AirmedyApp](../../Airmedy/AirmedyApp.swift) | Creates the store and bootstrap. Holds shared appearance and the app-level `PlaybackModel` used by the main window, mini player, tray, and Playback menu. |
 | [AppBootstrap](../../Airmedy/App/AppBootstrap.swift) | Wires one `SQLiteStore` into the repository ports and one `SFBAudioOutput` into `PlaybackService`. Owns the app-scoped library, playlists, search, analysis, analytics, listening recorder, lyrics and plugins, Last.fm, pairing, and mobile sync services. |
-| [ContentView](../../Airmedy/Presentation/Layout/ContentView.swift) | Owns the main window's layout and its own `PlaybackModel`. The model subscribes on appearance and cancels its subscriptions and artwork work on disappearance. Both models use the same playback service. |
+| [ContentView](../../Airmedy/Presentation/Layout/ContentView.swift) | Owns the main window's layout and receives the app-level playback model. |
 | [AppLifecycle](../../Airmedy/App/AppLifecycle.swift) | Handles macOS launch, reopen, external URLs, and termination. Starts the [tray controller](../../Airmedy/Presentation/Tray/TrayController.swift), which starts the app-level playback model. |
 
 On startup, the bootstrap opens and migrates the store before starting the
@@ -102,10 +101,9 @@ startup failures are logged and the app can still reach `.ready`.
 
 ## Closing a window and quitting
 
-Closing the last window leaves the app running. The main window drops its
-playback subscription, while the bootstrap keeps the queue, transport, and
-storage alive. The tray can reopen the main window, whose model receives the
-current snapshot when it subscribes again. Switching to the mini player also
+Closing the last window leaves the app running. The app-level playback model continues to observe playback
+and resolve artwork. A reopened main window immediately reads its current
+snapshot and any in-progress artwork blend. Switching to the mini player also
 dismisses the main window while playback continues.
 [AppLifecycle](../../Airmedy/App/AppLifecycle.swift) ·
 [AirmedyApp](../../Airmedy/AirmedyApp.swift) ·

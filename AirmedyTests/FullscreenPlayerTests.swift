@@ -6,6 +6,24 @@ import XCTest
 
 @MainActor
 final class FullscreenPlayerTests: XCTestCase {
+    func testOpeningVinylMidBlendUsesPreviousCoverAndRemainingTime() throws {
+        let previous = NSImage(size: NSSize(width: 20, height: 20))
+        let incoming = NSImage(size: previous.size)
+        let disc = VinylDiscView(frame: .zero)
+        let start = ContinuousClock.now - .seconds(2)
+        let blend = FullscreenArtworkBlend(previous: previous, start: start, duration: 4)
+        XCTAssertEqual(blend.remainingOpacity(at: start + .seconds(2)), 0.5)
+        disc.setArtwork(incoming, blend: blend)
+        let outgoing = try XCTUnwrap(disc.layer?.sublayers?.first?.sublayers?.first)
+        XCTAssertTrue(outgoing.contents as? NSImage === previous)
+        let fade = try XCTUnwrap(outgoing.animation(forKey: "artworkFade"))
+        XCTAssertGreaterThan(fade.duration, 0)
+        XCTAssertLessThanOrEqual(fade.duration, 2)
+        disc.setArtwork(incoming, blend: nil)
+        XCTAssertNil(outgoing.animation(forKey: "artworkFade"))
+        XCTAssertNil(outgoing.contents)
+    }
+
     func testVinylSeeksRetargetArmWithoutRestartingSpin() throws {
         let disc = VinylDiscView(frame: CGRect(x: 0, y: 0, width: 200, height: 200))
         let arm = VinylArmView(frame: CGRect(x: 0, y: 0, width: 32, height: 110))
