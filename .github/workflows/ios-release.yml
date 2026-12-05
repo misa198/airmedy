@@ -72,7 +72,7 @@ jobs:
           name: iOS ${{ steps.version.outputs.number }}
           prerelease: true
           body: |
-            Unsigned IPA. Install it with AltStore, SideStore, Sideloadly, or TrollStore, which re-sign the app on install. Requires iOS 26.0 or later.
+            Unsigned IPA. Install it with AltStore, SideStore, Sideloadly, or TrollStore, which re-sign the app on install. Requires iOS 26.1 or later.
           files: |
             dist/*.ipa
             dist/SHA256SUMS

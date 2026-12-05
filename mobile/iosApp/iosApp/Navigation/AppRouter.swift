@@ -15,6 +15,10 @@ final class AppRouter {
     /// tab stacks, so presenting it never changes any tab's history.
     var isFullScreenPlayerPresented = false
 
+    /// Set while a screen such as playlist reordering needs the bottom edge to itself;
+    /// the shell then removes the mini player accessory.
+    var hidesBottomAccessory = false
+
     init(selectedTab: AppTab = .home) {
         self.selectedTab = selectedTab
         self.paths = Dictionary(uniqueKeysWithValues: AppTab.allCases.map { ($0, NavigationPath()) })

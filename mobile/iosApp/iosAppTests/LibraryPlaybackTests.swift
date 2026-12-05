@@ -1,5 +1,6 @@
 import AVFoundation
 import SharedLogic
+import SwiftUI
 import XCTest
 @testable import Airmedy
 
@@ -351,6 +352,154 @@ final class LibraryPlaybackTests: XCTestCase {
         XCTAssertEqual(playlists.first { $0.id == "mix" }?.trackIDs, ["t2", "t1"])
     }
 
+    func testPlaylistMovesProjectByAnchorsAndQueueInOrder() async throws {
+        try store.database.execute("""
+            INSERT INTO sync_playlists VALUES
+                ('plan', 'mix', 'Mix', '["t1","t2","t3"]', '{}'),
+                ('plan', 'smart', 'Smart', '["t1","t2"]', '{"playlist":{"is_smart":true}}')
+            """)
+
+        // Drop t3 between t1 and t2, then t1 after t2 whose next anchor no longer survives.
+        try await store.moveTrack("t3", playlistID: "mix", previousTrackID: "t1", nextTrackID: "t2")
+        try await store.moveTrack("t1", playlistID: "mix", previousTrackID: "t2", nextTrackID: "gone")
+        var mix = try await store.libraryPlaylists().first { $0.id == "mix" }
+        XCTAssertEqual(mix?.trackIDs, ["t3", "t2", "t1"])
+
+        // A move carries no membership state: removing the moved track still applies.
+        try await store.updateTrackMembership(["t1"], playlistID: "mix", isMember: false)
+        mix = try await store.libraryPlaylists().first { $0.id == "mix" }
+        XCTAssertEqual(mix?.trackIDs, ["t3", "t2"])
+
+        for playlistID in [LibraryPlaylist.favoritesID, "smart"] {
+            do {
+                try await store.moveTrack("t2", playlistID: playlistID, previousTrackID: nil, nextTrackID: "t1")
+                XCTFail("\(playlistID) has no manual order")
+            } catch LibraryStoreError.playlistUnavailable {}
+        }
+
+        let pending = try await store.pendingPlaylistMutations()
+        XCTAssertEqual(pending.map(\.operation), [.moveTrack, .moveTrack, .removeTrack])
+        XCTAssertEqual(pending.compactMap(\.payload.trackId), ["t3", "t1", "t1"])
+        XCTAssertEqual(pending.map(\.payload.previousTrackId), ["t1", "t2", nil])
+        XCTAssertEqual(pending.map(\.payload.nextTrackId), ["t2", "gone", nil])
+        XCTAssertNil(pending.first?.payload.isFavorite)
+
+        // A rejected move stops projecting; the accepted one stays until the snapshot.
+        try await store.acknowledgePlaylistMutations(results: [
+            PlaylistMutationResult(mutationId: pending[0].mutationId, status: .rejected),
+            PlaylistMutationResult(mutationId: pending[1].mutationId, status: .applied),
+        ])
+        mix = try await store.libraryPlaylists().first { $0.id == "mix" }
+        XCTAssertEqual(mix?.trackIDs, ["t2", "t3"])
+    }
+
+    func testPlaylistMoveAnchorsAndPlacement() {
+        let first = LibraryPlaylist.moveAnchors(["a", "b", "c"], trackID: "a")
+        XCTAssertEqual([first.previous, first.next], [nil, "b"])
+        let last = LibraryPlaylist.moveAnchors(["a", "b", "c"], trackID: "c")
+        XCTAssertEqual([last.previous, last.next], ["b", nil])
+        let missing = LibraryPlaylist.moveAnchors(["a"], trackID: "missing")
+        XCTAssertEqual([missing.previous, missing.next], [nil, nil])
+        XCTAssertEqual(LibraryPlaylist.moving("c", in: ["a", "b", "c"], previousTrackID: "a", nextTrackID: "b"),
+                       ["a", "c", "b"])
+        XCTAssertEqual(LibraryPlaylist.moving("a", in: ["a", "b", "c"], previousTrackID: "c", nextTrackID: nil),
+                       ["b", "c", "a"])
+        XCTAssertEqual(LibraryPlaylist.moving("b", in: ["a", "b", "c"], previousTrackID: "x", nextTrackID: "y"),
+                       ["a", "c", "b"])
+    }
+
+    func testReorderDragStaysWithinTheTrackListAndShiftsNeighbors() {
+        var drag = LibraryPlaylistReorderDrag(trackID: "b", trackIDs: ["a", "b", "c", "d"], heights: [50, 60, 50, 50])
+        XCTAssertEqual(drag.startIndex, 1)
+
+        // Above the first row and below the last row, the row rests at the list edge.
+        drag.translation = -500
+        XCTAssertEqual(drag.offset, -50)
+        XCTAssertEqual(drag.targetIndex, 0)
+        XCTAssertTrue(drag.reachesEdge(movingDown: false))
+        XCTAssertFalse(drag.reachesEdge(movingDown: true))
+        XCTAssertEqual(drag.rowOffset(at: 0), 60)
+        XCTAssertEqual(drag.reorderedIDs, ["b", "a", "c", "d"])
+        drag.translation = 500
+        XCTAssertEqual(drag.offset, 100)
+        XCTAssertEqual(drag.reorderedIDs, ["a", "c", "d", "b"])
+        XCTAssertTrue(drag.reachesEdge(movingDown: true))
+
+        // A neighbor is passed once the row covers half of it; auto-scroll counts toward the offset.
+        drag.translation = 20
+        XCTAssertEqual(drag.targetIndex, 1)
+        drag.scrollDelta = 10
+        XCTAssertEqual(drag.targetIndex, 2)
+        XCTAssertEqual(drag.rowOffset(at: 1), 30)
+        XCTAssertEqual(drag.rowOffset(at: 2), -60)
+        XCTAssertEqual(drag.rowOffset(at: 3), 0)
+        XCTAssertEqual(drag.reorderedIDs, ["a", "c", "b", "d"])
+    }
+
+    @MainActor
+    func testReorderAutoScrollFollowsTheFingerInTheVisibleViewport() {
+        let scroll = LibraryPlaylistReorderScroll()
+        scroll.viewportFrame = CGRect(x: 0, y: 40, width: 390, height: 800)
+        let insets = EdgeInsets(top: 100, leading: 0, bottom: 120, trailing: 0)
+        scroll.record(ScrollGeometry(contentOffset: CGPoint(x: 0, y: 500), contentSize: CGSize(width: 390, height: 3000),
+                                     contentInsets: insets, containerSize: CGSize(width: 390, height: 800)))
+        let visibleBottom = 40 + 800 - 120.0
+        let tick = 1.0 / 60
+        scroll.rowHeight = 56
+
+        // Nothing scrolls before a row is lifted, or while it is held still mid-screen.
+        XCTAssertEqual(scroll.nextStep(elapsed: tick), 0)
+        scroll.liftY = 40 + 400
+        scroll.fingerY = 40 + 400
+        XCTAssertEqual(scroll.nextStep(elapsed: tick), 0)
+
+        // A fully visible row nudged toward the bottom does not scroll until it crosses the edge.
+        scroll.liftY = visibleBottom - 100
+        scroll.fingerY = visibleBottom - 70
+        XCTAssertEqual(scroll.nextStep(elapsed: tick), 0)
+        scroll.fingerY = visibleBottom - 20
+        XCTAssertGreaterThan(scroll.nextStep(elapsed: tick), 0)
+
+        // A row lifted while crossing the bottom edge waits until the finger heads down past the
+        // lift point, and moving it up never scrolls down.
+        scroll.liftY = visibleBottom - 20
+        scroll.fingerY = visibleBottom - 20
+        XCTAssertEqual(scroll.nextStep(elapsed: tick), 0)
+        scroll.fingerY = visibleBottom - 40
+        XCTAssertEqual(scroll.nextStep(elapsed: tick), 0)
+        scroll.fingerY = visibleBottom - 10
+        let slow = scroll.nextStep(elapsed: tick)
+        scroll.fingerY = visibleBottom + 40
+        let fast = scroll.nextStep(elapsed: tick)
+        XCTAssertGreaterThan(slow, 0)
+        XCTAssertGreaterThan(fast, slow)
+        XCTAssertLessThanOrEqual(fast, 520 * tick + 0.001)
+
+        scroll.liftY = 40 + 400
+        scroll.fingerY = 40 + 100 + 10
+        XCTAssertLessThan(scroll.nextStep(elapsed: tick), 0)
+
+        // The scroll range ends at either inset.
+        scroll.record(ScrollGeometry(contentOffset: CGPoint(x: 0, y: -100), contentSize: CGSize(width: 390, height: 3000),
+                                     contentInsets: insets, containerSize: CGSize(width: 390, height: 800)))
+        XCTAssertEqual(scroll.nextStep(elapsed: tick), 0)
+    }
+
+    func testMigratesVersionSixEditsWithMoveAnchors() async throws {
+        try store.database.execute("INSERT INTO sync_playlists VALUES ('plan', 'mix', 'Mix', '[\"t1\",\"t2\"]', '{}')")
+        try await store.updateTrackMembership(["t2"], playlistID: "mix", isMember: false)
+        try restoreLegacyPlaylistSchema(version: 6)
+
+        let upgraded = try IOSLibrarySyncStore(filesDirectory: directory)
+        XCTAssertEqual(upgraded.database.userVersion, IOSLibrarySyncStore.schemaVersion)
+        try await upgraded.addTracksToPlaylist(["t2"], playlistID: "mix")
+        try await upgraded.moveTrack("t2", playlistID: "mix", previousTrackID: nil, nextTrackID: "t1")
+        let mix = try await upgraded.libraryPlaylists().first { $0.id == "mix" }
+        XCTAssertEqual(mix?.trackIDs, ["t2", "t1"])
+        let pending = try await upgraded.pendingPlaylistMutations()
+        XCTAssertEqual(pending.map(\.operation), [.removeTrack, .addTrack, .moveTrack])
+    }
+
     func testEntityPlaylistMembershipTogglesTheCompleteGroup() async throws {
         try store.database.execute("INSERT INTO sync_playlists VALUES ('plan', 'mix', 'Mix', '[\"t3\",\"t2\"]', '{}')")
         let group = ["t2", "t1"]
@@ -508,6 +657,14 @@ final class LibraryPlaybackTests: XCTestCase {
 
     private func restoreLegacyPlaylistSchema(version: Int) throws {
         let database = store.database
+        if version < 7 {
+            try database.execute("ALTER TABLE playlist_edits DROP COLUMN previousTrackId")
+            try database.execute("ALTER TABLE playlist_edits DROP COLUMN nextTrackId")
+        }
+        guard version < 6 else {
+            try database.setUserVersion(version)
+            return
+        }
         try database.execute("DROP VIEW favorite_tracks")
         try database.execute("""
             CREATE TABLE playlist_additions(playlistId TEXT NOT NULL, trackId TEXT NOT NULL,

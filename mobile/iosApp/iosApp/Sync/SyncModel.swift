@@ -235,6 +235,12 @@ final class SyncModel {
         playlistRevision += 1
     }
 
+    func moveTrack(_ trackID: String, playlistID: String, previousTrackID: String?, nextTrackID: String?) async throws {
+        guard let store else { throw LibraryStoreError.playlistUnavailable }
+        try await store.moveTrack(trackID, playlistID: playlistID, previousTrackID: previousTrackID, nextTrackID: nextTrackID)
+        playlistRevision += 1
+    }
+
     func favoriteTrackIDs() async throws -> Set<String> {
         try await store?.favoriteTrackIDs() ?? []
     }

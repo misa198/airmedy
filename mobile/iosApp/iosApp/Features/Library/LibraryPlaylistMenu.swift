@@ -8,6 +8,8 @@ struct LibraryPlaylistMenu<Content: View>: View {
 
     let playlist: LibraryPlaylist
     @Binding var state: LibraryPlaylistMenuState
+    /// Offered only by the playlist detail, which owns the reorder mode.
+    var onReorder: (() -> Void)?
     @ViewBuilder let content: (@escaping () -> [LibraryMenuItem]) -> Content
 
     var body: some View {
@@ -18,6 +20,11 @@ struct LibraryPlaylistMenu<Content: View>: View {
         var items: [LibraryMenuItem] = []
         if let playback, !playlist.tracks.isEmpty {
             items += LibraryQueueActions.items(playback: playback, trackIDs: playlist.trackIDs, locale: locale)
+        }
+        if syncModel != nil, let onReorder, playlist.canReorder, playlist.tracks.count > 1 {
+            items.append(.section([
+                .action("playlist_reorder", "arrow.up.arrow.down", locale: locale, perform: onReorder)
+            ]))
         }
         if syncModel != nil, !playlist.isSmart {
             var editing: [LibraryMenuItem] = []

@@ -119,6 +119,8 @@ struct LibraryPlaylistsView: View {
             isLoading: !loadFailed && (playlists == nil || loadedPlaylistRevision != syncModel?.playlistRevision),
             onEdited: loadPlaylists
         )
+        // The list's own task pauses while the detail covers it; reload for edits made in the detail.
+        .task(id: [syncModel?.libraryRevision, syncModel?.playlistRevision]) { await loadPlaylists() }
     }
 
     private func loadPlaylists() async {

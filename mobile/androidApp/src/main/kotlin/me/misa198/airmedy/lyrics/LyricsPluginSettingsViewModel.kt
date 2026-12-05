@@ -14,6 +14,8 @@ internal data class LyricsPluginSettingsState(
     val preferences: LyricsPluginPreferences? = null,
     val providers: Map<String, LyricsPluginInfo> = emptyMap(),
     val busy: Boolean = false,
+    /** A switch or reorder is being saved: other operations wait, but the controls stay as they are. */
+    val saving: Boolean = false,
     val failure: LyricsPluginSettingsFailure? = null,
 )
 
@@ -61,7 +63,7 @@ internal class LyricsPluginSettingsViewModel(private val service: LyricsPluginSe
         }
         val preview = preferences.applying(action)
         if (preview == preferences) return
-        state.value = previous.copy(preferences = preview, busy = true, failure = null)
+        state.value = previous.copy(preferences = preview, busy = true, saving = true, failure = null)
         viewModelScope.launch {
             state.value = recover(previous, LyricsPluginSettingsFailure.Save) {
                 previous.copy(preferences = service.updatePreferences { it.applying(action) }, failure = null)

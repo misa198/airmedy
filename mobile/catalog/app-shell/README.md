@@ -59,7 +59,7 @@ Use resource-backed labels, `MaterialSymbol` with the bundled Material Symbols R
 
 ## iOS
 
-`AppShellView` uses the native Liquid Glass tab bar, which minimizes on scroll down. Its bottom accessory hosts the mini player. Opening the fullscreen player presents a cover, so dismissing it returns the listener to the same page. Tabs expose identifiers such as `tab.library` for UI automation. [AppShellView](../../iosApp/iosApp/App/AppShellView.swift)
+`AppShellView` uses the native Liquid Glass tab bar, which minimizes on scroll down. Its bottom accessory hosts the mini player. A screen can set `AppRouter.hidesBottomAccessory` to remove the accessory while it needs the bottom edge, as playlist reordering does together with hiding the tab bar. Opening the fullscreen player presents a cover, so dismissing it returns the listener to the same page. Tabs expose identifiers such as `tab.library` for UI automation. [AppShellView](../../iosApp/iosApp/App/AppShellView.swift)
 
 Home, Insight, Library, and Settings use `rootTabHeader` with a pinned large title and a top safe-area inset. At the top of the list it uses the theme background. When content scrolls underneath, the surface changes to thin material with a divider. Pushed pages use the system bar with its native navigation affordances. [RootTabHeader](../../iosApp/iosApp/Navigation/RootTabHeader.swift) · [HomeView](../../iosApp/iosApp/Features/Home/HomeView.swift) · [InsightView](../../iosApp/iosApp/Features/Insight/InsightView.swift) · [SettingsView](../../iosApp/iosApp/Features/Settings/SettingsView.swift) · [LibraryView](../../iosApp/iosApp/Features/Library/LibraryView.swift)
 
@@ -79,6 +79,8 @@ Reuse a platform component before creating another. Pass display state and actio
 | Dialog, sheet, and menu | `AirmedyDialog`, `AirmedyBottomSheet`, `AnchoredPopupMenu`, and feature context menus in [ui/components](../../androidApp/src/main/kotlin/me/misa198/airmedy/ui/components) | Native SwiftUI presentation and [LibraryContextMenu, LibraryMenuItems, LibraryMenuButton](../../iosApp/iosApp/Components/LibraryContextMenu.swift) |
 
 A context menu presents actions supplied by its caller. For example, Android's track menu sends one confirmation haptic when Add to favorites is chosen, then dispatches the change. Removing the favorite is quiet. On iOS, a playlist row can wrap its primary button in `LibraryContextMenu` for a UIKit long-press preview. For rows that use a SwiftUI `Menu` with a primary action, the iOS convention is one medium impact on a successful long press, with short taps, scrolling, and canceled holds quiet. The UIKit preview wrapper and the SwiftUI primary-action menu use different presentation paths. [Android TrackContextMenu](../../androidApp/src/main/kotlin/me/misa198/airmedy/ui/components/TrackContextMenu.kt) · [iOS LibraryPlaylistsView](../../iosApp/iosApp/Features/Library/LibraryPlaylistsView.swift) · [Mobile UI guidance](../../AGENTS.md#ios-swiftui-controls)
+
+On iOS, `LocalArtworkImage` decodes downsampled thumbnails off the main actor and keeps them in a memory cache keyed by file URL and pixel size. The system evicts the cache under memory pressure. A recreated view, such as a playlist row leaving Reorder or a list row scrolled back into view, shows a cached thumbnail in its first frame instead of the placeholder. Synced artwork files are named by SHA-256, and each playlist cover edit writes a new file, so a URL never changes its image. [LocalArtworkImage](../../iosApp/iosApp/Components/LocalArtworkImage.swift)
 
 ## Persistence and lifecycle
 

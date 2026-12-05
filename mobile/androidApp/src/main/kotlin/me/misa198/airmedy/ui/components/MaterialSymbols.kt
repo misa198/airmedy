@@ -101,6 +101,7 @@ object MaterialSymbols {
     const val Palette = "palette"
     const val Refresh = "refresh"
     const val Info = "info"
+    const val Extension = "extension"
     const val Power = "power"
     const val DesktopWindows = "desktop_windows"
     const val Sync = "sync"

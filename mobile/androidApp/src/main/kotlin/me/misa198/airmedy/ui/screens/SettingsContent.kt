@@ -41,7 +41,7 @@ internal fun SettingsContent(
                 ),
                 ActionListItem(
                     R.string.settings_integration,
-                    leadingSymbol = MaterialSymbols.Power,
+                    leadingSymbol = MaterialSymbols.Extension,
                     onClick = onIntegrationSelected,
                 ),
                 ActionListItem(

@@ -22,6 +22,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
@@ -366,6 +369,8 @@ internal fun AppDestinationContent(
                         AppDestination.Settings -> SettingsDestinationContent {
                             key(currentPage.page) {
                             val settingsScrollState = rememberScrollState()
+                            // A held settings row owns the gesture: the page neither scrolls nor flings with it.
+                            var settingsRowDragging by remember { mutableStateOf(false) }
                             LaunchedEffect(currentPage, stackPage, settingsScrollState.value) {
                                 if (currentPage == stackPage) {
                                     currentOnSettingsContentScrolled.value(settingsScrollState.value > 0)
@@ -374,7 +379,7 @@ internal fun AppDestinationContent(
                             val layoutDirection = LocalLayoutDirection.current
                             val settingsPageModifier = Modifier
                                 .fillMaxSize()
-                                .verticalScroll(settingsScrollState)
+                                .verticalScroll(settingsScrollState, enabled = !settingsRowDragging)
                                 .padding(
                                     start = contentPadding.calculateStartPadding(layoutDirection),
                                     top = contentPadding.calculateTopPadding(),
@@ -473,6 +478,7 @@ internal fun AppDestinationContent(
                                 plugins = settings.lyricsPluginSettings,
                                 onPluginAction = settings.onLyricsPluginAction,
                                 onInstallPlugin = settings.onInstallLyricsPlugin,
+                                onReorderDragStateChange = { settingsRowDragging = it },
                             )
                             AppStackPage.SettingsAbout -> AboutContent(
                                 modifier = settingsPageModifier,

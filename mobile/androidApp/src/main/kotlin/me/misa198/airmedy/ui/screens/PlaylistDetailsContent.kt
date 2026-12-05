@@ -3,23 +3,32 @@ package me.misa198.airmedy.ui.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.MutatePriority
+import androidx.compose.foundation.gestures.ScrollScope
+import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
@@ -50,6 +59,7 @@ import me.misa198.airmedy.ui.theme.LocalAirmedyColors
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.ReorderableCollectionItemScope
 import sh.calvin.reorderable.rememberReorderableLazyListState
+import sh.calvin.reorderable.rememberScroller
 
 private const val PlaylistTrackDividerTag = "playlist-detail-track-divider"
 
@@ -99,7 +109,43 @@ internal fun PlaylistDetailsContent(
     val latestOnTrackMove = rememberUpdatedState(onTrackMove)
     val haptics = LocalHapticFeedback.current
     val listState = rememberLazyListState()
-    val reorderableState = rememberReorderableLazyListState(listState) { from, to ->
+    // The list draws under the page header and the navigation chrome; auto-scroll starts at the
+    // edges of the area the finger can actually reach. The padding is held for the length of a drag:
+    // a new value would replace the reorder state and drop the row being dragged.
+    val isDraggingTrack = draggedTrackId != null
+    val reachablePadding = PaddingValues(
+        top = contentPadding.calculateTopPadding(),
+        bottom = contentPadding.calculateBottomPadding(),
+    )
+    val paddingAtDragStart = remember(isDraggingTrack) { reachablePadding }
+    var listTopInWindow by remember { mutableFloatStateOf(0f) }
+    // Window top of the held row as the reorder library places it, before the clamp below.
+    var draggedRowTop by remember { mutableFloatStateOf(Float.NaN) }
+    val latestIsDraggingTrack = rememberUpdatedState(isDraggingTrack)
+    // After a drop the library animates the row from the finger back to its slot; the clamp stays on
+    // that row until the animation has settled, so it does not jump up to the finger first.
+    var settlingTrackId by remember { mutableStateOf<String?>(null) }
+    androidx.compose.runtime.LaunchedEffect(settlingTrackId, isDraggingTrack) {
+        if (settlingTrackId != null && !isDraggingTrack) {
+            kotlinx.coroutines.delay(PlaylistDropSettleMillis)
+            settlingTrackId = null
+        }
+    }
+    // Auto-scroll toward the hero stops once the hero reaches the held row: the row is then first.
+    val reorderScrollState = remember(listState) {
+        PlaylistReorderScrollState(listState) {
+            if (!latestIsDraggingTrack.value || draggedRowTop.isNaN()) Float.POSITIVE_INFINITY
+            else playlistHeroBottom(listState, listTopInWindow)?.let { draggedRowTop - it } ?: Float.POSITIVE_INFINITY
+        }
+    }
+    val reorderableState = rememberReorderableLazyListState(
+        listState,
+        scrollThresholdPadding = if (isDraggingTrack) paddingAtDragStart else reachablePadding,
+        scroller = rememberScroller(
+            scrollableState = reorderScrollState,
+            pixelAmountProvider = { listState.layoutInfo.viewportSize.height * 0.05f },
+        ),
+    ) { from, to ->
         if (from.index != to.index) {
             orderedTrackIds = movePlaylistTrack(orderedTrackIds, playlistTrackIndex(from.index), playlistTrackIndex(to.index))
             haptics.performHapticFeedback(HapticFeedbackType.Confirm)
@@ -122,9 +168,11 @@ internal fun PlaylistDetailsContent(
         if (!isReordering) orderedTrackIds = uiState.tracks.map { it.id }
     }
     LazyColumn(
-        modifier.fillMaxSize(),
+        modifier.fillMaxSize().onGloballyPositioned { listTopInWindow = it.positionInWindow().y },
         state = listState,
         contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding()),
+        // While a row is held only reorder auto-scroll moves the list.
+        userScrollEnabled = !isDraggingTrack,
     ) {
         item("hero") {
             ArtworkHeroBackdrop(uiState.artworkPaths.firstOrNull(), Modifier.fillMaxWidth(), onHeroColorChanged) {
@@ -170,68 +218,92 @@ internal fun PlaylistDetailsContent(
         }
         items(orderedTrackIds, key = { it }) { trackId ->
             val track = tracksById[trackId] ?: return@items
-            Box(Modifier.fillMaxWidth().padding(horizontal = 22.dp).height(1.dp).background(colors.borderGlass).testTag(PlaylistTrackDividerTag))
+            val isLast = trackId == orderedTrackIds.lastOrNull()
             if (isReordering) {
+                // ReorderableItem must be the item's only root so drag offsets match the measured item.
                 ReorderableItem(reorderableState, key = trackId) { isDragging ->
-                    TrackRow(
-                        title = track.title,
-                        artist = track.artists,
-                        artworkPath = track.artworkPath,
-                        modifier = Modifier.fillMaxWidth().then(
-                            if (isDragging) Modifier.liquidGlassBackground(
-                                hazeState, colors, hazeBlurRadius = 30.dp, glassTint = colors.glassElevated,
-                            ).border(1.dp, colors.borderGlass) else Modifier,
-                        ),
-                        trailingContent = {
-                            PlaylistDragHandle(
-                                isDragged = isDragging,
-                                modifier = playlistDragHandleModifier(
-                                    onStart = {
-                                        draggedTrackId = trackId
-                                        draggedTrackInitialIndex = orderedTrackIds.indexOf(trackId)
-                                    },
-                                    onStop = {
-                                        draggedTrackId?.let { movedTrackId ->
-                                            if (latestOrderedTrackIds.value.indexOf(movedTrackId) != draggedTrackInitialIndex) {
-                                                val (previous, next) = playlistMoveAnchors(latestOrderedTrackIds.value, movedTrackId)
-                                                latestOnTrackMove.value(movedTrackId, previous, next)
+                    // The reorder library lets the held row follow the finger anywhere; keep it between the
+                    // hero and the end of the list, measured outside this correction so it cannot feed back.
+                    val clamped = isDragging || settlingTrackId == trackId
+                    var rowTop by remember { mutableFloatStateOf(Float.NaN) }
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .onGloballyPositioned {
+                                if (clamped) rowTop = it.positionInWindow().y
+                                if (isDragging) draggedRowTop = rowTop
+                            }
+                            .graphicsLayer {
+                                translationY = if (clamped && !rowTop.isNaN()) {
+                                    playlistDragCorrection(listState, listTopInWindow, rowTop, size.height, orderedTrackIds.lastOrNull())
+                                } else 0f
+                            },
+                    ) {
+                        PlaylistTrackDivider()
+                        TrackRow(
+                            title = track.title,
+                            artist = track.artists,
+                            artworkPath = track.artworkPath,
+                            modifier = Modifier.fillMaxWidth().then(
+                                if (isDragging) Modifier.liquidGlassBackground(
+                                    hazeState, colors, hazeBlurRadius = 30.dp, glassTint = colors.glassElevated,
+                                ).border(1.dp, colors.borderGlass) else Modifier,
+                            ),
+                            trailingContent = {
+                                PlaylistDragHandle(
+                                    isDragged = isDragging,
+                                    modifier = playlistDragHandleModifier(
+                                        onStart = {
+                                            settlingTrackId = trackId
+                                            draggedTrackId = trackId
+                                            draggedTrackInitialIndex = orderedTrackIds.indexOf(trackId)
+                                        },
+                                        onStop = {
+                                            draggedTrackId?.let { movedTrackId ->
+                                                if (latestOrderedTrackIds.value.indexOf(movedTrackId) != draggedTrackInitialIndex) {
+                                                    val (previous, next) = playlistMoveAnchors(latestOrderedTrackIds.value, movedTrackId)
+                                                    latestOnTrackMove.value(movedTrackId, previous, next)
+                                                }
                                             }
-                                        }
-                                        draggedTrackId = null
-                                        draggedTrackInitialIndex = -1
-                                    },
-                                ),
-                            )
-                        },
-                    )
+                                            draggedTrackId = null
+                                            draggedTrackInitialIndex = -1
+                                            draggedRowTop = Float.NaN
+                                        },
+                                    ),
+                                )
+                            },
+                        )
+                        if (isLast) PlaylistTrackDivider()
+                    }
                 }
             } else {
-                TrackContextMenu(
-                    track = track,
-                    expanded = contextTrack == track.id,
-                    onDismiss = { if (contextTrack == track.id) contextTrack = null },
-                    actions = TrackContextMenuActions(
-                        addToPlaylist = false,
-                        removeFromPlaylist = playlist.id != FavoritesPlaylistId,
-                    ),
-                    hazeState = hazeState,
-                    playbackQueue = playbackQueue,
-                    onPlayNext = { onTrackPlayNext(it.id) },
-                    onAddToQueue = { onTrackAddToQueue(it.id) },
-                    onFavoriteChange = { item, favorite -> onTrackFavoriteToggle(item.id, favorite) },
-                    onGoToArtist = onTrackArtistClick,
-                    onRemoveFromPlaylist = { onTrackRemoveFromPlaylist(it.id) },
-                    onBottomSheetRequested = onTrackContextBottomSheet,
-                ) {
-                    TrackRow(
-                        title = track.title, artist = track.artists, artworkPath = track.artworkPath,
-                        modifier = Modifier.fillMaxWidth(), onClick = { onTrackClick(track.id) },
-                        onMoreClick = { contextTrack = track.id }, onLongClick = { contextTrack = track.id },
-                    )
+                Column(Modifier.fillMaxWidth()) {
+                    PlaylistTrackDivider()
+                    TrackContextMenu(
+                        track = track,
+                        expanded = contextTrack == track.id,
+                        onDismiss = { if (contextTrack == track.id) contextTrack = null },
+                        actions = TrackContextMenuActions(
+                            addToPlaylist = false,
+                            removeFromPlaylist = playlist.id != FavoritesPlaylistId,
+                        ),
+                        hazeState = hazeState,
+                        playbackQueue = playbackQueue,
+                        onPlayNext = { onTrackPlayNext(it.id) },
+                        onAddToQueue = { onTrackAddToQueue(it.id) },
+                        onFavoriteChange = { item, favorite -> onTrackFavoriteToggle(item.id, favorite) },
+                        onGoToArtist = onTrackArtistClick,
+                        onRemoveFromPlaylist = { onTrackRemoveFromPlaylist(it.id) },
+                        onBottomSheetRequested = onTrackContextBottomSheet,
+                    ) {
+                        TrackRow(
+                            title = track.title, artist = track.artists, artworkPath = track.artworkPath,
+                            modifier = Modifier.fillMaxWidth(), onClick = { onTrackClick(track.id) },
+                            onMoreClick = { contextTrack = track.id }, onLongClick = { contextTrack = track.id },
+                        )
+                    }
+                    if (isLast) PlaylistTrackDivider()
                 }
-            }
-            if (trackId == orderedTrackIds.lastOrNull()) {
-                Box(Modifier.fillMaxWidth().padding(horizontal = 22.dp).height(1.dp).background(colors.borderGlass).testTag(PlaylistTrackDividerTag))
             }
         }
     }
@@ -258,6 +330,14 @@ internal fun PlaylistDetailsContent(
 }
 
 @Composable
+private fun PlaylistTrackDivider() {
+    Box(
+        Modifier.fillMaxWidth().padding(horizontal = 22.dp).height(1.dp)
+            .background(LocalAirmedyColors.current.borderGlass).testTag(PlaylistTrackDividerTag),
+    )
+}
+
+@Composable
 private fun PlaylistDragHandle(isDragged: Boolean, modifier: Modifier) {
     val colors = LocalAirmedyColors.current
     androidx.compose.foundation.layout.Box(
@@ -270,6 +350,60 @@ private fun PlaylistDragHandle(isDragged: Boolean, modifier: Modifier) {
 
 private fun ReorderableCollectionItemScope.playlistDragHandleModifier(onStart: () -> Unit, onStop: () -> Unit) =
     Modifier.longPressDraggableHandle(onDragStarted = { onStart() }, onDragStopped = onStop)
+
+/**
+ * How far to shift a held row, whose top is at [rowTop] in the window, so it stays below the hero
+ * and above the bottom of the last track whenever those edges are on screen.
+ */
+private fun playlistDragCorrection(
+    listState: LazyListState,
+    listTop: Float,
+    rowTop: Float,
+    rowHeight: Float,
+    lastTrackId: String?,
+): Float {
+    val items = listState.layoutInfo.visibleItemsInfo
+    val upper = playlistHeroBottom(listState, listTop)
+    val lower = items.lastOrNull()?.takeIf { it.key == lastTrackId }?.let { listTop + it.offset + it.size }
+    return playlistDragClamp(rowTop, rowHeight, upper, lower)
+}
+
+private fun playlistHeroBottom(listState: LazyListState, listTop: Float): Float? =
+    listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "hero" }?.let { listTop + it.offset + it.size }
+
+/**
+ * The list as reorder auto-scroll sees it: scrolling back stops after [backwardRoom] pixels, and
+ * the list reports it cannot scroll back once there is no room left.
+ */
+private class PlaylistReorderScrollState(
+    private val list: LazyListState,
+    private val backwardRoom: () -> Float,
+) : ScrollableState by list {
+    override val canScrollBackward: Boolean
+        get() = list.canScrollBackward && backwardRoom() > 0.5f
+
+    override suspend fun scroll(scrollPriority: MutatePriority, block: suspend ScrollScope.() -> Unit) {
+        list.scroll(scrollPriority) {
+            val listScope = this
+            object : ScrollScope {
+                override fun scrollBy(pixels: Float): Float =
+                    listScope.scrollBy(if (pixels < 0f) playlistBackwardScroll(pixels, backwardRoom()) else pixels)
+            }.block()
+        }
+    }
+}
+
+/** Limits a backward (negative) scroll of [pixels] to the [room] left before the row reaches the hero. */
+internal fun playlistBackwardScroll(pixels: Float, room: Float): Float = maxOf(pixels, -room.coerceAtLeast(0f))
+
+internal fun playlistDragClamp(rowTop: Float, rowHeight: Float, upper: Float?, lower: Float?): Float = when {
+    upper != null && rowTop < upper -> upper - rowTop
+    lower != null && rowTop + rowHeight > lower -> lower - (rowTop + rowHeight)
+    else -> 0f
+}
+
+/** Long enough for the reorder library's drop animation to bring the row back to its slot. */
+private const val PlaylistDropSettleMillis = 600L
 
 internal fun movePlaylistTrack(trackIds: List<String>, fromIndex: Int, toIndex: Int): List<String> =
     trackIds.toMutableList().apply { if (fromIndex in indices && toIndex in indices && fromIndex != toIndex) add(toIndex, removeAt(fromIndex)) }

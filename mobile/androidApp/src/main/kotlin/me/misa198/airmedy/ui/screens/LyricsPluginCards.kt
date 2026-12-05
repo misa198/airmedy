@@ -6,7 +6,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +25,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -38,10 +39,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
@@ -53,6 +56,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import kotlinx.coroutines.delay
 import me.misa198.airmedy.R
 import me.misa198.airmedy.lyrics.LyricsFormat
 import me.misa198.airmedy.lyrics.LyricsPluginPreferences
@@ -72,8 +76,11 @@ internal fun LyricsPluginCards(
     state: LyricsPluginSettingsState,
     onAction: (LyricsPluginSettingsAction) -> Unit,
     onInstall: () -> Unit,
+    onReorderDragStateChange: (Boolean) -> Unit = {},
 ) {
     val preferences = state.preferences
+    // Saving a switch or a new order is quick; disabling every control for it would flash the cards.
+    val locked = state.busy && !state.saving
     if (state.failure == LyricsPluginSettingsFailure.Install) {
         AirmedyDialog(
             title = stringResource(R.string.lyrics_plugins_install),
@@ -122,19 +129,20 @@ internal fun LyricsPluginCards(
             PluginRow(provider.id, info?.name ?: provider.id, provider.enabled, removable = !bundled,
                 detail = listOfNotNull(kind, info?.version).joinToString(" · "), homepage = info?.homepage)
         },
-        enabled = !state.busy,
+        enabled = !locked,
         onToggle = { id, value -> onAction(LyricsPluginSettingsAction.ToggleProvider(id, value)) },
         onMove = { id, to -> onAction(LyricsPluginSettingsAction.MoveProvider(id, to)) },
+        onDragStateChange = onReorderDragStateChange,
         onRemove = { id -> onAction(LyricsPluginSettingsAction.RemoveProvider(id)) },
     ) {
         if (preferences.providers.isNotEmpty()) ActionListDivider(ActionListDividerStyle.FullWidth)
         val colors = LocalAirmedyColors.current
-        val tint = if (state.busy) colors.textMuted else colors.primary
+        val tint = if (locked) colors.textMuted else colors.primary
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 56.dp)
-                .clickable(enabled = !state.busy, role = Role.Button, onClick = onInstall)
+                .clickable(enabled = !locked, role = Role.Button, onClick = onInstall)
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
@@ -157,8 +165,9 @@ internal fun LyricsPluginCards(
             val extension = if (format == LyricsFormat.PLAIN_TEXT) "txt" else format.name.lowercase()
             PluginRow(format, "$name (.$extension)")
         },
-        enabled = !state.busy,
+        enabled = !locked,
         onMove = { format, to -> onAction(LyricsPluginSettingsAction.MoveFormat(format, to)) },
+        onDragStateChange = onReorderDragStateChange,
     )
 }
 
@@ -179,32 +188,70 @@ private fun <T> ReorderableLyricsCard(
     onToggle: ((T, Boolean) -> Unit)? = null,
     onMove: (T, Int) -> Unit,
     onRemove: (T) -> Unit = {},
+    onDragStateChange: (Boolean) -> Unit = {},
     footer: @Composable () -> Unit = {},
 ) {
     val colors = LocalAirmedyColors.current
     val uriHandler = LocalUriHandler.current
+    val haptics = LocalHapticFeedback.current
     val latestOnMove by rememberUpdatedState(onMove)
     LabeledCard(label = label) {
-        key(rows.map { it.id }) {
-            val heights = remember { mutableStateMapOf<T, Int>() }
-            var drag by remember { mutableStateOf<LyricsRowDrag?>(null) }
-            var revealedId by remember { mutableStateOf<T?>(null) }
-            LaunchedEffect(enabled) {
-                if (!enabled) {
-                    drag = null
-                    revealedId = null
-                }
+        // Rows keep their identity when the order changes, so a drop moves them instead of
+        // rebuilding the card under the scroll view.
+        val heights = remember { mutableStateMapOf<T, Int>() }
+        var drag by remember { mutableStateOf<LyricsRowDrag?>(null) }
+        var revealedId by remember { mutableStateOf<T?>(null) }
+        // A drop shows its order at once: the new rows from the ViewModel arrive a frame later, and
+        // drawing the old order in between would flash the rows back before they settle.
+        var pending by remember { mutableStateOf<PendingLyricsOrder<T>?>(null) }
+        val ids = rows.map { it.id }
+        val shownRows = pending?.takeIf { it.base == ids }?.let { order ->
+            val byId = rows.associateBy { it.id }
+            order.ids.mapNotNull(byId::get).takeIf { it.size == rows.size }
+        } ?: rows
+        LaunchedEffect(ids) {
+            drag = null
+            if (pending?.base != ids) pending = null
+        }
+        // An ignored move (another save still running) leaves the rows as they were.
+        LaunchedEffect(pending) {
+            if (pending != null) {
+                delay(1_000)
+                pending = null
             }
-            rows.forEachIndexed { index, row ->
+        }
+        val latestIds by rememberUpdatedState(ids)
+        val latestRows by rememberUpdatedState(shownRows)
+        // The page stops scrolling while a row is held, so lifting the finger cannot fling it.
+        val isDragging = drag != null
+        val latestOnDragStateChange by rememberUpdatedState(onDragStateChange)
+        DisposableEffect(isDragging) {
+            if (isDragging) latestOnDragStateChange(true)
+            onDispose { if (isDragging) latestOnDragStateChange(false) }
+        }
+        LaunchedEffect(enabled) {
+            if (!enabled) {
+                drag = null
+                revealedId = null
+            }
+        }
+        shownRows.forEachIndexed { index, row ->
+            key(row.id) {
+                val latestIndex by rememberUpdatedState(index)
                 val activeDrag = drag
                 val dragging = activeDrag?.from == index
-                val displaced by animateFloatAsState(activeDrag?.displacement(index) ?: 0f, tween(180))
+                // Displaced rows animate aside while dragging; once dropped, the new layout takes over at once
+                // (the layer below ignores this value without a drag).
+                val displaced by animateFloatAsState(
+                    activeDrag?.displacement(index) ?: 0f,
+                    if (activeDrag == null) snap() else tween(180),
+                )
                 val homepageLabel = stringResource(R.string.lyrics_plugin_open_homepage, row.name)
                 val gripLabel = stringResource(R.string.lyrics_plugin_reorder, row.name)
                 val moveUp = stringResource(R.string.lyrics_plugin_move_up)
                 val moveDown = stringResource(R.string.lyrics_plugin_move_down)
                 val delete = stringResource(R.string.equalizer_profile_delete)
-                val canMove = enabled && rows.size > 1
+                val canMove = enabled && shownRows.size > 1
                 val canRemove = row.removable && enabled && activeDrag == null
                 val remove = {
                     revealedId = null
@@ -216,7 +263,13 @@ private fun <T> ReorderableLyricsCard(
                         .onSizeChanged { heights[row.id] = it.height }
                         .zIndex(if (dragging) 1f else 0f)
                         .graphicsLayer {
-                            translationY = if (dragging) activeDrag.delta else displaced
+                            // The animated value reaches 0 only a frame after the drop; reading it then
+                            // would push the reordered rows aside by one row for that frame.
+                            translationY = when {
+                                activeDrag == null -> 0f
+                                dragging -> activeDrag.delta
+                                else -> displaced
+                            }
                         }
                         .background(colors.card),
                 ) {
@@ -274,7 +327,7 @@ private fun <T> ReorderableLyricsCard(
                                                     latestOnMove(row.id, index - 1)
                                                     true
                                                 })
-                                                if (index < rows.lastIndex) add(CustomAccessibilityAction(moveDown) {
+                                                if (index < shownRows.lastIndex) add(CustomAccessibilityAction(moveDown) {
                                                     latestOnMove(row.id, index + 1)
                                                     true
                                                 })
@@ -287,20 +340,44 @@ private fun <T> ReorderableLyricsCard(
                                     }
                                     .pointerInput(canMove) {
                                         if (!canMove) return@pointerInput
-                                        detectVerticalDragGestures(
+                                        // Hold to lift, as in the queue and playlists: a touch that starts
+                                        // moving right away stays with the settings scroll view.
+                                        detectDragGesturesAfterLongPress(
                                             onDragStart = {
-                                                val sizes = rows.mapNotNull { heights[it.id] }
-                                                if (sizes.size == rows.size) {
+                                                val current = latestRows
+                                                val sizes = current.mapNotNull { heights[it.id] }
+                                                if (sizes.size == current.size && latestIndex in current.indices) {
                                                     revealedId = null
-                                                    drag = LyricsRowDrag(index, sizes.runningFold(0, Int::plus))
+                                                    drag = LyricsRowDrag(latestIndex, sizes.runningFold(0, Int::plus))
+                                                    haptics.performHapticFeedback(HapticFeedbackType.Confirm)
                                                 }
                                             },
-                                            onVerticalDrag = { _, amount -> drag = drag?.moveBy(amount) },
+                                            onDrag = { change, amount ->
+                                                change.consume()
+                                                val previous = drag ?: return@detectDragGesturesAfterLongPress
+                                                val next = previous.moveBy(amount.y)
+                                                drag = next
+                                                // One tick each time the dragged row passes another row.
+                                                if (next.target != previous.target) {
+                                                    haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                                                }
+                                            },
                                             onDragCancel = { drag = null },
                                             onDragEnd = {
-                                                val target = drag?.target
+                                                val finished = drag
+                                                val current = latestRows
+                                                val moved = finished?.takeIf { it.target != it.from }
+                                                    ?.let { current.getOrNull(it.from) }
+                                                if (finished != null && moved != null) {
+                                                    pending = PendingLyricsOrder(
+                                                        base = latestIds,
+                                                        ids = current.map { it.id }.toMutableList().apply {
+                                                            add(finished.target, removeAt(finished.from))
+                                                        },
+                                                    )
+                                                }
                                                 drag = null
-                                                if (target != null && target != index) latestOnMove(row.id, target)
+                                                if (finished != null && moved != null) latestOnMove(moved.id, finished.target)
                                             },
                                         )
                                     },
@@ -315,7 +392,7 @@ private fun <T> ReorderableLyricsCard(
                             }
                         }
                     }
-                    if (index < rows.lastIndex) ActionListDivider(ActionListDividerStyle.FullWidth)
+                    if (index < shownRows.lastIndex) ActionListDivider(ActionListDividerStyle.FullWidth)
                     else Spacer(Modifier.height(1.dp))
                 }
             }
@@ -386,6 +463,9 @@ private fun LyricsPluginSwipeRow(
         }
     }
 }
+
+/** The order a drop shows until the ViewModel's rows, still in [base] order, catch up. */
+private data class PendingLyricsOrder<T>(val base: List<T>, val ids: List<T>)
 
 private data class LyricsRowDrag(
     val from: Int,

@@ -454,7 +454,7 @@ struct PlayerQueuePanel: UIViewRepresentable {
             let link = CADisplayLink(target: self, selector: #selector(scrollDrag(_:)))
             link.add(to: .main, forMode: .common)
             scrollLink = link
-            UISelectionFeedbackGenerator().selectionChanged()
+            ReorderHaptics.lift()
             panel.onReorderDragChanged(true)
         }
 
@@ -486,6 +486,7 @@ struct PlayerQueuePanel: UIViewRepresentable {
                                                   targetMidY: midpoint, scrollSpeed: scrollSpeed) else { return }
 
             self.drag?.destination = target
+            ReorderHaptics.pass()
             let moved = trackIDs.remove(at: drag.destination.row)
             trackIDs.insert(moved, at: target.row)
             if scrollSpeed == 0 {
