@@ -182,7 +182,7 @@ struct ReleaseNotesMarkdown: View {
     AppUpdateSheet(
         update: PendingAppUpdate(
             version: "1.1.0",
-            notes: "## Features\n\n- **Mood Radio** on iOS\n- Faster `sync`\n\n> Requires iOS 26.\n\nSee [the docs](https://github.com/misa198/airmedy).",
+            notes: "## Features\n\n- **Mood Radio** on iOS\n- Faster `sync`\n\n> Requires iOS 26.1 or later.\n\nSee [the docs](https://github.com/misa198/airmedy).",
             releaseURL: URL(string: "https://github.com/misa198/airmedy/releases")!),
         dismiss: {})
 }

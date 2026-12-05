@@ -31,7 +31,7 @@ private func hardwareIdentifier() -> String {
     }
 }
 
-/// Devices supported by the app's iOS 26 deployment target.
+/// Devices supported by the app's iOS 26.1 deployment target.
 private let deviceModelNames: [String: String] = [
     "iPhone12,1": "iPhone 11", "iPhone12,3": "iPhone 11 Pro", "iPhone12,5": "iPhone 11 Pro Max",
     "iPhone12,8": "iPhone SE (2nd generation)",
