@@ -100,6 +100,30 @@ final class LastFmTests: XCTestCase {
         XCTAssertEqual(favoriteChanges.compactMap { $0["method"] }, ["track.love", "track.unlove"])
         XCTAssertTrue(favoriteChanges.allSatisfy { $0["duration"] == nil && $0["trackNumber"] == nil })
     }
+
+    @MainActor
+    func testFavoriteToggleLovesLibraryTrackOnlyWhileConnected() async throws {
+        let fixture = LastFmTransport()
+        let client = LastFmClient(apiKey: "test-api", secret: "test-secret", transport: { try await fixture.send($0) })
+        let store = LastFmSessionStore(service: "airmedy-tests.lastfm.\(UUID())")
+        let track = LastFmTrack(id: "t1", title: "Song", artist: "Earth, Wind & Fire", album: "Album",
+                                albumArtist: "", number: 1)
+        let service = IOSLastFmService(client: client, store: store) { $0 == "t1" ? track : nil }
+        await service.restore()
+        await service.setLoved(trackID: "t1", loved: true)
+        XCTAssertNotNil(service.beginAuthorization())
+        await service.completeAuthorization(URL(string: "airmedy://lastfm/auth?token=approved")!)
+
+        await service.setLoved(trackID: "t1", loved: true)
+        await service.setLoved(trackID: "missing", loved: true)
+        await service.setLoved(trackID: "t1", loved: false)
+        await service.disconnect()
+        await service.setLoved(trackID: "t1", loved: false)
+
+        let changes = await fixture.requests.filter { $0["method"] == "track.love" || $0["method"] == "track.unlove" }
+        XCTAssertEqual(changes.compactMap { $0["method"] }, ["track.love", "track.unlove"])
+        XCTAssertTrue(changes.allSatisfy { $0["artist"] == "Earth, Wind & Fire" && $0["track"] == "Song" })
+    }
 }
 
 private actor LastFmTransport {

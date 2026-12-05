@@ -10,8 +10,16 @@ final class LibrarySettingsModel {
     private(set) var snapshot = LibrarySnapshot()
     private(set) var isLoaded = false
     private(set) var pending = false
+    private var pendingSettingsSave = false
     var error: Error?
     var busy: Bool { pending || snapshot.busy }
+    /// Library work that visibly disables controls. A settings save only reserves the library
+    /// briefly, so it blocks input without dimming the page.
+    var locked: Bool { busy && !savingSettings }
+    private var savingSettings: Bool {
+        let reserved = snapshot.busy && !snapshot.background && snapshot.phase == .idle
+        return pending ? pendingSettingsSave && (reserved || !snapshot.busy) : reserved
+    }
 
     init(service: LibraryService) { self.service = service }
 
@@ -23,14 +31,17 @@ final class LibrarySettingsModel {
         }
     }
 
-    private func perform(_ operation: @escaping @Sendable (LibraryService) async throws -> Void) {
+    private func perform(settingsSave: Bool = false,
+                         _ operation: @escaping @Sendable (LibraryService) async throws -> Void) {
         guard !busy else { return }
         pending = true
+        pendingSettingsSave = settingsSave
         command = Task { [weak self, service] in
             do { try await operation(service) }
             catch is CancellationError {}
             catch { self?.error = error }
             self?.pending = false
+            self?.pendingSettingsSave = false
             self?.command = nil
         }
     }
@@ -46,7 +57,7 @@ final class LibrarySettingsModel {
             var settings = self.snapshot.settings
             settings[keyPath: keyPath] = value
             let updated = settings
-            self.perform { try await $0.saveSettings(updated) }
+            self.perform(settingsSave: true) { try await $0.saveSettings(updated) }
         })
     }
 

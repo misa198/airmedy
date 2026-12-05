@@ -50,27 +50,18 @@ Lyric parsing ports the macOS parsers into shared logic: `PrepareLyrics`,
 only presentation. Romanization comes from lyric content. Android advertises extended format support
 in the sync hello so current desktops can preserve those lyric formats in snapshots.
 
-Lyrics plugin management and lookup live in the shared `LyricsPluginService`.
-Android owns ZIP and file I/O, DataStore, Lua JNI and HTTP. Its build packages
-the root `plugins/LyricsPlugins.bundle` and compiles the `mobile/NativeLua` sandbox. Provider metadata
-includes the optional manifest `version` for display in Settings. Keep
-`host.request` behavior aligned across the Swift and Android HTTP adapters. Both automatic
-playback lookup and Find Lyrics use this service.
-Android prepares the returned content through the shared parser and persists
-the chosen variant with its explicit format and credit.
-On iOS, Swift adapters implement the same `LyricsPluginStore` and
-`LyricsPluginSettings` ports. Android and iOS share `mobile/NativeLua` (C bridge;
-Lua sources fetched by `scripts/fetch-lua.sh mobile`). Bundled plugins come from
-the root `plugins/` folder, shared by macOS, Android and iOS. Apart from `plugins/`
-and root `scripts/`, mobile builds must not reference macOS packages or resources. See
-`catalog/ios-lyrics-plugins/README.md`.
+Keep provider management and ranking in the shared `LyricsPluginService`.
+Keep `host.request` aligned across the Android and iOS adapters. Apart from
+root `plugins/` and `scripts/`, keep mobile build dependencies independent
+of macOS packages and resources. See the
+[mobile lyrics plugins catalog](catalog/lyrics-plugins/README.md).
 
 Update notices use the shared `AppReleaseSource` and `UpdateNoticeStore` ports
 and `CheckForAppUpdate` use case, scoped by `ReleaseChannel` (`android-v` or
 `ios-v` tags). Android owns GitHub HTTP access, DataStore history and
-presentation; iOS owns its Swift adapters, `UserDefaults` history and sheet (see
-`catalog/ios-update/README.md`). Do not move those effects into common logic. The
-public manifest and its publishing contract are documented in `../releases/README.md`.
+presentation. iOS owns its Swift adapters, `UserDefaults` history and sheet.
+Keep those effects in the platform adapters. See [App updates](catalog/app-update/README.md)
+and [Build and release](catalog/build-and-release/README.md).
 
 ## Mobile UI philosophy
 

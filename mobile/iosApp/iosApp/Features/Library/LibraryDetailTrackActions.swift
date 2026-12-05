@@ -142,8 +142,9 @@ struct LibraryTrackMenuState {
                                  menu: Binding<Self>, onSuccess: @escaping () -> Void = {}) {
         Task {
             do {
-                if isMember, playlistID == LibraryPlaylist.favoritesID {
-                    try await addToFavorites([trackID], using: syncModel)
+                if playlistID == LibraryPlaylist.favoritesID {
+                    if isMember { UIImpactFeedbackGenerator(style: .medium).impactOccurred() }
+                    try await syncModel.setFavorite(trackID, isFavorite: isMember)
                 } else {
                     try await syncModel.updateTrackMembership(trackID, playlistID: playlistID, isMember: isMember)
                 }

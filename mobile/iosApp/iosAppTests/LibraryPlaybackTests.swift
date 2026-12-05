@@ -886,6 +886,22 @@ final class LibraryPlaybackTests: XCTestCase {
                                           albumArtist: "First Band", number: 1))
     }
 
+    func testLastFmTrackLookupMatchesPlaybackAndDoesNotRequireAudio() async throws {
+        try store.database.execute("UPDATE sync_tracks SET rawJson = ? WHERE trackId = 't1'", .text("""
+            {"title":"Song", "artists":[{"name":"Earth, Wind & Fire"},{"name":"Guest"}],
+            "album_artists":[{"name":"First Band"}]}
+            """))
+        let playing = try XCTUnwrap(store.playbackItem(trackID: "t1")?.lastFmTrack)
+        let lookedUp = try await store.lastFmTrack(trackID: "t1")
+        XCTAssertEqual(lookedUp, playing)
+        try store.database.execute("DELETE FROM sync_assets WHERE assetId = 'audio:t1'")
+        XCTAssertNil(try store.playbackItem(trackID: "t1"))
+        let undownloaded = try await store.lastFmTrack(trackID: "t1")
+        XCTAssertEqual(undownloaded, playing)
+        let missing = try await store.lastFmTrack(trackID: "missing")
+        XCTAssertNil(missing)
+    }
+
     func testResolvesAudioQualityFromSyncedMetadata() async throws {
         let cases: [(String, PlaybackItem.AudioQuality.Tier?)] = [
             (#"{"format":"flac","bit_depth":16,"sample_rate":48000}"#, .lossless),
