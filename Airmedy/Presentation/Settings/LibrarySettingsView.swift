@@ -79,9 +79,7 @@ struct LibrarySettingsView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     LibraryFoldersSection(model: model, selectingFolder: $selectingFolder, folderToRemove: $folderToRemove)
 
-                    if (!(model.snapshot.busy && model.snapshot.background)
-                        && !([.idle, .complete, .indexing] as [LibrarySnapshot.Phase]).contains(model.snapshot.phase))
-                        || model.snapshot.failed > 0 {
+                    if showsOutcome || model.snapshot.failed > 0 {
                         status
                     }
                 }
@@ -177,11 +175,13 @@ struct LibrarySettingsView: View {
         }
     }
 
+    private var showsOutcome: Bool {
+        model.snapshot.phase == .failed || model.snapshot.phase == .cancelled
+    }
+
     private var status: some View {
         VStack(alignment: .leading, spacing: 12) {
-            if !(model.snapshot.busy && model.snapshot.background)
-                && !([.idle, .complete, .indexing] as [LibrarySnapshot.Phase]).contains(model.snapshot.phase) {
-                // Optimize Search progress is shown only in its dialog.
+            if showsOutcome {
                 Text(phaseTitle)
             }
             if model.snapshot.failed > 0 {
