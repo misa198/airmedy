@@ -264,6 +264,7 @@ it does not trigger a separate Android CI run. Published 1.x releases retain the
 
 ### iOS versioning and builds
 
+The app requires iOS 26.1 or later.
 iOS CI, iOS Build, and iOS Release run on the `xcode-27` runner with Xcode 27.2.
 They build without an Apple Developer account: the result is an unsigned
 arm64 IPA that AltStore, SideStore, Sideloadly, or TrollStore re-sign on install.

@@ -80,7 +80,7 @@ function Download({ preview = false }: { preview?: boolean }) {
           <DownloadLinks release={preview ? previewDownload('APK (ARM64)') : android} />
         </article>
         <article>
-          <p className="eyebrow">iOS 26 or later</p>
+          <p className="eyebrow">iOS 26.1 or later</p>
           <h2>For iOS</h2>
           <p><strong>Sideloading required.</strong> Airmedy for iOS is not distributed through the App Store. Download the unsigned IPA and install it yourself with a tool such as AltStore or SideStore.</p>
           <DownloadLinks release={preview ? previewDownload('Download unsigned IPA') : ios} />

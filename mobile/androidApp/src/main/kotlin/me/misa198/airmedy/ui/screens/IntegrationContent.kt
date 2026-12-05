@@ -122,6 +122,7 @@ internal fun LyricsContent(
     plugins: LyricsPluginSettingsState = LyricsPluginSettingsState(),
     onPluginAction: (LyricsPluginSettingsAction) -> Unit = {},
     onInstallPlugin: () -> Unit = {},
+    onReorderDragStateChange: (Boolean) -> Unit = {},
 ) {
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(SettingsSectionSpacing)) {
         LabeledCard(label = stringResource(R.string.lyrics_data_sources)) {
@@ -135,6 +136,6 @@ internal fun LyricsContent(
                 onValueSelected = onSourceChanged,
             )
         }
-        LyricsPluginCards(plugins, onPluginAction, onInstallPlugin)
+        LyricsPluginCards(plugins, onPluginAction, onInstallPlugin, onReorderDragStateChange)
     }
 }

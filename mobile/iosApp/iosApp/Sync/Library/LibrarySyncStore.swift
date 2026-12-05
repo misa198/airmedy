@@ -12,7 +12,7 @@ final class IOSLibrarySyncStore: NSObject, SharedLogic.LibrarySyncStore, Playlis
     let filesDirectory: URL
     let database: SQLiteDatabase
 
-    static let schemaVersion = 6
+    static let schemaVersion = 7
     static let assetsDirectory = "library-sync/assets"
 
     init(filesDirectory: URL) throws {
@@ -582,8 +582,8 @@ final class IOSLibrarySyncStore: NSObject, SharedLogic.LibrarySyncStore, Playlis
                 ORDER BY t.syncOrder, t.trackId
                 """, .text(LibraryPlaylist.favoritesID))
             let edits = try database.query("""
-                SELECT playlistId, trackId, isMember FROM playlist_edits
-                WHERE trackId IS NOT NULL AND playlistId <> ? ORDER BY updatedAt
+                SELECT playlistId, trackId, isMember, operation, previousTrackId, nextTrackId FROM playlist_edits
+                WHERE trackId IS NOT NULL AND playlistId <> ? ORDER BY updatedAt, mutationId
                 """, .text(LibraryPlaylist.favoritesID))
             return (playlists, tracks, edits)
         }
@@ -623,7 +623,12 @@ final class IOSLibrarySyncStore: NSObject, SharedLogic.LibrarySyncStore, Playlis
             for edit in editsByPlaylist[id] ?? [] {
                 try Task.checkCancellation()
                 guard let trackID = edit["trackId"]?.string else { continue }
-                if edit["isMember"]?.int == 1 {
+                if edit["operation"]?.string == "MOVE_TRACK" {
+                    if seen.contains(trackID) {
+                        memberIDs = LibraryPlaylist.moving(trackID, in: memberIDs, previousTrackID: edit["previousTrackId"]?.string,
+                                                           nextTrackID: edit["nextTrackId"]?.string)
+                    }
+                } else if edit["isMember"]?.int == 1 {
                     if seen.insert(trackID).inserted { memberIDs.append(trackID) }
                 } else if seen.remove(trackID) != nil {
                     memberIDs.removeAll { $0 == trackID }
@@ -863,6 +868,10 @@ final class IOSLibrarySyncStore: NSObject, SharedLogic.LibrarySyncStore, Playlis
             }
             if !editColumns.contains("isMember") {
                 try database.execute("ALTER TABLE playlist_edits ADD COLUMN isMember INTEGER")
+            }
+            // Version 7: `MOVE_TRACK` edits name the neighbors around the dropped track.
+            for column in ["previousTrackId", "nextTrackId"] where !editColumns.contains(column) {
+                try database.execute("ALTER TABLE playlist_edits ADD COLUMN \(column) TEXT")
             }
             try database.execute("""
                 INSERT OR IGNORE INTO playlist_edits(mutationId, playlistId, trackId, operation, updatedAt, acknowledged, isMember)

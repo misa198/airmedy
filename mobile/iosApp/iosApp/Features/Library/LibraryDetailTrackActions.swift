@@ -3,6 +3,7 @@ import SwiftUI
 import UIKit
 
 extension EnvironmentValues {
+    @Entry var showsAddToPlaylist: Bool = true
     @Entry var libraryFavoriteTrackIDs: Set<String> = []
 }
 
@@ -12,6 +13,7 @@ struct LibraryDetailTrackActions<Content: View>: View {
     @Environment(SyncModel.self) private var syncModel: SyncModel?
     @Environment(AppRouter.self) private var router: AppRouter?
     @Environment(\.libraryFavoriteTrackIDs) private var favoriteTrackIDs
+    @Environment(\.showsAddToPlaylist) private var showsAddToPlaylist
     @Environment(\.locale) private var locale
 
     let track: LibraryDetailTrack
@@ -28,7 +30,7 @@ struct LibraryDetailTrackActions<Content: View>: View {
             LibraryTrackMenuItems.make(
                 track: track, playback: playback, syncModel: syncModel, hasLyrics: lyrics != nil,
                 isFavorite: favoriteTrackIDs.contains(track.id), locale: locale, menu: $menu,
-                showsAlbum: showsAlbum, showsQueueActions: showsQueueActions,
+                showsAlbum: showsAlbum, showsQueueActions: showsQueueActions, showsAddToPlaylist: showsAddToPlaylist,
                 removablePlaylistID: removablePlaylistID, lyricsDuration: lyricsDuration,
                 onNavigate: router.map { router in
                     onNavigate ?? { router.push($0) }
@@ -50,7 +52,7 @@ enum LibraryTrackMenuItems {
     @MainActor
     static func make(track: LibraryDetailTrack, playback: PlaybackModel?, syncModel: SyncModel?, hasLyrics: Bool,
                      isFavorite: Bool, locale: Locale, menu: Binding<LibraryTrackMenuState>, showsAlbum: Bool = true,
-                     showsQueueActions: Bool = true, isQueueRow: Bool = false, removablePlaylistID: String? = nil,
+                     showsQueueActions: Bool = true, showsAddToPlaylist: Bool = true, isQueueRow: Bool = false, removablePlaylistID: String? = nil,
                      lyricsDuration: Double? = nil, onNavigate: ((LibraryTrackDestination) -> Void)?) -> [LibraryMenuItem] {
         let availability = queueActions(for: track.id, in: playback?.snapshot.queue, isQueueRow: isQueueRow)
         var items: [LibraryMenuItem] = []
@@ -82,16 +84,19 @@ enum LibraryTrackMenuItems {
         let radio = moodRadio(trackID: track.id, playback: playback, locale: locale)
         if !radio.isEmpty { items.append(.section(radio)) }
         if let syncModel {
-            items.append(.section([
+            var membership: [LibraryMenuItem] = [
                 .action(isFavorite ? "track_context_remove_from_favorites" : "track_context_add_to_favorites",
                         isFavorite ? "star.slash" : "star", locale: locale) {
                     LibraryTrackMenuState.updateMembership(syncModel, trackID: track.id, playlistID: LibraryPlaylist.favoritesID,
                                                            isMember: !isFavorite, menu: menu)
-                },
-                .action("track_context_add_to_playlist", "text.badge.plus", locale: locale) {
-                    menu.wrappedValue.sheet = .playlist(track.id)
                 }
-            ]))
+            ]
+            if showsAddToPlaylist {
+                membership.append(.action("track_context_add_to_playlist", "text.badge.plus", locale: locale) {
+                    menu.wrappedValue.sheet = .playlist(track.id)
+                })
+            }
+            items.append(.section(membership))
         }
         if let onNavigate {
             var destinations: [LibraryMenuItem] = []

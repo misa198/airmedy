@@ -29,9 +29,11 @@ class LyricsPluginSettingsViewModelTest {
             model.dispatch(LyricsPluginSettingsAction.MoveProvider("lrc-red", 1))
             assertEquals("lrc-red", model.uiState.value.preferences?.providers?.last()?.id)
             assertTrue(model.uiState.value.busy)
+            assertTrue(model.uiState.value.saving)
             runCurrent()
             assertEquals("lrc-red", settings.saved.providers.last().id)
             assertFalse(model.uiState.value.busy)
+            assertFalse(model.uiState.value.saving)
 
             settings.fail = true
             model.dispatch(LyricsPluginSettingsAction.MoveFormat(LyricsFormat.TTML, 1))

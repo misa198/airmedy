@@ -26,6 +26,24 @@ final class LocalArtworkImageTests: XCTestCase {
         XCTAssertNotEqual(try render(empty, fallbackTint: .red), try render(empty, fallbackTint: .blue))
     }
 
+    func testDecodedThumbnailsAreAvailableSynchronouslyForRecreatedViews() async throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).png")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let png = UIGraphicsImageRenderer(size: CGSize(width: 8, height: 8)).pngData { context in
+            UIColor.red.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 8, height: 8))
+        }
+        try png.write(to: url)
+
+        XCTAssertNil(LocalArtworkImageState.cached(at: url, maxPixelSize: 160))
+        let decoded = await LocalArtworkImageState.thumbnail(at: url, maxPixelSize: 160)
+        XCTAssertNotNil(decoded)
+        XCTAssertEqual(LocalArtworkImageState.cached(at: url, maxPixelSize: 160)?.url, url)
+        // Another size decodes separately rather than reusing a thumbnail of the wrong resolution.
+        XCTAssertNil(LocalArtworkImageState.cached(at: url, maxPixelSize: 1024))
+        XCTAssertNil(LocalArtworkImageState.cached(at: nil, maxPixelSize: 160))
+    }
+
     @MainActor
     func testArtworkRemainsVisibleUntilReplacementResolves() throws {
         let first = URL(fileURLWithPath: "/first.jpg")

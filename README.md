@@ -36,7 +36,7 @@
 
 Airmedy runs on **macOS 26 or later**. Open **Settings → Library → Add Folder** and choose where you keep your music. Airmedy indexes the files in place so you can browse, search, and play them offline.
 
-The companion apps require **Android 12 or later** or **iOS 26 or later**. See the [download page](https://airmedy.pages.dev/download/) for current releases. **iOS requires sideloading.** Airmedy for iOS is not distributed through the App Store. Install the unsigned IPA yourself with a tool such as AltStore or SideStore.
+The companion apps require **Android 12 or later** or **iOS 26.1 or later**. See the [download page](https://airmedy.pages.dev/download/) for current releases. **iOS requires sideloading.** Airmedy for iOS is not distributed through the App Store. Install the unsigned IPA yourself with a tool such as AltStore or SideStore.
 
 To sync, connect your Mac and mobile device to the same local network. On your Mac, open **Settings → Mobile** to find the pairing QR code. In Airmedy on Android or iOS, open **Settings → Sync** and scan the code. Choose your whole library or selected playlists on your Mac and start the sync. Synced music is available offline on your mobile device.
 
@@ -211,7 +211,7 @@ bash scripts/fetch-lua.sh mobile
 xcodebuild -resolvePackageDependencies -project mobile/iosApp/iosApp.xcodeproj -scheme Airmedy
 ```
 
-Open `mobile/iosApp/iosApp.xcodeproj`, select the shared **Airmedy** scheme, and run the app on an iPhone simulator with iOS 26 or later.
+Open `mobile/iosApp/iosApp.xcodeproj`, select the shared **Airmedy** scheme, and run the app on an iPhone simulator with iOS 26.1 or later.
 
 To build an unsigned IPA for a physical device, run this from the repository root.
 

@@ -249,12 +249,10 @@ final class LyricsPluginTests: XCTestCase {
         let formats = LyricsPluginSettingsModel.applying(.moveFormat(.plainText, to: 0), to: preferences)
         XCTAssertEqual(formats.formats.first, .plainText)
         XCTAssertEqual(LyricsPluginSettingsModel.applying(.moveProvider(id: "lrclib", to: 9), to: preferences), preferences)
-        XCTAssertEqual(LyricsSettingsView.target(from: 0, destination: 2), 1)
-        XCTAssertEqual(LyricsSettingsView.target(from: 2, destination: 0), 0)
     }
 
-    func testFormatDragStaysWithinCardAndShiftsRowsInBothDirections() {
-        let layout = FormatReorderLayout(heights: [44, 100, 60])
+    func testReorderDragStaysWithinCardAndShiftsRowsInBothDirections() {
+        let layout = LyricsReorderLayout(heights: [44, 100, 60])
 
         let stationary = layout.placement(from: 1, translation: 29)
         XCTAssertEqual(stationary.destination, 1)

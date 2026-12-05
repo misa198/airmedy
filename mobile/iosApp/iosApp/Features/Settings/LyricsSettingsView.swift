@@ -4,18 +4,30 @@ import UIKit
 import UniformTypeIdentifiers
 
 /// Lyrics source and plugin settings, matching Android's Lyrics page: providers can be enabled,
-/// reordered, installed from a ZIP and (when not bundled) removed; formats can be reordered.
+/// reordered by holding a grip, installed from a ZIP and (when not bundled) removed; formats can be reordered.
 struct LyricsSettingsView: View {
     @Environment(LyricsPluginSettingsModel.self) private var plugins
     @Environment(LyricsPreferences.self) private var lyricsPreferences
     @Environment(\.airmedyColors) private var colors
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var importing = false
-    @State private var formatRowHeights: [String: CGFloat] = [:]
-    @State private var formatDrag: FormatDrag?
+    @State private var isSourceInfoPresented = false
+    @State private var rowHeights: [ReorderRowKey: CGFloat] = [:]
+    @State private var reorderDrag: ReorderDrag?
+    @State private var revealedProvider: String?
 
-    private struct FormatDrag {
+    /// The two reorderable cards. Both reorder within their own card only.
+    private enum ReorderCard: Hashable {
+        case providers, formats
+    }
+
+    private struct ReorderRowKey: Hashable {
+        let card: ReorderCard
         let id: String
+    }
+
+    private struct ReorderDrag {
+        let row: ReorderRowKey
         let startY: CGFloat
         var translation: CGFloat = 0
     }
@@ -59,6 +71,23 @@ struct LyricsSettingsView: View {
             }
         }
         .settingsPage(.lyrics)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    isSourceInfoPresented = true
+                } label: {
+                    Label("lyrics_info_action", systemImage: "info.circle")
+                }
+                .foregroundStyle(colors.textMain)
+                .accessibilityIdentifier("lyrics.info")
+                .alert("lyrics_info_title", isPresented: $isSourceInfoPresented) {
+                    Button("ok", role: .cancel) {}
+                } message: {
+                    Text("lyrics_info_description")
+                }
+                .tint(Color.primary)
+            }
+        }
         .task { plugins.dispatch(.reload) }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.zip]) { result in
             guard case let .success(url) = result else { return }
@@ -85,19 +114,98 @@ struct LyricsSettingsView: View {
         }
     }
 
+    // MARK: Reordering
+
+    private var reorderAnimation: Animation? { reduceMotion ? nil : .easeInOut(duration: 0.18) }
+
+    private func reorderLayout(_ card: ReorderCard, ids: [String]) -> LyricsReorderLayout? {
+        let heights = ids.compactMap { rowHeights[ReorderRowKey(card: card, id: $0)] }
+        return heights.count == ids.count ? LyricsReorderLayout(heights: heights) : nil
+    }
+
+    private func reorderPlacement(_ card: ReorderCard, ids: [String],
+                                  layout: LyricsReorderLayout?) -> LyricsReorderLayout.Placement? {
+        reorderDrag.flatMap { drag in
+            guard !plugins.busy, drag.row.card == card, let source = ids.firstIndex(of: drag.row.id) else { return nil }
+            return layout?.placement(from: source, translation: drag.translation)
+        }
+    }
+
+    /// Lifts, drags and drops one row of `card`. Rows shift aside while dragging; the drop commits the move.
+    private func handleReorderPress(_ state: UIGestureRecognizer.State, y: CGFloat, row: ReorderRowKey,
+                                    index: Int, layout: LyricsReorderLayout, move: @escaping (Int) -> Void) {
+        if state == .began, reorderDrag == nil, !plugins.busy {
+            revealedProvider = nil
+            reorderDrag = ReorderDrag(row: row, startY: y)
+            ReorderHaptics.lift()
+            return
+        }
+        guard let drag = reorderDrag, drag.row == row else { return }
+        switch state {
+        case .changed:
+            let previous = layout.placement(from: index, translation: drag.translation).destination
+            reorderDrag?.translation = y - drag.startY
+            if layout.placement(from: index, translation: y - drag.startY).destination != previous { ReorderHaptics.pass() }
+        case .ended:
+            let destination = layout.placement(from: index, translation: y - drag.startY).destination
+            withAnimation(reorderAnimation) {
+                reorderDrag = nil
+                if destination != index { move(destination) }
+            }
+        case .cancelled, .failed:
+            reorderDrag = nil
+        default:
+            break
+        }
+    }
+
+    /// Reorderable rows share one list row, so a dragged row can move over its neighbors.
+    private func reorderRow(_ content: some View, row: ReorderRowKey, isDragging: Bool,
+                            offset: CGFloat) -> some View {
+        content
+            .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { height in
+                rowHeights[row] = height
+            }
+            .offset(y: offset)
+            .animation(isDragging ? nil : reorderAnimation, value: offset)
+            .zIndex(isDragging ? 1 : 0)
+    }
+
+    private func rowBackground(isDragging: Bool) -> some View {
+        colors.card.overlay {
+            colors.buttonSecondary.opacity(isDragging ? 1 : 0)
+                .animation(reorderAnimation, value: isDragging)
+        }
+    }
+
     // MARK: Providers
 
     private func providersSection(_ preferences: LyricsPluginPreferences) -> some View {
         let providers = preferences.providers
+        let ids = providers.map(\.id)
+        let layout = reorderLayout(.providers, ids: ids)
+        let placement = reorderPlacement(.providers, ids: ids, layout: layout)
         return Section {
-            ForEach(Array(providers.enumerated()), id: \.element.id) { index, provider in
-                providerRow(provider, index: index, count: providers.count)
+            if !providers.isEmpty {
+                VStack(spacing: 0) {
+                    ForEach(Array(providers.enumerated()), id: \.element.id) { index, provider in
+                        let row = ReorderRowKey(card: .providers, id: provider.id)
+                        let isDragging = placement?.source == index
+                        reorderRow(
+                            providerRow(provider, index: index, count: providers.count, isDragging: isDragging,
+                                        layout: layout),
+                            row: row, isDragging: isDragging, offset: placement?.offset(for: index) ?? 0
+                        )
+                    }
+                }
+                .clipped()
+                .listRowInsets(EdgeInsets())
+                .listRowSeparator(.hidden)
+                .onDisappear {
+                    if reorderDrag?.row.card == .providers { reorderDrag = nil }
+                    revealedProvider = nil
+                }
             }
-            .onMove { source, destination in
-                guard let from = source.first else { return }
-                plugins.dispatch(.moveProvider(id: providers[from].id, to: Self.target(from: from, destination: destination)))
-            }
-            .moveDisabled(plugins.busy)
 
             Button {
                 importing = true
@@ -113,19 +221,37 @@ struct LyricsSettingsView: View {
         } header: {
             Text("lyrics_plugin_providers")
         }
+        .onChange(of: plugins.busy) { _, busy in
+            if busy { revealedProvider = nil }
+        }
     }
 
-    private func providerRow(_ provider: LyricsProviderPreference, index: Int, count: Int) -> some View {
+    private func providerRow(_ provider: LyricsProviderPreference, index: Int, count: Int, isDragging: Bool,
+                             layout: LyricsReorderLayout?) -> some View {
         let info = plugins.providers[provider.id]
         let bundled = LyricsPluginPreferences.companion.bundledIds.contains(provider.id)
         let name = info?.name ?? provider.id
         let kind = String(localized: bundled ? "lyrics_plugin_bundled" : "lyrics_plugin_installed")
         let detail = [kind, info?.version].compactMap { $0 }.joined(separator: " · ")
         let homepage = info?.homepage.flatMap(URL.init(string:))
-        return HStack(spacing: 12) {
+        let row = ReorderRowKey(card: .providers, id: provider.id)
+        let dragActive = reorderDrag != nil
+        let canRemove = !bundled && !plugins.busy && !dragActive
+        let remove = {
+            revealedProvider = nil
+            plugins.dispatch(.removeProvider(id: provider.id))
+        }
+        return HStack(spacing: 4) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: name)
                     .foregroundStyle(colors.textMain)
+                    .accessibilityActions {
+                        moveActions(index: index, count: count) { plugins.dispatch(.moveProvider(id: provider.id, to: $0)) }
+                        if canRemove {
+                            Button("equalizer_profile_delete", action: remove)
+                        }
+                    }
+                    .accessibilityIdentifier("lyrics.provider.\(provider.id)")
                 HStack(spacing: 0) {
                     Text(verbatim: detail)
                         .lineLimit(1)
@@ -142,7 +268,8 @@ struct LyricsSettingsView: View {
                 .font(.caption)
                 .foregroundStyle(colors.textMuted)
             }
-            Spacer(minLength: 0)
+            .padding(.vertical, 8)
+            Spacer(minLength: 8)
             Toggle(isOn: Binding(
                 get: { provider.enabled },
                 set: { plugins.dispatch(.toggleProvider(id: provider.id, enabled: $0)) }
@@ -151,62 +278,72 @@ struct LyricsSettingsView: View {
             }
             .labelsHidden()
             .tint(colors.primary)
-            .disabled(plugins.busy)
+            .disabled(plugins.busy || dragActive)
+            Image(systemName: "line.3.horizontal")
+                .foregroundStyle(isDragging ? colors.textMain : colors.textMuted)
+                .frame(width: 44, height: 44)
+                .contentShape(.rect)
+                .gesture(
+                    // Hold the grip to lift, as on Android; moving first scrolls the page.
+                    LyricsReorderPress(isEnabled: !plugins.busy && layout != nil && count > 1) { state, y in
+                        guard let layout else { return }
+                        handleReorderPress(state, y: y, row: row, index: index, layout: layout) {
+                            plugins.dispatch(.moveProvider(id: provider.id, to: $0))
+                        }
+                    }
+                )
+                .accessibilityHidden(true)
         }
-        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-            if !bundled {
-                Button(role: .destructive) {
-                    plugins.dispatch(.removeProvider(id: provider.id))
-                } label: {
-                    Text("equalizer_profile_delete")
+        .padding(.leading, 20)
+        .padding(.trailing, 8)
+        .frame(minHeight: 56)
+        .background(rowBackground(isDragging: isDragging))
+        .modifier(LyricsSwipeToDelete(
+            isEnabled: canRemove,
+            isRevealed: Binding(
+                get: { canRemove && revealedProvider == provider.id },
+                set: { reveal in
+                    if reveal { revealedProvider = provider.id } else if revealedProvider == provider.id { revealedProvider = nil }
                 }
-                .disabled(plugins.busy)
-            }
+            ),
+            onDelete: remove
+        ))
+        .overlay(alignment: .bottom) {
+            Divider().padding(.leading, 20)
         }
-        .accessibilityActions {
-            moveActions(index: index, count: count) { plugins.dispatch(.moveProvider(id: provider.id, to: $0)) }
-            if !bundled {
-                Button("equalizer_profile_delete") { plugins.dispatch(.removeProvider(id: provider.id)) }
-            }
-        }
-        .accessibilityIdentifier("lyrics.provider.\(provider.id)")
     }
 
     // MARK: Formats
 
-    private var formatReorderAnimation: Animation? { reduceMotion ? nil : .easeInOut(duration: 0.18) }
-
     private func formatsSection(_ preferences: LyricsPluginPreferences) -> some View {
         let formats = preferences.formats
-        let heights = formats.compactMap { formatRowHeights[$0.name] }
-        let layout = heights.count == formats.count ? FormatReorderLayout(heights: heights) : nil
-        let placement: FormatReorderLayout.Placement? = formatDrag.flatMap { drag in
-            guard !plugins.busy, let source = formats.firstIndex(where: { $0.name == drag.id }) else { return nil }
-            return layout?.placement(from: source, translation: drag.translation)
-        }
+        let ids = formats.map(\.name)
+        let layout = reorderLayout(.formats, ids: ids)
+        let placement = reorderPlacement(.formats, ids: ids, layout: layout)
         return Section {
             VStack(spacing: 0) {
                 ForEach(Array(formats.enumerated()), id: \.element.name) { index, format in
+                    let row = ReorderRowKey(card: .formats, id: format.name)
                     let isDragging = placement?.source == index
-                    let offset = placement?.offset(for: index) ?? 0
-                    formatRow(format, index: index, count: formats.count, isDragging: isDragging)
-                        .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { height in
-                            formatRowHeights[format.name] = height
-                        }
-                        .gesture(
-                            FormatReorderPress(isEnabled: !plugins.busy && layout != nil) { state, y in
-                                guard let layout else { return }
-                                handleFormatPress(state, y: y, format: format, index: index, layout: layout)
-                            }
-                        )
-                        .offset(y: offset)
-                        .animation(isDragging ? nil : formatReorderAnimation, value: offset)
-                        .zIndex(isDragging ? 1 : 0)
+                    reorderRow(
+                        formatRow(format, index: index, count: formats.count, isDragging: isDragging)
+                            .gesture(
+                                LyricsReorderPress(isEnabled: !plugins.busy && layout != nil) { state, y in
+                                    guard let layout else { return }
+                                    handleReorderPress(state, y: y, row: row, index: index, layout: layout) {
+                                        plugins.dispatch(.moveFormat(format, to: $0))
+                                    }
+                                }
+                            ),
+                        row: row, isDragging: isDragging, offset: placement?.offset(for: index) ?? 0
+                    )
                 }
             }
             .clipped()
             .listRowInsets(EdgeInsets())
-            .onDisappear { formatDrag = nil }
+            .onDisappear {
+                if reorderDrag?.row.card == .formats { reorderDrag = nil }
+            }
         } header: {
             Text("lyrics_plugin_formats")
         }
@@ -228,39 +365,11 @@ struct LyricsSettingsView: View {
         .padding(.horizontal, 20)
         .padding(.vertical, 10)
         .frame(minHeight: 44)
-        .background {
-            colors.card.overlay {
-                colors.buttonSecondary.opacity(isDragging ? 1 : 0)
-                    .animation(formatReorderAnimation, value: isDragging)
-            }
-        }
+        .background(rowBackground(isDragging: isDragging))
         .overlay(alignment: .bottom) {
             Divider().padding(.leading, 20)
         }
         .contentShape(Rectangle())
-    }
-
-    private func handleFormatPress(_ state: UIGestureRecognizer.State, y: CGFloat, format: LyricsFormat,
-                                   index: Int, layout: FormatReorderLayout) {
-        if state == .began, formatDrag == nil, !plugins.busy {
-            formatDrag = FormatDrag(id: format.name, startY: y)
-            return
-        }
-        guard let drag = formatDrag, drag.id == format.name else { return }
-        switch state {
-        case .changed:
-            formatDrag?.translation = y - drag.startY
-        case .ended:
-            let destination = layout.placement(from: index, translation: y - drag.startY).destination
-            withAnimation(formatReorderAnimation) {
-                formatDrag = nil
-                plugins.dispatch(.moveFormat(format, to: destination))
-            }
-        case .cancelled, .failed:
-            formatDrag = nil
-        default:
-            break
-        }
     }
 
     @ViewBuilder
@@ -271,11 +380,6 @@ struct LyricsSettingsView: View {
         if !plugins.busy, index < count - 1 {
             Button("lyrics_plugin_move_down") { move(index + 1) }
         }
-    }
-
-    /// Converts SwiftUI's insertion offset to the final index of the moved row.
-    static func target(from: Int, destination: Int) -> Int {
-        destination > from ? destination - 1 : destination
     }
 
     /// Android's format labels: product names stay untranslated and every row shows its extension.
@@ -305,14 +409,14 @@ struct LyricsSettingsView: View {
     }
 }
 
-private struct FormatReorderPress: UIGestureRecognizerRepresentable {
+/// A hold that lifts a row; movement before the hold completes lets the list's pan take over.
+private struct LyricsReorderPress: UIGestureRecognizerRepresentable {
     let isEnabled: Bool
     let onEvent: (UIGestureRecognizer.State, CGFloat) -> Void
 
     func makeUIGestureRecognizer(context: Context) -> UILongPressGestureRecognizer {
         let recognizer = UILongPressGestureRecognizer()
         recognizer.minimumPressDuration = 0.35
-        // Movement before the hold completes lets the list's pan take over.
         recognizer.allowableMovement = 8
         recognizer.isEnabled = isEnabled
         return recognizer
@@ -327,7 +431,96 @@ private struct FormatReorderPress: UIGestureRecognizerRepresentable {
     }
 }
 
-struct FormatReorderLayout {
+/// Swipe an installed provider left to reveal Delete, like Android's settings card. The pan begins only
+/// for a mostly horizontal movement, so vertical scrolling stays with the list.
+private struct LyricsSwipeToDelete: ViewModifier {
+    let isEnabled: Bool
+    @Binding var isRevealed: Bool
+    let onDelete: () -> Void
+
+    @Environment(\.airmedyColors) private var colors
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ScaledMetric private var actionWidth: CGFloat = 96
+    @State private var dragOffset: CGFloat?
+    @State private var startOffset: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        let restingOffset = isRevealed ? actionWidth : 0
+        let offset = isEnabled ? dragOffset ?? restingOffset : 0
+        content
+            .offset(x: -offset)
+            .background(alignment: .trailing) {
+                if offset > 0 {
+                    Button(action: onDelete) {
+                        Text("equalizer_profile_delete")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(colors.onPrimary)
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal, 8)
+                            .frame(width: actionWidth)
+                            .frame(maxHeight: .infinity)
+                            .background(colors.primary)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(!isRevealed)
+                    .offset(x: actionWidth - offset)
+                    // VoiceOver uses the row's Delete action instead.
+                    .accessibilityHidden(true)
+                }
+            }
+            .clipped()
+            .animation(dragOffset == nil && !reduceMotion ? .easeOut(duration: 0.2) : nil, value: offset)
+            .gesture(LyricsHorizontalPan(isEnabled: isEnabled) { state, translation in
+                switch state {
+                case .began:
+                    startOffset = offset
+                    dragOffset = offset
+                case .changed:
+                    dragOffset = min(max(startOffset - translation, 0), actionWidth)
+                case .ended:
+                    isRevealed = (dragOffset ?? 0) >= actionWidth / 2
+                    dragOffset = nil
+                default:
+                    dragOffset = nil
+                }
+            })
+            .onChange(of: isEnabled) { _, enabled in
+                if !enabled { dragOffset = nil }
+            }
+    }
+}
+
+private struct LyricsHorizontalPan: UIGestureRecognizerRepresentable {
+    let isEnabled: Bool
+    let onEvent: (UIGestureRecognizer.State, CGFloat) -> Void
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
+            guard let pan = recognizer as? UIPanGestureRecognizer else { return false }
+            let velocity = pan.velocity(in: pan.view)
+            return abs(velocity.x) > abs(velocity.y)
+        }
+    }
+
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
+
+    func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
+        let recognizer = UIPanGestureRecognizer()
+        recognizer.delegate = context.coordinator
+        recognizer.isEnabled = isEnabled
+        return recognizer
+    }
+
+    func updateUIGestureRecognizer(_ recognizer: UIPanGestureRecognizer, context: Context) {
+        if recognizer.isEnabled != isEnabled { recognizer.isEnabled = isEnabled }
+    }
+
+    func handleUIGestureRecognizerAction(_ recognizer: UIPanGestureRecognizer, context: Context) {
+        onEvent(recognizer.state, recognizer.translation(in: recognizer.view).x)
+    }
+}
+
+struct LyricsReorderLayout {
     struct Placement {
         let source: Int
         let destination: Int

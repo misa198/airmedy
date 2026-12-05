@@ -3,6 +3,8 @@ import SwiftUI
 enum LibraryDetailLayout {
     static let artworkWidth: CGFloat = 340
     static let horizontalPadding: CGFloat = 24
+    /// Track rows span the width the Tracks list uses, wider than the hero above them.
+    static let trackRowHorizontalPadding: CGFloat = 16
     static let titleFont = Font.title2.bold()
     static let subtitleFont = Font.callout.weight(.regular)
 }

@@ -10,7 +10,7 @@ struct SettingsView: View {
                 row(.appearance, symbol: "paintpalette")
                 row(.sync, symbol: "arrow.triangle.2.circlepath")
                 row(.playback, symbol: "hifispeaker")
-                row(.integration, symbol: "powerplug")
+                row(.integration, symbol: "puzzlepiece.extension")
                 row(.about, symbol: "info.circle")
             }
         }

@@ -20,7 +20,7 @@ struct AppShellView: View {
             }
         }
         .tabBarMinimizeBehavior(.onScrollDown)
-        .tabViewBottomAccessory {
+        .tabViewBottomAccessory(isEnabled: !router.hidesBottomAccessory) {
             MiniPlayerView {
                 var transaction = Transaction()
                 transaction.disablesAnimations = true

@@ -121,7 +121,7 @@ extension IOSLibrarySyncStore {
                     SELECT ?1, trackId, ?2, ?3, ?4, ?5 FROM sync_tracks
                     WHERE planId = ?6 AND trackId = ?7 AND ?5 <> COALESCE(
                         (SELECT isMember FROM playlist_edits WHERE playlistId = ?1 AND trackId = ?7
-                         ORDER BY updatedAt DESC LIMIT 1),
+                         AND isMember IS NOT NULL ORDER BY updatedAt DESC LIMIT 1),
                         CASE WHEN ?8 THEN COALESCE(json_extract(rawJson, '$.is_favorite'), 0)
                         ELSE EXISTS (
                             SELECT 1 FROM sync_playlists s JOIN json_each(s.trackIdsJson) member
@@ -134,15 +134,33 @@ extension IOSLibrarySyncStore {
         }
     }
 
+    /// Queues a `MOVE_TRACK` naming the neighbors the track was dropped between.
+    /// Move rows carry no membership state, so membership reads skip them.
+    @concurrent func moveTrack(_ trackID: String, playlistID: String, previousTrackID: String?,
+                               nextTrackID: String?) async throws {
+        guard playlistID != LibraryPlaylist.favoritesID, !trackID.isEmpty else { throw LibraryStoreError.playlistUnavailable }
+        try database.transaction {
+            try Task.checkCancellation()
+            let target = try playlistEditTarget(id: playlistID)
+            guard target["syncFailed"]?.int != 1 else { throw LibraryStoreError.playlistUnavailable }
+            try database.execute("""
+                INSERT INTO playlist_edits(mutationId, playlistId, trackId, operation, updatedAt, previousTrackId, nextTrackId)
+                VALUES (?, ?, ?, 'MOVE_TRACK', ?, ?, ?)
+                """, .text(UUID().uuidString.lowercased()), .text(playlistID), .text(trackID),
+                .integer(try nextPlaylistTimestamp(id: playlistID)), SQLiteValue(previousTrackID), SQLiteValue(nextTrackID))
+        }
+    }
+
     func pendingPlaylistMutations() async throws -> [PlaylistMutation] {
         try database.query("""
-            SELECT playlistId, trackId, mutationId, updatedAt, name, artworkHash, description, operation, isMember
+            SELECT playlistId, trackId, mutationId, updatedAt, name, artworkHash, description, operation, isMember,
+                previousTrackId, nextTrackId
             FROM playlist_edits WHERE acknowledged = 0
             UNION ALL
-            SELECT playlistId, NULL, createMutationId, updatedAt, name, NULL, NULL, 'CREATE', NULL FROM local_playlists
-            WHERE createMutationId IS NOT NULL
+            SELECT playlistId, NULL, createMutationId, updatedAt, name, NULL, NULL, 'CREATE', NULL, NULL, NULL
+            FROM local_playlists WHERE createMutationId IS NOT NULL
             UNION ALL
-            SELECT playlistId, NULL, artworkMutationId, updatedAt + 1, NULL, artworkHash, NULL, 'SET_ARTWORK', NULL
+            SELECT playlistId, NULL, artworkMutationId, updatedAt + 1, NULL, artworkHash, NULL, 'SET_ARTWORK', NULL, NULL, NULL
             FROM local_playlists WHERE artworkMutationId IS NOT NULL
             ORDER BY updatedAt, mutationId
             """).compactMap { row in
@@ -153,7 +171,9 @@ extension IOSLibrarySyncStore {
             return PlaylistMutation(mutationId: mutationID, playlistId: playlistID,
                                     operation: operation, updatedAt: updatedAt,
                                     payload: PlaylistMutationPayload(name: row["name"]?.string, description: row["description"]?.string,
-                                                                     trackId: row["trackId"]?.string, previousTrackId: nil, nextTrackId: nil,
+                                                                     trackId: row["trackId"]?.string,
+                                                                     previousTrackId: row["previousTrackId"]?.string,
+                                                                     nextTrackId: row["nextTrackId"]?.string,
                                                                      artworkSha256: row["artworkHash"]?.string,
                                                                      isFavorite: operation == .setFavorite
                                                                          ? KotlinBoolean(bool: row["isMember"]?.int == 1) : nil))
