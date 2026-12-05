@@ -80,6 +80,8 @@ class PlaylistDetailsContentTest {
         }
 
         composeTestRule.onNode(hasContentDescription("Track options")).performClick()
+        composeTestRule.onNodeWithText("Add to favorites").assertExists()
+        composeTestRule.onNodeWithText("Add to playlist").assertDoesNotExist()
         composeTestRule.onNodeWithText("Remove from playlist").performClick()
         assertEquals(track.id, removedTrackId)
     }

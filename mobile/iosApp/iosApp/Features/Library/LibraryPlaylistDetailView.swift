@@ -31,6 +31,7 @@ struct LibraryPlaylistDetailView: View {
                                                    ? nil : playlist.id, menu: $trackMenu) { track, _ in
                             LibraryArtworkRowLabel(title: track.title, subtitle: track.artists, artworkURL: track.artworkURL)
                         }
+                        .environment(\.showsAddToPlaylist, false)
                     }
                     .padding(.horizontal, 24)
                     .padding(.top, 16)

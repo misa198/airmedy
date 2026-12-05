@@ -210,7 +210,10 @@ internal fun PlaylistDetailsContent(
                     track = track,
                     expanded = contextTrack == track.id,
                     onDismiss = { if (contextTrack == track.id) contextTrack = null },
-                    actions = TrackContextMenuActions(removeFromPlaylist = playlist.id != FavoritesPlaylistId),
+                    actions = TrackContextMenuActions(
+                        addToPlaylist = false,
+                        removeFromPlaylist = playlist.id != FavoritesPlaylistId,
+                    ),
                     hazeState = hazeState,
                     playbackQueue = playbackQueue,
                     onPlayNext = { onTrackPlayNext(it.id) },
