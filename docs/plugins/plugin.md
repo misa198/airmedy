@@ -1,6 +1,6 @@
 # Airmedy plugin development
 
-Airmedy uses Lua plugins to look up lyrics on macOS and Android, and artist artwork on macOS. These guides cover plugin API v1.
+Airmedy uses Lua plugins to look up lyrics on macOS, Android, and iOS. Artist artwork plugins are available on macOS. These guides cover plugin API v1.
 
 | Plugin type | What it provides |
 | --- | --- |

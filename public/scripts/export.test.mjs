@@ -20,6 +20,14 @@ for (const [route, title] of [
   })
 }
 
+test('exports the iOS download requirements', async () => {
+  const html = await readFile(new URL('download/index.html', output), 'utf8')
+  assert.match(html, /For iOS/)
+  assert.match(html, /iOS 26 or later/)
+  assert.match(html, /Sideloading required/)
+  assert.match(html, /not distributed through the App Store/)
+})
+
 test('exports the custom 404 page', async () => {
   const html = await readFile(new URL('404.html', output), 'utf8')
   assert.ok(html.includes('Page not found.'))

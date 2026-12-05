@@ -1,6 +1,6 @@
 # Build a lyrics provider for Airmedy
 
-On Airmedy for macOS, a lyrics provider supplies lyrics during playback and candidates in **Find Lyrics**. For the shared ZIP layout, Lua runtime and log location, see the [plugin development overview](plugin.md).
+On macOS, Android, and iOS, an Airmedy lyrics provider supplies lyrics during playback and candidates in **Find Lyrics**. For the shared ZIP layout, Lua runtime and log location, see the [plugin development overview](plugin.md).
 
 ## Create the manifest
 
@@ -20,8 +20,8 @@ Create a folder named `example-lyrics` and save this as `plugin.json`.
 }
 ```
 
-- Keep `api_version`, `type` and `entry` as shown. Set `name` to a nonempty display name. Set `version` to a nonblank release string such as `1.0.0` to show it after the provider type on macOS and Android.
-- Set the optional `homepage` string to show an underlined link in Settings on macOS and Android. Use an HTTP or HTTPS URL with a host and no credentials. An omitted, `null` or invalid URL hides the link without disabling the plugin. This URL does not grant Lua network access.
+- Keep `api_version`, `type` and `entry` as shown. Set `name` to a nonempty display name. Set `version` to a nonblank release string such as `1.0.0` to show it after the provider type.
+- Set the optional `homepage` string to show an underlined link in Settings. Use an HTTP or HTTPS URL with a host and no credentials. An omitted, `null` or invalid URL hides the link without disabling the plugin. This URL does not grant Lua network access.
 - Choose a stable, unique `id` matching `[a-z0-9][a-z0-9_-]{0,63}`. Airmedy reserves `lrc-red` and `lrclib`.
 - List at least one lowercase hostname in `allowed_hosts`. For a live provider, include the exact host of each request and each GET redirect destination. Use bare hostnames without schemes, ports, paths or wildcards.
 - List the formats your provider returns, without duplicates. The accepted values on macOS are `TTML`, `LQE` (Lyricify Quick Export), `LYS` (Lyricify Syllable), `YRC` (NetEase YRC), `QRC` (QQ QRC text), `SPL` (Salt Player Lyrics), `LRC`, `LYL` (Lyricify Lines), and `PLAIN_TEXT`. For example, to return QRC text, add `"QRC"` to `formats` in the manifest and set `format = "QRC"` on the returned row.

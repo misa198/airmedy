@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
-import { loadAndroidRelease, loadMacRelease, releases } from '../downloads'
+import { loadAndroidRelease, loadIOSRelease, loadMacRelease, releases } from '../downloads'
 import type { DownloadRelease } from '../downloads'
 
 type DownloadState = DownloadRelease | 'loading' | 'unavailable' | 'error'
@@ -59,13 +59,14 @@ function previewDownload(...labels: string[]): DownloadRelease {
 function Download({ preview = false }: { preview?: boolean }) {
   const mac = useDownload(loadMacRelease)
   const android = useDownload(loadAndroidRelease)
+  const ios = useDownload(loadIOSRelease)
 
   return (
     <section className="shell download">
       <p className="eyebrow">Download</p>
       <h1>Get <em>Airmedy.</em></h1>
-      <p className="hero-description">Find the Mac player and its Android companion on GitHub Releases.</p>
-      <div className="download-grid grid gap-4 sm:grid-cols-2">
+      <p className="hero-description">Download Airmedy for Mac, Android, and iOS from GitHub Releases.</p>
+      <div className="download-grid grid gap-4 md:grid-cols-3">
         <article>
           <p className="eyebrow">macOS 26 or later</p>
           <h2>For Mac</h2>
@@ -77,6 +78,12 @@ function Download({ preview = false }: { preview?: boolean }) {
           <h2>For Android</h2>
           <p>Pair with your Mac to sync your library and listen offline on your phone.</p>
           <DownloadLinks release={preview ? previewDownload('APK (ARM64)') : android} />
+        </article>
+        <article>
+          <p className="eyebrow">iOS 26 or later</p>
+          <h2>For iOS</h2>
+          <p><strong>Sideloading required.</strong> Airmedy for iOS is not distributed through the App Store. Download the unsigned IPA and install it yourself with a tool such as AltStore or SideStore.</p>
+          <DownloadLinks release={preview ? previewDownload('Download unsigned IPA') : ios} />
         </article>
       </div>
       <a className="button secondary" href={releases} target="_blank" rel="noopener noreferrer">Browse releases on GitHub <span aria-hidden="true">↗</span></a>

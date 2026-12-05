@@ -13,8 +13,10 @@ Run `pnpm typecheck` to check types and `pnpm build` to export the site. Run
 as the build command and `dist/client` as the output directory. The export
 includes HTML for each route and a `404.html` for unknown URLs.
 
-The Download page reads the [macOS appcast](../releases/appcast.xml) and Android’s
-[download config](static/config.json) from the `master` branch at runtime.
+The Download page reads the [macOS appcast](../releases/appcast.xml), Android’s
+[download config](static/config.json), and the iOS tag in the
+[release manifest](../releases/latest-release.json) from the `master` branch at runtime.
+The iOS download is an unsigned IPA for sideloading.
 After publishing a GitHub Release, run **Bump Landing Download Version** for
 the relevant platform. The website picks up the updated links without a rebuild.
 During local development, `/download/?preview` shows sample download buttons.

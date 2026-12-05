@@ -5,7 +5,7 @@ export default function Home() {
     <>
       <section className="hero">
         <div className="shell hero-copy">
-          <p className="eyebrow">Native on Mac · Companion for Android</p>
+          <p className="eyebrow">Native on Mac · Companions for Android and iOS</p>
           <h1>A home for<br /> <em>your music.</em></h1>
           <p className="hero-description">
             Rediscover the collection you made yours. Airmedy brings your local music,
@@ -20,7 +20,7 @@ export default function Home() {
         </div>
         <figure className="hero-image">
           <img
-            src="/images/devices.webp"
+            src="/images/devices-1.webp"
             alt="Airmedy playing music with synchronized lyrics on a Mac and Android devices"
             width="5876"
             height="2718"
@@ -64,7 +64,7 @@ export default function Home() {
             </figure>
             <figure>
               <img className="phone-screenshot" src="/images/fullscreen-player-android.webp" alt="The same track playing in the Android companion" width="1080" height="2520" loading="lazy" />
-              <figcaption>Now Playing on Android</figcaption>
+              <figcaption>Now Playing on Mobile</figcaption>
             </figure>
           </div>
           <div className="mt-5 text-center">
@@ -141,9 +141,9 @@ export default function Home() {
 
         <article className="feature">
           <div className="feature-copy">
-            <p className="eyebrow">Android Sync</p>
+            <p className="eyebrow">Mobile Sync</p>
             <h3>Take your library with you.</h3>
-            <p>Scan the pairing code, then sync your whole library or selected playlists over your local network. The music you download is ready to play offline.</p>
+            <p>Pair your Android or iOS device with your Mac, then sync your whole library or selected playlists over your local network. Synced music is ready to play offline.</p>
           </div>
           <div className="feature-gallery desktop-gallery sync-gallery">
             <figure>

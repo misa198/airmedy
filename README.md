@@ -17,6 +17,7 @@
 
 [![macOS](https://shields.io/badge/macOS--9cf?logo=Apple&style=social)](https://airmedy.pages.dev/)
 [![Android](https://custom-icon-badges.demolab.com/badge/Android-A4C639?logo=android&logoColor=white)](https://airmedy.pages.dev/)
+[![iOS](https://custom-icon-badges.demolab.com/badge/iOS-007AFF?logo=apple&logoColor=white)](https://airmedy.pages.dev/)
 
 [![Website](https://custom-icon-badges.demolab.com/badge/Website-0078D6?logo=website&logoColor=white)](https://airmedy.pages.dev/)
 [![Downloads](https://img.shields.io/github/downloads/misa198/airmedy/total?label=Downloads&style=flat-square&color=ba68c8)](https://airmedy.pages.dev/download/)
@@ -24,20 +25,22 @@
 </div>
 
 <p align="center">
-  <img src="docs/v2-hero.webp" alt="Airmedy v2 preview" width="840" />
+  <img src="docs/v2-hero-3.webp" alt="Airmedy v2 preview" width="840" />
 </p>
 
 ## Overview
 
-**Airmedy** is built in Swift with SwiftUI and AppKit. Listen in the mini player or full screen, and control playback from the macOS menu bar. The Android companion lets you take your library with you.
+**Airmedy** is built in Swift with SwiftUI and AppKit. Listen in the mini player or full screen, and control playback from the macOS menu bar. The Android and iOS companion apps let you take your library with you.
 
 ## Get started
 
 Airmedy runs on **macOS 26 or later**. Open **Settings → Library → Add Folder** and choose where you keep your music. Airmedy indexes the files in place so you can browse, search, and play them offline.
 
-The companion app runs on **Android 12 or later**. To take your music with you, connect both devices to the same local network, open **Settings → Mobile Devices** on your Mac, and scan the pairing QR code from **Sync Settings** on Android. Choose your whole library or selected playlists on your Mac and start a sync. Downloaded music is available offline on Android.
+The companion apps require **Android 12 or later** or **iOS 26 or later**. See the [download page](https://airmedy.pages.dev/download/) for current releases. **iOS requires sideloading.** Airmedy for iOS is not distributed through the App Store. Install the unsigned IPA yourself with a tool such as AltStore or SideStore.
 
-**Airmedy for macOS v2.x requires Airmedy for Android v2.x for pairing and sync. Data migration from v1 is unavailable.** 
+To sync, connect your Mac and mobile device to the same local network. On your Mac, open **Settings → Mobile** to find the pairing QR code. In Airmedy on Android or iOS, open **Settings → Sync** and scan the code. Choose your whole library or selected playlists on your Mac and start the sync. Synced music is available offline on your mobile device.
+
+**For Android, pairing and sync require Airmedy v2.x on both devices. Data migration from v1 is unavailable.**
 
 <details>
 <summary><strong>Screenshots</strong></summary>
@@ -65,7 +68,7 @@ The companion app runs on **Android 12 or later**. To take your music with you, 
 - **Sound controls** — Adjust the 10-band equalizer, preamp, and stereo width. Enable Library Analysis to use loudness normalization and start a Mood Radio queue from a track.
 - **Lyrics** — Read embedded lyrics and local sidecars, or look up lyrics through providers. Follow timed lines, jump to a lyric by clicking it, and show translations or romanizations when available.
 - **Listening insights** — See how much you listen and which tracks and artists you play most. Connect Last.fm to scrobble your listening.
-- **Android companion** — Browse your synced collection and play downloaded tracks with a queue, fullscreen player, and timed lyrics. Sync playlist changes, favorites, and listening history with your Mac.
+- **Android and iOS companions** — Browse your synced collection and play downloaded tracks with a queue, fullscreen player, and timed lyrics. Sync playlist changes, favorites, and listening history with your Mac.
 
 ### Audio files on macOS
 
@@ -111,9 +114,9 @@ The companion app runs on **Android 12 or later**. To take your music with you, 
 
 ## Plugins
 
-Airmedy for macOS includes two lyrics providers, **LRCLIB** and **lrc.red**, for lyrics during playback and results in **Find Lyrics**. The built-in **Wikimedia** provider supplies images from Wikimedia Commons for automatic lookup and the artwork editor.
+Airmedy includes two lyrics providers, **LRCLIB** and **lrc.red**, on macOS, Android, and iOS. They supply lyrics during playback and results in **Find Lyrics**. On macOS, the built-in **Wikimedia** provider supplies images from Wikimedia Commons for automatic lookup and the artwork editor.
 
-To add more sources with Lua plugins, open **Settings → Integrations**, select **Lyrics** or **Artist Artwork**, and choose **Install ZIP**.
+On macOS, open **Settings → Integrations**, select **Lyrics** or **Artist Artwork**, and choose **Install ZIP** to add more sources with Lua plugins.
 
 To build your own plugin, start with the [plugin development guide](docs/plugins/plugin.md) for the Lua API, ZIP packaging, and debugging. Follow the [lyrics provider tutorial](docs/plugins/lyrics-provider.md) or the [artist artwork provider tutorial](docs/plugins/artist-artwork-provider.md) for a complete example.
 
@@ -189,6 +192,34 @@ bash scripts/build-ffmpeg-android.sh arm64-v8a
 ```
 
 The `dev` and `prod` variants have separate application IDs and can be installed side by side on an ARM64 device. See the [Android developer guide](mobile/README.md) for more configuration and test commands.
+
+### iOS
+
+| Tool or library              | Version      | Used for                         |
+| ---------------------------- | ------------ | -------------------------------- |
+| Xcode and command-line tools | 27.2 in CI   | Building the iOS app with SwiftUI |
+| JDK                          | 21           | Running Gradle from Xcode        |
+| Gradle Wrapper               | 9.7.0        | Building the shared framework    |
+| Kotlin Multiplatform         | 2.4.21       | Shared app logic                 |
+| Lua                          | 5.4.7        | Running lyrics plugins           |
+| SFBAudioEngine               | 0.14.0       | Native audio playback            |
+
+On an Apple silicon Mac, make JDK 21 available to Xcode, then prepare the dependencies from the repository root.
+
+```sh
+bash scripts/fetch-lua.sh mobile
+xcodebuild -resolvePackageDependencies -project mobile/iosApp/iosApp.xcodeproj -scheme Airmedy
+```
+
+Open `mobile/iosApp/iosApp.xcodeproj`, select the shared **Airmedy** scheme, and run the app on an iPhone simulator with iOS 26 or later.
+
+To build an unsigned IPA for a physical device, run this from the repository root.
+
+```sh
+bash scripts/build-ios-ipa.sh Release dist/Airmedy-ios-unsigned.ipa
+```
+
+Sideload the resulting IPA with AltStore or SideStore. See the [iOS build guide](mobile/README.md#ios-versioning-and-builds) for build variants and versioning.
 
 ## Sponsor
 
