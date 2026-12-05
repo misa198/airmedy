@@ -50,13 +50,14 @@ sequenceDiagram
         C-->>D: Signed storage shortfall receipt
     else Enough storage
         C->>R: Stage manifest and link cached files
-        loop Each batch of content
+        par Up to six pulls, largest content first
             opt Bytes missing locally
-                C->>D: Signed HTTP asset pulls
-                D-->>C: Files and digest headers
-                C->>R: Stage verified files
+                C->>D: Signed HTTP asset pull
+                D-->>C: File and digest header
+                C->>R: Stage verified file
             end
-            C-->>D: Signed receipt for each asset ID
+        and Receipt publisher
+            C-->>D: Signed receipt for each staged asset ID
         end
         C->>R: Activate snapshot, then clean up old data
         C-->>D: Signed completion receipt
@@ -66,7 +67,7 @@ sequenceDiagram
 
 The coordinator checks the request version and type, paired desktop and mobile IDs, timestamp, and signature before fetching the manifest. It checks the manifest byte digest against the signed request, then checks the manifest version, plan ID, revision format, and asset entries. A manifest for another plan fails before staging, even if the downloaded bytes match the signed digest. The HTTP adapters verify the asset digest header, bytes, and size before recording the download. [Shared validation](../../sharedLogic/src/commonMain/kotlin/me/misa198/airmedy/sync/LibrarySync.kt) · [Wire authorization and acknowledgements](../../../catalog/mobile-sync/README.md#wire-authorization-and-acknowledgements)
 
-Capacity and reuse are keyed by `(sha256, size)`. For example, two asset IDs sharing the same missing 8 MiB file require 8 MiB and one pull. The completed batch still produces two asset receipts. With exactly 8 MiB available, the transfer can proceed. With less space, the client sends the required and available byte counts before preparing the mirror. An asset receipt advances progress while the old snapshot can still be active. The completion receipt follows activation and cleanup, including for a plan with zero assets. [Coordinator](../../sharedLogic/src/commonMain/kotlin/me/misa198/airmedy/sync/LibrarySync.kt) · [Capacity and receipt examples](../../sharedLogic/src/commonTest/kotlin/me/misa198/airmedy/sync/LibrarySyncProtocolTest.kt)
+Capacity and reuse are keyed by `(sha256, size)`. For example, two asset IDs sharing the same missing 8 MiB file require 8 MiB and one pull. The completed batch still produces two asset receipts. With exactly 8 MiB available, the transfer can proceed. With less space, the client sends the required and available byte counts before preparing the mirror. Both clients pull up to six distinct contents at once. A free worker takes the next content without waiting for slower pulls, and the largest content starts first. For example, a 60 MiB track does not hold back the artwork pulled alongside it. A separate publisher sends asset receipts in staging order, so a pending MQTT acknowledgement does not pause pulls. A failed pull cancels the remaining work. Receipts already sent for staged assets stand, and the plan is neither activated nor completed. An asset receipt advances progress while the old snapshot can still be active. The completion receipt follows activation and cleanup, including for a plan with zero assets. [Coordinator](../../sharedLogic/src/commonMain/kotlin/me/misa198/airmedy/sync/LibrarySync.kt) · [Capacity and receipt examples](../../sharedLogic/src/commonTest/kotlin/me/misa198/airmedy/sync/LibrarySyncProtocolTest.kt)
 
 ### Map snapshot documents
 
@@ -78,13 +79,13 @@ Capacity and reuse are keyed by `(sha256, size)`. For example, two asset IDs sha
 
 ## Behavior
 
-Home and Library read the active mirror. For example, if the next scope contains only one album, the previous library remains browsable during the download. After activation, the library shows the new selection. If the current playback track falls outside the new scope, the client stops playback and clears the queue. A failed completion receipt can leave the new snapshot active locally while the Mac still shows an unfinished plan. [Android store](../../androidApp/src/main/kotlin/me/misa198/airmedy/sync/SyncDatabase.kt) · [Android completion handling](../../androidApp/src/main/kotlin/me/misa198/airmedy/sync/LibrarySyncService.kt) · [iOS app refresh](../../iosApp/iosApp/iOSApp.swift) · [iOS queue handling](../../iosApp/iosApp/Playback/PlaybackService.swift)
+Home and Library read the active mirror. For example, if the next scope contains only one album, the previous library remains browsable during the download. After activation, the library shows the new selection. If the current playback track falls outside the new scope, the client stops playback and clears the queue. If it survives, other removed tracks leave the queue and the preload refreshes. A failed completion receipt can leave the new snapshot active locally while the Mac still shows an unfinished plan. [Android store](../../androidApp/src/main/kotlin/me/misa198/airmedy/sync/SyncDatabase.kt) · [Android completion handling](../../androidApp/src/main/kotlin/me/misa198/airmedy/sync/LibrarySyncService.kt) · [iOS app refresh](../../iosApp/iosApp/iOSApp.swift) · [iOS queue handling](../../iosApp/iosApp/Playback/PlaybackService.swift)
 
 ## Android
 
-Reconciliation starts the `dataSync` foreground service while the app is visible. A partial wake lock keeps the CPU and MQTT session active during the wait for up to 10 minutes. The waiting service can take the plan without another Android foreground-service start. If Android refuses the waiting service start, keep the app visible with the screen on while the Mac prepares. [Service entry and waiting](../../androidApp/src/main/kotlin/me/misa198/airmedy/sync/LibrarySyncService.kt)
+Reconciliation starts the `dataSync` foreground service while the app is visible. A partial wake lock keeps the CPU and MQTT session active during the wait for up to 10 minutes. A transfer also holds a high-performance Wi-Fi lock, so Wi-Fi power save does not throttle pulls with the screen off. Both locks are released when the service work ends. The waiting service can take the plan without another Android foreground-service start. If Android refuses the waiting service start, keep the app visible with the screen on while the Mac prepares. [Service entry and waiting](../../androidApp/src/main/kotlin/me/misa198/airmedy/sync/LibrarySyncService.kt)
 
-The service borrows the app's MQTT session during transfer and releases it back to the app afterward. A session created by the service is disconnected at the end. The notification shows waiting and download progress. Service shutdown or an OS timeout cancels active work. Losing Local Network permission stops sync while preserving pairing and the active offline library. After successful completion, the service checks the current track against the new mirror. Room observers refresh Library and Home when the active data changes. [Foreground service](../../androidApp/src/main/kotlin/me/misa198/airmedy/sync/LibrarySyncService.kt) · [Permission handling](../../androidApp/src/main/kotlin/me/misa198/airmedy/MainActivity.kt) · [Room observers](../../androidApp/src/main/kotlin/me/misa198/airmedy/sync/SyncDatabase.kt)
+The service borrows the app's MQTT session during transfer and releases it back to the app afterward. A session created by the service is disconnected at the end. The notification shows waiting and download progress. Service shutdown or an OS timeout cancels active work. Losing Local Network permission stops sync while preserving pairing and the active offline library. Room observers refresh Library and Home when the active data changes. The playback service observes the same mirror, so activation or Unpair reconciles the queue and Now Playing even when the app is in the background. [Foreground service](../../androidApp/src/main/kotlin/me/misa198/airmedy/sync/LibrarySyncService.kt) · [Permission handling](../../androidApp/src/main/kotlin/me/misa198/airmedy/MainActivity.kt) · [Room observers](../../androidApp/src/main/kotlin/me/misa198/airmedy/sync/SyncDatabase.kt)
 
 ## iOS
 
@@ -111,8 +112,8 @@ See the desktop catalog for scope selection, MQTT topics and signatures, HTTP au
 
 ## Verification
 
-- Shared tests cover signed requests and abort notices, activation before the final receipt, deduplicated capacity, exact fit, and a batch that fails before activation. [LibrarySyncProtocolTest](../../sharedLogic/src/commonTest/kotlin/me/misa198/airmedy/sync/LibrarySyncProtocolTest.kt) · [SyncCompatibilityTest](../../sharedLogic/src/commonTest/kotlin/me/misa198/airmedy/sync/SyncCompatibilityTest.kt)
-- Android host tests cover the waiting service handoff, notification progress, MQTT ownership, storage volume, the removed-track rule, and cache path reuse. [LibrarySyncServiceTest](../../androidApp/src/test/kotlin/me/misa198/airmedy/sync/LibrarySyncServiceTest.kt) · [SyncAssetCacheTest](../../androidApp/src/test/kotlin/me/misa198/airmedy/sync/SyncAssetCacheTest.kt)
+- Shared tests cover signed requests and abort notices, activation before the final receipt, deduplicated capacity, and exact fit. They also cover largest-first pulls that do not wait for slower ones, pulls that continue while receipts are pending, and a failed pull that stops before activation. [LibrarySyncProtocolTest](../../sharedLogic/src/commonTest/kotlin/me/misa198/airmedy/sync/LibrarySyncProtocolTest.kt) · [SyncCompatibilityTest](../../sharedLogic/src/commonTest/kotlin/me/misa198/airmedy/sync/SyncCompatibilityTest.kt)
+- Android host tests cover the waiting service handoff, notification progress, MQTT ownership, storage volume, and cache path reuse. Shared queue tests cover the removed-track rule. [LibrarySyncServiceTest](../../androidApp/src/test/kotlin/me/misa198/airmedy/sync/LibrarySyncServiceTest.kt) · [SyncAssetCacheTest](../../androidApp/src/test/kotlin/me/misa198/airmedy/sync/SyncAssetCacheTest.kt)
 - iOS tests cover continued-processing submission, late launch, expiration, and superseded transfers. [LibrarySyncContinuationTests](../../iosApp/iosAppTests/LibrarySyncContinuationTests.swift)
 - iOS tests exercise active-snapshot playback and Mood Radio, mirror migration, playlist projection at activation, and lyrics for active tracks. [LibraryPlaybackTests](../../iosApp/iosAppTests/LibraryPlaybackTests.swift) · [LyricsPlaybackTests](../../iosApp/iosAppTests/LyricsPlaybackTests.swift)
 - For a runtime sync change, verify with a supported Mac and each affected mobile client on the LAN. Narrow the scope while a track is playing, interrupt a transfer before activation, retry with cached content, and check both local offline playback and the Mac's terminal status. Exercise a storage shortfall and background execution on the affected platform. [Verification guide](../../../.agents/skills/airmedy-verify/references/VERIFICATION.md)

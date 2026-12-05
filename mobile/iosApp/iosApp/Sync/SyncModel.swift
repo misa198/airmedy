@@ -463,7 +463,7 @@ final class SyncModel {
                 }
             },
             capacity: SyncCapacity { store.availableBytes() },
-            assetParallelism: Int32(min(4, max(2, ProcessInfo.processInfo.activeProcessorCount / 2))))
+            assetParallelism: Int32(syncDownloadParallelism))
         defer { libraryRevision += 1 }
         do {
             let result = try await coordinator.handle(payload: payload, desktop: desktop)

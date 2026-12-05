@@ -9,6 +9,7 @@ import androidx.annotation.MainThread
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.net.wifi.WifiManager
 import android.os.IBinder
 import android.os.PowerManager
 import android.os.storage.StorageManager
@@ -39,7 +40,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 import me.misa198.airmedy.MainActivity
 import me.misa198.airmedy.R
 import me.misa198.airmedy.hasLocalNetworkAccess
-import me.misa198.airmedy.player.PlaybackService
 import me.misa198.airmedy.pairing.HiveMqSyncSession
 import me.misa198.airmedy.pairing.PairingEndpoint
 import me.misa198.airmedy.pairing.PairingPreferences
@@ -177,6 +177,7 @@ class LibrarySyncService : Service() {
     private var syncJob: Job? = null
     @Volatile private var session: SyncSession? = null
     private var wakeLock: PowerManager.WakeLock? = null
+    private var wifiLock: WifiManager.WifiLock? = null
     @Volatile private var foregroundNotification: Notification? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -218,6 +219,7 @@ class LibrarySyncService : Service() {
         AndroidSyncRuntime.waitingService = null
         AndroidSyncRuntime.stopAwaitingPlan()
         holdWakeLock(SyncWakeLockTimeoutMs)
+        holdWifiLock()
         val previous = syncJob
         previous?.cancel()
         syncJob = scope.launch {
@@ -338,11 +340,10 @@ class LibrarySyncService : Service() {
                     val percent = syncProgressPercent(completed, total)
                     updateProgressNotification(getString(R.string.sync_notification_progress, percent), percent)
                 },
-                assetParallelism = syncDownloadParallelism(Runtime.getRuntime().availableProcessors()),
+                assetParallelism = SyncDownloadParallelism,
             )
             when (val result = coordinator.handle(payload, desktop)) {
                 is LibrarySyncResult.Completed -> {
-                    clearPlaybackIfCurrentTrackWasRemoved()
                     Log.i(LogTag, "Library sync completed successfully! Plan ID=${result.planId}")
                     preferences.markSyncCompleted(System.currentTimeMillis())
                     AndroidSyncRuntime.completed(result.planId)
@@ -374,14 +375,6 @@ class LibrarySyncService : Service() {
         val notification = notification(text, indeterminate = percent == null, progressPercent = percent, ongoing = true)
         foregroundNotification = notification
         getSystemService(NotificationManager::class.java).notify(NotificationId, notification)
-    }
-
-    private suspend fun clearPlaybackIfCurrentTrackWasRemoved() {
-        val currentTrackId = PlaybackService.queueState.value.currentTrackId
-        val syncedTrackIds = AndroidSyncRuntime.syncStore().tracks.first().map { it.id }.toSet()
-        if (clearPlaybackForRemovedTrack(currentTrackId, syncedTrackIds)) {
-            startForegroundService(PlaybackService.intent(applicationContext, PlaybackService.ActionClearQueue))
-        }
     }
 
     private fun notifyTerminal(text: String) {
@@ -428,8 +421,22 @@ class LibrarySyncService : Service() {
         lock.acquire(timeoutMs)
     }
 
+    /**
+     * Keeps the Wi-Fi radio out of power save during a transfer; with the screen off, power save
+     * otherwise throttles the LAN pulls. Released with the wake lock.
+     */
+    @Suppress("DEPRECATION") // HIGH_PERF is the mode that applies with the screen off.
+    private fun holdWifiLock() {
+        val lock = wifiLock ?: applicationContext.getSystemService(WifiManager::class.java)
+            ?.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, WifiLockTag)
+            ?.apply { setReferenceCounted(false) }
+            ?.also { wifiLock = it }
+        lock?.takeUnless { it.isHeld }?.acquire()
+    }
+
     private fun releaseWakeLock() {
         wakeLock?.takeIf { it.isHeld }?.release()
+        wifiLock?.takeIf { it.isHeld }?.release()
     }
 
     companion object {
@@ -441,6 +448,7 @@ class LibrarySyncService : Service() {
         /** Upper bound only; the lock is released when the transfer ends. */
         private const val SyncWakeLockTimeoutMs = 6 * 60 * 60 * 1000L
         private const val WakeLockTag = "Airmedy:LibrarySync"
+        private const val WifiLockTag = "Airmedy:LibrarySyncWifi"
         private const val ChannelId = "library-sync"
         private const val NotificationId = 2101
         private const val LogTag = "AirmedyLibrarySync"
@@ -485,7 +493,5 @@ internal fun syncNotificationProgress(percent: Int?, indeterminate: Boolean): Sy
     else -> SyncNotificationProgress(max = 0, current = 0, indeterminate = false)
 }
 
-internal fun syncDownloadParallelism(availableProcessors: Int): Int = (availableProcessors / 2).coerceIn(2, 4)
-
-internal fun clearPlaybackForRemovedTrack(currentTrackId: String?, syncedTrackIds: Set<String>) =
-    currentTrackId != null && currentTrackId !in syncedTrackIds
+/** Pulls wait on the LAN and storage, not the CPU; the desktop accepts up to 32 connections. */
+internal const val SyncDownloadParallelism = 6

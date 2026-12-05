@@ -1,10 +1,10 @@
 package me.misa198.airmedy.sync
 
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.SerialName
@@ -240,25 +240,7 @@ class LibrarySyncCoordinator(
 
         try {
             store.prepare(request, manifest)
-            val assets = manifest.assets.orEmpty()
-            progress.report(0, assets.size)
-            var completed = 0
-            groups.chunked(assetParallelism).forEach { batch ->
-                coroutineScope {
-                    batch.map { group -> async {
-                        if (group.any { !store.isAssetCommitted(request.planId, it) }) {
-                            val pulled = puller.asset(request, group.first())
-                            group.forEach { store.stageAsset(request.planId, it, pulled) }
-                        }
-                        group
-                    } }.awaitAll()
-                }
-                batch.forEach { group -> group.forEach { asset ->
-                    publishReceipt(request.planId, mobile, asset.id, complete = false)
-                    completed += 1
-                    progress.report(completed, assets.size)
-                } }
-            }
+            transferAssets(request, mobile, groups, total = manifest.assets.orEmpty().size)
             store.activate(request.planId)
             store.finalize(request.planId)
             publishReceipt(request.planId, mobile, assetId = "", complete = true)
@@ -270,6 +252,48 @@ class LibrarySyncCoordinator(
             if (error is kotlinx.coroutines.CancellationException) throw error
             LibrarySyncResult.Failed(LibrarySyncFailure.Transport(error.message ?: "Sync failed"))
         }
+    }
+
+    /**
+     * Pulls distinct content through [assetParallelism] workers, largest first so a long file
+     * does not trail the transfer, while a single publisher signs and sends asset receipts in
+     * staging order. A worker never waits for another worker or for MQTT acknowledgements.
+     * The call returns after every receipt is published; a failure cancels the remaining work.
+     */
+    private suspend fun transferAssets(
+        request: LibrarySyncRequest,
+        mobile: MobileIdentity,
+        groups: Collection<List<LibrarySyncAsset>>,
+        total: Int,
+    ) = coroutineScope {
+        progress.report(0, total)
+        val pending = Channel<List<LibrarySyncAsset>>(Channel.UNLIMITED)
+        groups.sortedByDescending { it.first().size }.forEach { pending.trySend(it) }
+        pending.close()
+        val staged = Channel<List<LibrarySyncAsset>>(Channel.UNLIMITED)
+        val publisher = launch {
+            var completed = 0
+            for (group in staged) group.forEach { asset ->
+                publishReceipt(request.planId, mobile, asset.id, complete = false)
+                completed += 1
+                progress.report(completed, total)
+            }
+        }
+        coroutineScope {
+            repeat(minOf(assetParallelism, groups.size)) {
+                launch {
+                    for (group in pending) {
+                        if (group.any { !store.isAssetCommitted(request.planId, it) }) {
+                            val pulled = puller.asset(request, group.first())
+                            group.forEach { store.stageAsset(request.planId, it, pulled) }
+                        }
+                        staged.send(group)
+                    }
+                }
+            }
+        }
+        staged.close()
+        publisher.join()
     }
 
     private suspend fun publishReceipt(

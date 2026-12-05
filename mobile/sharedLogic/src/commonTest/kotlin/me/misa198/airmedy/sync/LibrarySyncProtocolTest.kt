@@ -4,6 +4,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.test.currentTime
 import kotlinx.serialization.json.buildJsonObject
 import me.misa198.airmedy.pairing.MobileIdentity
 import me.misa198.airmedy.pairing.PairingIdentityProvider
@@ -183,6 +184,109 @@ class LibrarySyncProtocolTest {
         assertEquals(false, activated)
         assertEquals(emptyList(), receipts)
     }
+
+    @Test
+    fun largeAssetDoesNotHoldBackSmallerPullsAndStartsFirst() = kotlinx.coroutines.test.runTest {
+        val small = (1..4).map { LibrarySyncAsset("artwork:$it", "artwork", "$it".repeat(64), 1) }
+        val large = LibrarySyncAsset("audio:large", "audio", "9".repeat(64), 100)
+        val started = mutableListOf<String>()
+        val finished = mutableListOf<String>()
+        val harness = transferHarness(small + large, parallelism = 2) { asset ->
+            started += asset.id
+            delay(if (asset == large) 100 else 10)
+            finished += asset.id
+        }
+
+        assertIs<LibrarySyncResult.Completed>(harness.handle())
+        assertEquals("audio:large", started.first())
+        assertEquals(small.map(LibrarySyncAsset::id) + "audio:large", finished)
+        assertEquals(100, currentTime)
+        assertEquals((small + large).map(LibrarySyncAsset::id).toSet(), harness.assetReceipts().toSet())
+        assertEquals(true, harness.receipts.last().complete)
+    }
+
+    @Test
+    fun pendingReceiptPublicationDoesNotBlockPulls() = kotlinx.coroutines.test.runTest {
+        val assets = (1..3).map { LibrarySyncAsset("audio:$it", "audio", "$it".repeat(64), 1) }
+        val allPulled = kotlinx.coroutines.CompletableDeferred<Unit>()
+        var pulls = 0
+        val harness = transferHarness(
+            assets, parallelism = 1,
+            beforeReceipt = { receipt -> if (!receipt.complete) allPulled.await() },
+        ) {
+            delay(1)
+            if (++pulls == assets.size) allPulled.complete(Unit)
+        }
+
+        assertIs<LibrarySyncResult.Completed>(harness.handle())
+        assertEquals(assets.map(LibrarySyncAsset::id), harness.assetReceipts())
+        assertEquals(true, harness.receipts.last().complete)
+        assertEquals(true, harness.activated)
+    }
+
+    @Test
+    fun failedPullAfterEarlierReceiptsDoesNotActivateOrComplete() = kotlinx.coroutines.test.runTest {
+        val assets = listOf(
+            LibrarySyncAsset("audio:one", "audio", "1".repeat(64), 2),
+            LibrarySyncAsset("audio:two", "audio", "2".repeat(64), 1),
+        )
+        val harness = transferHarness(assets, parallelism = 1) { asset ->
+            delay(1)
+            if (asset.id == "audio:two") throw LibrarySyncPullException(LibrarySyncFailure.Transport("offline"))
+        }
+
+        val failure = assertIs<LibrarySyncResult.Failed>(harness.handle()).failure
+        assertIs<LibrarySyncFailure.Transport>(failure)
+        assertEquals(false, harness.activated)
+        assertEquals(listOf("audio:one"), harness.assetReceipts())
+        assertEquals(false, harness.receipts.any(LibrarySyncReceipt::complete))
+    }
+
+    private inner class TransferHarness(
+        assets: List<LibrarySyncAsset>,
+        parallelism: Int,
+        beforeReceipt: suspend (LibrarySyncReceipt) -> Unit,
+        pull: suspend (LibrarySyncAsset) -> Unit,
+    ) {
+        val receipts = mutableListOf<LibrarySyncReceipt>()
+        var activated = false
+        private val manifest = LibrarySyncManifest(1, "plan", "b".repeat(64), buildJsonObject { }, emptyList(), emptyList(), buildJsonObject { }, buildJsonObject { }, assets)
+        private val coordinator = LibrarySyncCoordinator(
+            identityProvider = FakeIdentity,
+            clock = LibrarySyncClock { 42 },
+            puller = object : LibrarySyncPuller {
+                override suspend fun manifest(request: LibrarySyncRequest) = PulledManifest(LibrarySyncProtocol.json.encodeToString(LibrarySyncManifest.serializer(), manifest), "a".repeat(64))
+                override suspend fun asset(request: LibrarySyncRequest, asset: LibrarySyncAsset): PulledAsset {
+                    pull(asset)
+                    return PulledAsset("library-sync/assets/${asset.sha256}", asset.sha256, asset.size)
+                }
+            },
+            store = object : LibrarySyncStore {
+                override suspend fun prepare(request: LibrarySyncRequest, manifest: LibrarySyncManifest) = Unit
+                override suspend fun isAssetCommitted(planId: String, asset: LibrarySyncAsset) = false
+                override suspend fun stageAsset(planId: String, asset: LibrarySyncAsset, pulled: PulledAsset) = Unit
+                override suspend fun activate(planId: String): List<String> { activated = true; return emptyList() }
+                override suspend fun finalize(planId: String) = Unit
+                override suspend fun discard(planId: String) = Unit
+            },
+            receipts = LibrarySyncReceiptPublisher { payload ->
+                val receipt = LibrarySyncProtocol.json.decodeFromString(LibrarySyncReceipt.serializer(), payload)
+                beforeReceipt(receipt)
+                receipts += receipt
+            },
+            assetParallelism = parallelism,
+        )
+
+        fun assetReceipts() = receipts.filterNot(LibrarySyncReceipt::complete).map(LibrarySyncReceipt::assetId)
+        suspend fun handle() = coordinator.handle(requestPayload(), PairedDesktop("desktop", "Desktop", ByteArray(32)))
+    }
+
+    private fun transferHarness(
+        assets: List<LibrarySyncAsset>,
+        parallelism: Int,
+        beforeReceipt: suspend (LibrarySyncReceipt) -> Unit = {},
+        pull: suspend (LibrarySyncAsset) -> Unit,
+    ) = TransferHarness(assets, parallelism, beforeReceipt, pull)
 
     @Test
     fun storagePreflightDeduplicatesContentAndSkipsCachedAssets() = kotlinx.coroutines.test.runTest {

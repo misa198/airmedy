@@ -126,7 +126,7 @@ On startup, the playback services recover listening history alongside transport 
 
 ## Desktop interop
 
-The Mac supplies track IDs, asset references, and available analysis through library sync. Mobile resolves assets against its own mirror and retains its own playback session. If a new scope removes the current track, both clients stop and clear the queue. When the current ID survives, iOS also removes other unavailable IDs immediately and refreshes the preload. Android filters the saved queue against the mirror at restoration. [Mobile library activation](../library-sync/README.md) · [Desktop sync contract](../../../catalog/mobile-sync/README.md)
+The Mac supplies track IDs, asset references, and available analysis through library sync. Mobile resolves assets against its own mirror and retains its own playback session. If a new scope removes the current track, both clients stop and clear the queue. When the current ID survives, both clients remove other unavailable IDs immediately and refresh the preload. Unpair empties the mirror and so clears the queue and Now Playing. Android's playback service observes the active mirror while it runs and applies the shared `PlaybackQueue.retainAvailable` rule. A session saved while the service was stopped is filtered at restoration. [Android playback service](../../androidApp/src/main/kotlin/me/misa198/airmedy/player/PlaybackService.kt) · [Shared queue](../../sharedLogic/src/commonMain/kotlin/me/misa198/airmedy/player/PlaybackQueue.kt) [Mobile library activation](../library-sync/README.md) · [Desktop sync contract](../../../catalog/mobile-sync/README.md)
 
 ## Invariants
 

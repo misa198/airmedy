@@ -162,4 +162,59 @@ class PlaybackQueueTest {
         assertEquals(QueueTransition.Stop, queue.clear())
         assertEquals(PlaybackQueueSnapshot(), queue.snapshot())
     }
+
+    @Test
+    fun `retain available drops removed upcoming and history entries and keeps current`() {
+        val queue = PlaybackQueue()
+        queue.play(PlaybackRequest(listOf("gone-before", "kept-before", "current", "gone-after", "kept-after"), 2))
+        queue.setRepeatMode(RepeatMode.All)
+
+        assertEquals(QueueTransition.Unchanged, queue.retainAvailable(setOf("kept-before", "current", "kept-after")))
+        val snapshot = queue.snapshot()
+        assertEquals(listOf("kept-before", "current", "kept-after"), snapshot.originalTrackIds)
+        assertEquals(listOf("kept-before", "current", "kept-after"), snapshot.activeTrackIds)
+        assertEquals("current", snapshot.currentTrackId)
+        assertEquals(RepeatMode.All, snapshot.repeatMode)
+        assertEquals("kept-after", queue.peekNext())
+    }
+
+    @Test
+    fun `retain available keeps shuffled order of surviving entries`() {
+        val queue = PlaybackQueue()
+        queue.restore(PlaybackQueueSnapshot(listOf("a", "b", "c", "d"), listOf("c", "a", "d", "b"), currentIndex = 1, shuffle = true))
+
+        queue.retainAvailable(setOf("a", "b", "c"))
+        assertEquals(listOf("a", "b", "c"), queue.snapshot().originalTrackIds)
+        assertEquals(listOf("c", "a", "b"), queue.snapshot().activeTrackIds)
+        assertEquals("a", queue.snapshot().currentTrackId)
+        assertEquals(true, queue.snapshot().shuffle)
+    }
+
+    @Test
+    fun `retain available clears the queue when the current entry is removed`() {
+        val queue = PlaybackQueue()
+        queue.play(PlaybackRequest(listOf("kept", "current"), 1))
+
+        assertEquals(QueueTransition.Stop, queue.retainAvailable(setOf("kept")))
+        assertEquals(PlaybackQueueSnapshot(), queue.snapshot())
+    }
+
+    @Test
+    fun `retain available clears the queue when the library is emptied`() {
+        val queue = PlaybackQueue()
+        queue.play(PlaybackRequest(listOf("one", "two"), 0))
+
+        assertEquals(QueueTransition.Stop, queue.retainAvailable(emptySet()))
+        assertEquals(PlaybackQueueSnapshot(), queue.snapshot())
+    }
+
+    @Test
+    fun `retain available leaves a fully available queue untouched`() {
+        val queue = PlaybackQueue()
+        queue.play(PlaybackRequest(listOf("one", "two"), 1))
+        val before = queue.snapshot()
+
+        assertEquals(QueueTransition.Unchanged, queue.retainAvailable(setOf("one", "two", "other")))
+        assertEquals(before, queue.snapshot())
+    }
 }

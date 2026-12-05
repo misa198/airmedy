@@ -37,7 +37,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.channels.Channel
@@ -217,6 +219,15 @@ class PlaybackService : Service() {
                 restored.complete(Unit)
             }
         }
+        // Sync activation and Unpair replace the mirror while the service runs. Restoration
+        // filters a saved session; this keeps the live queue and Now Playing in step.
+        scope.launch {
+            restored.await()
+            AndroidSyncRuntime.syncStore().tracks
+                .map { tracks -> tracks.mapTo(HashSet()) { it.id } }
+                .distinctUntilChanged()
+                .collect { reconcileWithLibrary() }
+        }
         scope.launch {
             while (true) {
                 delay(200)
@@ -368,6 +379,29 @@ class PlaybackService : Service() {
             }
             publishQueue()
         }
+    }
+
+    /** Removes queue entries whose track or audio file left the active mirror. */
+    private suspend fun reconcileWithLibrary() = commandMutex.withLock {
+        consumeNativeTransition()
+        val before = queue.snapshot()
+        if (before.originalTrackIds.isEmpty()) return@withLock
+        val available = AndroidPlaybackRuntime.availableTrackIds(before.originalTrackIds)
+        val transition = queue.retainAvailable(available)
+        if (queue.snapshot() == before) return@withLock
+        Log.d(PlaybackLogTag, "Removed unavailable queue entries removed=${before.originalTrackIds.size - queue.snapshot().originalTrackIds.size} transition=$transition")
+        if (transition == QueueTransition.Stop) {
+            stopMoodRadio()
+            handleTransition(transition)
+        } else {
+            // The preloaded successor or the incoming side of a fade may be a removed track.
+            if (decoder?.isCrossfading() == true) {
+                clearArtworkCrossfade()
+                decoder?.snapCrossfade()
+            }
+            preloadNext()
+        }
+        publishQueue()
     }
 
     private suspend fun startMoodRadio(seedId: String) {
