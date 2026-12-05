@@ -193,7 +193,7 @@ private struct SyncProgressRow: View {
                 if total > 0 {
                     ProgressView(value: Double(completed), total: Double(total))
                         .tint(colors.primary)
-                    Text("\(completed) / \(total)")
+                    Text(Double(completed) / Double(total), format: .percent.precision(.fractionLength(0)))
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(colors.textMuted)
                 } else {

@@ -26,9 +26,14 @@
 	</array>
 	<key>NSCameraUsageDescription</key>
 	<string>Airmedy uses the camera to scan the pairing QR code shown in Airmedy Desktop.</string>
+	<key>BGTaskSchedulerPermittedIdentifiers</key>
+	<array>
+		<string>$(PRODUCT_BUNDLE_IDENTIFIER).librarysync.*</string>
+	</array>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>
+		<string>processing</string>
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Airmedy finds, pairs with, and syncs your library from Airmedy Desktop on your local network.</string>

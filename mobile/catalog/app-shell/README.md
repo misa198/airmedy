@@ -7,7 +7,7 @@ The app shell owns the four root destinations, their navigation histories, and t
 | Contract | Shared | Android | iOS |
 | --- | --- | --- | --- |
 | Root navigation | Home, Insight, Library, Settings | Compose stacks and floating glass navigation | SwiftUI `TabView` and one `NavigationStack` per tab |
-| Page chrome | Each shell reserves space for persistent controls | `StackPageLayout`, shared header, compact navigation with mini player | Pinned root headers, native Library navigation bar, tab bar accessory |
+| Page chrome | Each shell reserves space for persistent controls | `StackPageLayout`, shared header, compact navigation with mini player | Pinned root headers, native navigation bar on pushed pages, tab bar accessory |
 | Appearance | System, Light, Dark, OLED, rose accent | `AirmedyColors`, DataStore, app-level Reduce Transparency | `AirmedyColors`, UserDefaults, native materials |
 | Player presentation | Fullscreen presentation preserves page history | Shell overlay | Fullscreen cover |
 
@@ -61,7 +61,7 @@ Use resource-backed labels, `MaterialSymbol` with the bundled Material Symbols R
 
 `AppShellView` uses the native Liquid Glass tab bar, which minimizes on scroll down. Its bottom accessory hosts the mini player. Opening the fullscreen player presents a cover, so dismissing it returns the listener to the same page. Tabs expose identifiers such as `tab.library` for UI automation. [AppShellView](../../iosApp/iosApp/App/AppShellView.swift)
 
-Home, Insight, and Settings use `rootTabHeader` with a pinned large title and a top safe-area inset. At the top of the list it uses the theme background. When content scrolls underneath, the surface changes to thin material with a divider. Library uses the system navigation bar with an inline-large title at its root. Pushed pages use the system bar with its native navigation affordances. [RootTabHeader](../../iosApp/iosApp/Navigation/RootTabHeader.swift) · [HomeView](../../iosApp/iosApp/Features/Home/HomeView.swift) · [InsightView](../../iosApp/iosApp/Features/Insight/InsightView.swift) · [SettingsView](../../iosApp/iosApp/Features/Settings/SettingsView.swift) · [LibraryView](../../iosApp/iosApp/Features/Library/LibraryView.swift)
+Home, Insight, Library, and Settings use `rootTabHeader` with a pinned large title and a top safe-area inset. At the top of the list it uses the theme background. When content scrolls underneath, the surface changes to thin material with a divider. Pushed pages use the system bar with its native navigation affordances. [RootTabHeader](../../iosApp/iosApp/Navigation/RootTabHeader.swift) · [HomeView](../../iosApp/iosApp/Features/Home/HomeView.swift) · [InsightView](../../iosApp/iosApp/Features/Insight/InsightView.swift) · [SettingsView](../../iosApp/iosApp/Features/Settings/SettingsView.swift) · [LibraryView](../../iosApp/iosApp/Features/Library/LibraryView.swift)
 
 Use a native `Menu` with an inline `Picker` and `Button` actions for toolbar sort, filter, and view options. On iOS 26 this preserves immediate outside-tap dismissal during the glass transition. Tracks uses this pattern for Sort By and the direction toggle. [LibraryTracksView](../../iosApp/iosApp/Features/Library/LibraryTracksView.swift) · [LibrarySortMenu](../../iosApp/iosApp/Features/Library/LibraryControls.swift) · [Mobile UI guidance](../../AGENTS.md#ios-swiftui-controls)
 

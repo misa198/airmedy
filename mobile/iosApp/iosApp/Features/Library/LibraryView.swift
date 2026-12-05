@@ -26,9 +26,7 @@ struct LibraryView: View {
             }
         }
         .background(colors.background)
-        // Keep the system bar visible across the stack so it can animate its items in place.
-        .navigationTitle(Text(AppTab.library.title))
-        .toolbarTitleDisplayMode(.inlineLarge)
+        .rootTabHeader(.library)
         .navigationDestination(for: LibraryRoute.self) { route in
             switch route {
             case .artists: LibraryEntitiesView(kind: .artists)

@@ -39,10 +39,9 @@ open page in every other stack. Stack changes within a destination use the
 standard page transition; switching destination stacks changes the title and
 content together while the floating navigation remains in place.
 
-On iOS, Home, Insight, and Settings have pinned large-title headers that blur
-the content scrolling underneath. The Library stack uses the system navigation
-bar throughout, with a pinned large title at its root. Pushed pages use the
-system navigation bar.
+On iOS, Home, Insight, Library, and Settings have pinned large-title headers
+that blur the content scrolling underneath. Pushed pages use the system
+navigation bar.
 
 The iOS Home tab shows Keep listening, Most played, and You seem to have
 forgotten in horizontally scrolling track grids.

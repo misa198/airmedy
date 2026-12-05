@@ -60,6 +60,9 @@ final class SyncModel {
     @ObservationIgnored private var reconciliationTask: Task<Void, Never>?
     @ObservationIgnored private var planWaitTask: Task<Void, Never>?
     @ObservationIgnored private var backgroundTask: UIBackgroundTaskIdentifier = .invalid
+    @ObservationIgnored private let continuation: LibrarySyncContinuation
+    @ObservationIgnored private var syncToken: LibrarySyncContinuation.Token?
+    @ObservationIgnored private var syncStoppedInBackground = false
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
 
     static let reconnectDebounce: Duration = .milliseconds(750)
@@ -74,8 +77,10 @@ final class SyncModel {
                   store: SyncModel.openStore())
     }
 
-    init(identity: PairingIdentityStore, session: SyncSession, discovery: TrustedDesktopDiscovery, store: IOSLibrarySyncStore?) {
+    init(identity: PairingIdentityStore, session: SyncSession, discovery: TrustedDesktopDiscovery, store: IOSLibrarySyncStore?,
+         continuation: LibrarySyncContinuation? = nil) {
         self.identity = identity
+        self.continuation = continuation ?? LibrarySyncContinuation()
         self.session = session
         self.discovery = discovery
         self.store = store
@@ -405,14 +410,29 @@ final class SyncModel {
         stopAwaitingPlan()
         stopDiscovery()
         holdChanged()
+        // Continued processing keeps the transfer alive after the screen locks or the app is left.
+        let token = continuation.begin(appActive: UIApplication.shared.applicationState != .background)
+        syncToken = token
+        syncStoppedInBackground = false
         syncTask = Task {
-            await runLibrarySync(payload: payload, endpoint: endpoint, store: store)
+            await runLibrarySync(payload: payload, endpoint: endpoint, store: store, token: token)
+            continuation.end(token, success: isCompleted(librarySync))
+            if syncToken == token { syncToken = nil }
             holdChanged()
             requestReconnect()
         }
     }
 
-    private func runLibrarySync(payload: String, endpoint: PairingEndpoint, store: IOSLibrarySyncStore) async {
+    /// iOS or the user stopped the continued task: cancel the transfer so it ends as interrupted
+    /// instead of freezing mid-request when the app is suspended.
+    private func continuationExpired(_ token: LibrarySyncContinuation.Token) {
+        guard syncToken == token, librarySync.isRunning else { return }
+        syncStoppedInBackground = true
+        syncTask?.cancel()
+    }
+
+    private func runLibrarySync(payload: String, endpoint: PairingEndpoint, store: IOSLibrarySyncStore,
+                                token: LibrarySyncContinuation.Token) async {
         guard let desktop = bindings.currentDesktop, let mobileID = try? identity.mobileID() else {
             librarySync = .failed(message: "No paired desktop")
             return
@@ -437,8 +457,9 @@ final class SyncModel {
             receipts: MQTTPayloadPublisher { payload in try await session.publish(topic: receiptTopic, payload: payload) },
             progress: SyncProgressReporter { [weak self] completed, total in
                 Task { @MainActor in
-                    guard let self, self.librarySync.isRunning else { return }
+                    guard let self, self.librarySync.isRunning, self.syncToken == token else { return }
                     self.librarySync = .running(completed: completed, total: total)
+                    self.continuation.report(token, completed: completed, total: total)
                 }
             },
             capacity: SyncCapacity { store.availableBytes() },
@@ -461,6 +482,13 @@ final class SyncModel {
         } catch {
             librarySync = .failed(message: error.localizedDescription)
         }
+        if syncStoppedInBackground, syncToken == token, !isCompleted(librarySync) {
+            librarySync = .failed(message: "Library sync was stopped in the background")
+        }
+    }
+
+    private func isCompleted(_ state: LibrarySyncState) -> Bool {
+        if case .completed = state { true } else { false }
     }
 
     // MARK: Playlist reconciliation
@@ -545,6 +573,7 @@ final class SyncModel {
     // MARK: Wiring
 
     private func wire() {
+        continuation.onExpire = { [weak self] token in self?.continuationExpired(token) }
         session.onSyncRequest = { [weak self] payload in self?.startLibrarySync(payload) }
         session.onPlaylistReconciliationRequest = { [weak self] payload in self?.handleReconciliation(payload) }
         session.onSyncAbort = { [weak self] payload in self?.handleAbort(payload) }
