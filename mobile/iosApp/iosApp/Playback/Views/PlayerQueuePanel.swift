@@ -16,6 +16,13 @@ struct PlayerQueueDragGeometry {
         return min(max((below - above) / edge, -1), 1) * 520
     }
 
+    /// Whether a drag has moved far enough from where the row was lifted to autoscroll. A row held
+    /// near the panel's lower edge starts in the scroll zone, and the panel growing as the controls
+    /// collapse would otherwise scroll the list before the finger moves.
+    static func armsAutoscroll(touchY: CGFloat, liftY: CGFloat) -> Bool {
+        abs(touchY - liftY) >= 12
+    }
+
     /// The table's height and bottom inset inside a viewport `visible` tall. The table is at
     /// least the player's `stable` height; the inset ends the scroll range where the panel at its
     /// `resting` height ends, which a reorder keeps while the panel grows.
@@ -228,8 +235,20 @@ struct PlayerQueuePanel: UIViewRepresentable {
             let source: IndexPath
             let preview: UIView
             let grabOffset: CGFloat
+            let liftY: CGFloat
             var destination: IndexPath
-            var touchY: CGFloat
+            var touchY: CGFloat {
+                didSet {
+                    if !autoscrollArmed {
+                        autoscrollArmed = PlayerQueueDragGeometry.armsAutoscroll(touchY: touchY, liftY: liftY)
+                    }
+                }
+            }
+            var autoscrollArmed = false
+
+            func scrollSpeed(height: CGFloat) -> CGFloat {
+                autoscrollArmed ? PlayerQueueDragGeometry.scrollSpeed(touchY: touchY, height: height) : 0
+            }
 
             var trackID: String { originalOrder[source.row] }
         }
@@ -441,7 +460,7 @@ struct PlayerQueuePanel: UIViewRepresentable {
                 drag?.touchY = point.y
             case .ended:
                 drag?.touchY = point.y
-                let speed = PlayerQueueDragGeometry.scrollSpeed(touchY: point.y, height: viewport.bounds.height)
+                let speed = drag?.scrollSpeed(height: viewport.bounds.height) ?? 0
                 updateDrag(in: table, scrollSpeed: speed)
                 finishReorder(in: table, commit: true)
             case .cancelled, .failed:
@@ -461,7 +480,8 @@ struct PlayerQueuePanel: UIViewRepresentable {
             cell.contentView.alpha = 0
 
             drag = Drag(originalOrder: trackIDs, source: source, preview: preview,
-                        grabOffset: point.y - preview.frame.minY, destination: source, touchY: point.y)
+                        grabOffset: point.y - preview.frame.minY, liftY: point.y, destination: source,
+                        touchY: point.y)
             dragTable = table
             let link = CADisplayLink(target: self, selector: #selector(scrollDrag(_:)))
             link.add(to: .main, forMode: .common)
@@ -472,8 +492,7 @@ struct PlayerQueuePanel: UIViewRepresentable {
 
         @objc private func scrollDrag(_ link: CADisplayLink) {
             guard let table = dragTable, let drag else { return }
-            let speed = PlayerQueueDragGeometry.scrollSpeed(touchY: drag.touchY,
-                                                            height: table.superview?.bounds.height ?? table.bounds.height)
+            let speed = drag.scrollSpeed(height: table.superview?.bounds.height ?? table.bounds.height)
             if speed != 0 {
                 // The bottom inset hides the table's part below the panel at rest.
                 let bottom = max(0, table.contentSize.height + table.contentInset.bottom - table.bounds.height)
