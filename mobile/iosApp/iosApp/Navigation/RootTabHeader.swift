@@ -10,6 +10,10 @@ extension View {
     }
 }
 
+/// Places a root tab's large title inside the navigation bar rather than
+/// hiding the bar. The bar stays on screen across pushes and pops, so the
+/// pushed screen's back and trailing buttons cross-fade in place instead of
+/// sliding away with the outgoing view.
 private struct RootTabHeader<Title: View>: ViewModifier {
     let title: Title
     @Environment(\.airmedyColors) private var colors
@@ -23,30 +27,22 @@ private struct RootTabHeader<Title: View>: ViewModifier {
             } action: { _, isScrolled in
                 self.isScrolled = isScrolled
             }
-            .safeAreaInset(edge: .top, spacing: 0) {
-                title
-                    .font(.largeTitle.bold())
-                    .foregroundStyle(colors.textMain)
-                    .accessibilityAddTraits(.isHeader)
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 8)
-                    .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
-                    .background {
-                        if isScrolled {
-                            Rectangle()
-                                .fill(.thinMaterial)
-                                .ignoresSafeArea(edges: .top)
-                        } else {
-                            colors.background.ignoresSafeArea(edges: .top)
-                        }
-                    }
-                    .overlay(alignment: .bottom) {
-                        if isScrolled {
-                            Divider()
-                        }
-                    }
-                    .animation(.easeInOut(duration: 0.2), value: isScrolled)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    title
+                        .font(.largeTitle.bold())
+                        .foregroundStyle(colors.textMain)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                        .accessibilityAddTraits(.isHeader)
+                        .padding(.leading, 4)
+                        .fixedSize(horizontal: true, vertical: false)
+                }
+                .sharedBackgroundVisibility(.hidden)
             }
-            .toolbarVisibility(.hidden, for: .navigationBar)
+            .toolbarBackground(isScrolled ? AnyShapeStyle(.thinMaterial) : AnyShapeStyle(colors.background), for: .navigationBar)
+            .toolbarBackgroundVisibility(.visible, for: .navigationBar)
+            .animation(.easeInOut(duration: 0.2), value: isScrolled)
     }
 }
