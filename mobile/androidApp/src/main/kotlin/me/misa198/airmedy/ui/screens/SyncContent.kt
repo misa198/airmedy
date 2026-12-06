@@ -143,7 +143,6 @@ internal fun SyncContent(
                 ActionListItem(
                     labelRes = R.string.sync_help,
                     leadingSymbol = MaterialSymbols.Info,
-                    leadingIconBackground = SettingsIconTint.Sync,
                     onClick = { onOpenExternalUrl(MobileSyncHelpUrl) },
                 ),
             ),
