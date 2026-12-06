@@ -849,6 +849,7 @@ struct PlayerTrackContextRequest: Equatable {
 private struct PlayerProgressBar: View {
     @Environment(PlaybackModel.self) private var playback: PlaybackModel?
     @Environment(PlaybackPreferences.self) private var preferences: PlaybackPreferences?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var scrubbing: Double?
 
     var body: some View {
@@ -877,7 +878,11 @@ private struct PlayerProgressBar: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .accessibilityHidden(true)
                     if preferences?.showQualityBadge != false, let quality = playback?.item?.audioQuality {
+                        // Moves with the time labels while seeking but keeps its own colours.
+                        let movement = reduceMotion ? 0 : progress
                         PlayerQualityBadge(quality: quality)
+                            .scaleEffect(x: 1 + movement * 0.03, y: 1 + movement * 0.10)
+                            .offset(y: 4 * movement)
                     }
                     Text(verbatim: duration > 0 ? Self.format(duration) : "--:--")
                         .modifier(PlayerSliderFeedback(progress: progress, edge: .trailing, verticalOffset: 4))

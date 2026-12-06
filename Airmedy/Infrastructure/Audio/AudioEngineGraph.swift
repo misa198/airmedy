@@ -1,5 +1,4 @@
 import AVFoundation
-import CoreAudio
 
 nonisolated enum AudioEngineEvent: Sendable {
     /// The active deck rendered the last frame of a track.
@@ -28,14 +27,6 @@ nonisolated final class AudioEngineGraph: @unchecked Sendable {
     }
 
     static let eqFrequencies: [Float] = [32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000]
-    /// Per-process HAL IO cycle. Devices default to ~512 frames (≈10 ms), a
-    /// low-latency budget that busy UI frames (window animations, Metal, table
-    /// rebuilds) can overrun, dropping a cycle. Playback needs no low latency, so
-    /// ≈43 ms cycles give the render thread headroom at the cost of control lag.
-    /// Nodes size their per-cycle limit when the engine allocates, so the size
-    /// is set before `prepare()`/`start()`; a node allocated for a smaller cycle
-    /// fails with -10874 and renders silence.
-    static let preferredIOFrames: UInt32 = 2048
     private let log: AppLog
 
     let meter = OutputMeter()
@@ -94,7 +85,7 @@ nonisolated final class AudioEngineGraph: @unchecked Sendable {
             band.bypass = false
         }
         equalizer.bypass = false
-        // AUv3 units default to 512 frames per cycle; cover `preferredIOFrames`.
+        // The widener must accommodate devices with larger render slices.
         if let node = widener?.node {
             if #available(macOS 27.0, *) {
                 node.withAUAudioUnit { $0.maximumFramesToRender = 4096 }
@@ -110,7 +101,6 @@ nonisolated final class AudioEngineGraph: @unchecked Sendable {
         let bus = self.bus
         decks = try (0..<2).map { try AudioDeck(engine: engine, mixer: bus, bus: AVAudioNodeBus($0), format: format) }
         try connectMasterChain()
-        _ = applyIOBufferSize()
         // Let start() prepare after restored volume is set; an allocated mixer
         // otherwise ramps from unity on its first render, causing a loud burst.
 
@@ -393,8 +383,8 @@ nonisolated final class AudioEngineGraph: @unchecked Sendable {
 
     private func startEngine() -> Bool {
         if !engine.isRunning {
-            // A device switch resets the size; reallocate nodes for the new cycle.
-            if applyIOBufferSize() { engine.stop() }
+            // Let AVAudioEngine negotiate the device's IO cycle. Increasing it here
+            // can exceed frame limits already allocated for sample-rate conversion.
             do {
                 try engine.start()
             } catch {
@@ -410,51 +400,6 @@ nonisolated final class AudioEngineGraph: @unchecked Sendable {
             pumpTimer = timer
         }
         return true
-    }
-
-    /// Requests `preferredIOFrames` from the current output device for this
-    /// process only. Returns true when the size changed. Call only while stopped.
-    private func applyIOBufferSize() -> Bool {
-        guard case .realtime = mode else { return false }
-        if #available(macOS 27.0, *) {
-            return engine.outputNode.withAudioUnit { unit in
-                guard let unit else { return false }
-                return applyIOBufferSize(unit: unit)
-            }
-        }
-        guard let unit = engine.outputNode.audioUnit else { return false }
-        return applyIOBufferSize(unit: unit)
-    }
-
-    private func applyIOBufferSize(unit: AudioUnit) -> Bool {
-        var device = AudioDeviceID(0)
-        var size = UInt32(MemoryLayout<AudioDeviceID>.size)
-        guard AudioUnitGetProperty(unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0,
-                                   &device, &size) == noErr, device != 0 else { return false }
-        var range = AudioValueRange()
-        size = UInt32(MemoryLayout<AudioValueRange>.size)
-        var address = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyBufferFrameSizeRange,
-                                                 mScope: kAudioObjectPropertyScopeGlobal,
-                                                 mElement: kAudioObjectPropertyElementMain)
-        guard AudioObjectGetPropertyData(device, &address, 0, nil, &size, &range) == noErr else { return false }
-        var frames = Self.ioFrames(preferred: Self.preferredIOFrames, range: range)
-        address.mSelector = kAudioDevicePropertyBufferFrameSize
-        var current: UInt32 = 0
-        size = UInt32(MemoryLayout<UInt32>.size)
-        if AudioObjectGetPropertyData(device, &address, 0, nil, &size, &current) == noErr, current == frames {
-            return false
-        }
-        let status = AudioObjectSetPropertyData(device, &address, 0, nil, UInt32(MemoryLayout<UInt32>.size), &frames)
-        guard status == noErr else {
-            log.error("IO buffer size \(frames) rejected: \(status)")
-            return false
-        }
-        return true
-    }
-
-    static func ioFrames(preferred: UInt32, range: AudioValueRange) -> UInt32 {
-        guard range.mMaximum >= range.mMinimum, range.mMaximum > 0 else { return preferred }
-        return UInt32(min(max(Double(preferred), range.mMinimum), range.mMaximum))
     }
 
     /// Pauses the device when no deck renders, saving power; offline graphs stay started.

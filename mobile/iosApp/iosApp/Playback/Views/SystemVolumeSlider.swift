@@ -31,6 +31,11 @@ struct SystemVolumeSlider: View {
             onDrag: control.setVolume,
             onCommit: control.setVolume
         )
+        // iOS applies no volume set through the hidden view on an AirPlay route, so the
+        // slider is disabled there and keeps showing the device volume.
+        .disabled(control.isAirPlay)
+        .allowsHitTesting(!control.isAirPlay)
+        .opacity(control.isAirPlay ? 0.4 : 1)
         .background {
             SystemVolumeView(control: control)
                 .opacity(0.01)
@@ -69,10 +74,12 @@ private struct SystemVolumeView: UIViewRepresentable {
 @Observable
 private final class SystemVolumeControl {
     private(set) var value = Double(AVAudioSession.sharedInstance().outputVolume)
+    private(set) var isAirPlay = false
 
     @ObservationIgnored private weak var volumeView: MPVolumeView?
     @ObservationIgnored private var observation: NSKeyValueObservation?
     @ObservationIgnored private var activeObserver: NSObjectProtocol?
+    @ObservationIgnored private var routeObserver: NSObjectProtocol?
 
     func attach(to view: MPVolumeView) {
         volumeView = view
@@ -85,6 +92,11 @@ private final class SystemVolumeControl {
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.refreshVolume() }
         }
+        routeObserver = NotificationCenter.default.addObserver(
+            forName: AVAudioSession.routeChangeNotification, object: session, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.refreshVolume() }
+        }
     }
 
     func detach() {
@@ -92,16 +104,22 @@ private final class SystemVolumeControl {
         observation = nil
         if let activeObserver { NotificationCenter.default.removeObserver(activeObserver) }
         activeObserver = nil
+        if let routeObserver { NotificationCenter.default.removeObserver(routeObserver) }
+        routeObserver = nil
         volumeView = nil
     }
 
     func setVolume(_ volume: Double) {
+        guard !isAirPlay else { return }
         guard let slider = volumeView?.subviews.first(where: { $0 is UISlider }) as? UISlider else { return }
         slider.setValue(Float(volume), animated: false)
         slider.sendActions(for: .valueChanged)
     }
 
     private func refreshVolume() {
-        value = Double(AVAudioSession.sharedInstance().outputVolume)
+        let session = AVAudioSession.sharedInstance()
+        value = Double(session.outputVolume)
+        let airPlay = session.currentRoute.outputs.contains { $0.portType == .airPlay }
+        if airPlay != isAirPlay { isAirPlay = airPlay }
     }
 }
