@@ -135,6 +135,9 @@ actor PlaybackService {
     private var ticks = 0
     private var resumeAfterInterruption = false
     private var stall = PlaybackStallMonitor()
+    /// Render-clock position from the last tick. Ahead of `state.position` by the
+    /// output latency of a wireless route, equal to it otherwise.
+    private var renderedPosition = 0.0
     private var lastHardLoad = 0.0
     private var onNormalizationUnavailable: (@Sendable () -> Void)?
 
@@ -713,7 +716,7 @@ actor PlaybackService {
         guard settings.crossfadeSeconds > 0, state.status == .playing, let graph, !graph.isCrossfading,
               let current = state.item, let nextID = queue.peekNext(), nextID == preloadedID,
               state.duration >= 2 else { return }
-        let remaining = state.duration - state.position
+        let remaining = state.duration - renderedPosition
         let fadeLength = min(Double(settings.crossfadeSeconds), state.duration / 2)
         guard remaining > 0.4, remaining <= fadeLength else { return }
         guard let next = (try? library.playbackItem(trackID: nextID)) ?? nil else { return }
@@ -798,8 +801,11 @@ actor PlaybackService {
 
     private func tick() async {
         guard state.status == .playing, let graph else { return }
+        // Stall detection and crossfade timing follow the render clock; the
+        // published position is what the listener hears on the current route.
+        renderedPosition = graph.renderedPosition()
         let position = graph.position()
-        switch stall.observe(position: position, at: Self.elapsedMs()) {
+        switch stall.observe(position: renderedPosition, at: Self.elapsedMs()) {
         case .none: break
         case .restart: return await recoverStalledPlayback(resume: true)
         case .reloadPaused: return await recoverStalledPlayback(resume: false)

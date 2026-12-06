@@ -375,9 +375,14 @@ nonisolated final class AudioDeck: @unchecked Sendable {
         }
     }
 
-    func position() -> Double? {
+    /// Position of the rendered track, trailing the render clock by `delay` seconds
+    /// of output buffering (see `DeckTimeline.position(at:delay:)`).
+    func position(delay: TimeInterval = 0) -> Double? {
         let read = render.ring.readIndex
-        return source.withLock { $0.timeline.position(at: read) }
+        return source.withLock { state in
+            let frames = delay > 0 ? Int((delay * state.format.sampleRate).rounded()) : 0
+            return state.timeline.position(at: read, delay: frames)
+        }
     }
 
     /// Length in seconds of the track audible now, or nil while nothing is loaded
