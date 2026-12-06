@@ -112,7 +112,9 @@ func transparentMenuPreview(for view: UIView) -> UITargetedPreview {
 
 enum LibraryMenuItem {
     case action(title: String, symbol: String? = nil, destructive: Bool = false, perform: () -> Void)
-    case section([LibraryMenuItem])
+    /// A selectable option; a selected one shows the native checkmark.
+    case option(title: String, selected: Bool, perform: () -> Void)
+    case section([LibraryMenuItem], title: String? = nil)
     case submenu(title: String, symbol: String, children: [LibraryMenuItem])
 
     @MainActor
@@ -124,8 +126,11 @@ enum LibraryMenuItem {
             let image = symbol.flatMap { UIImage(systemName: $0) }?
                 .withTintColor(color.resolvedColor(with: traits), renderingMode: .alwaysOriginal)
             return UIAction(title: title, image: image, attributes: destructive ? .destructive : []) { _ in perform() }
-        case .section(let children):
-            return UIMenu(options: .displayInline, children: children.map { $0.nativeElement(colorScheme: colorScheme) })
+        case .option(let title, let selected, let perform):
+            return UIAction(title: title, state: selected ? .on : .off) { _ in perform() }
+        case .section(let children, let title):
+            return UIMenu(title: title ?? "", options: .displayInline,
+                          children: children.map { $0.nativeElement(colorScheme: colorScheme) })
         case .submenu(let title, let symbol, let children):
             let image = UIImage(systemName: symbol)?.withTintColor(UIColor.label.resolvedColor(with: traits),
                                                                   renderingMode: .alwaysOriginal)
@@ -157,8 +162,20 @@ struct LibraryMenuItems: View {
                         Text(verbatim: title)
                     }
                 }
-            case .section(let children):
-                Section { LibraryMenuItems(items: children) }
+            case .option(let title, let selected, let perform):
+                Button(action: perform) {
+                    if selected {
+                        Label { Text(verbatim: title) } icon: { Image(systemName: "checkmark") }
+                    } else {
+                        Text(verbatim: title)
+                    }
+                }
+            case .section(let children, let title):
+                if let title {
+                    Section { LibraryMenuItems(items: children) } header: { Text(verbatim: title) }
+                } else {
+                    Section { LibraryMenuItems(items: children) }
+                }
             case .submenu(let title, let symbol, let children):
                 Menu {
                     LibraryMenuItems(items: children)
@@ -194,6 +211,8 @@ struct LibraryMenuButton: UIViewRepresentable {
         var leadingInset: CGFloat
         var foreground: UIColor = .white
         var background: UIColor = .white.withAlphaComponent(0.15)
+        /// A fixed symbol size; nil follows the body text style.
+        var pointSize: CGFloat?
     }
 
     let accessibilityLabel: String
@@ -255,8 +274,6 @@ struct LibraryMenuButton: UIViewRepresentable {
             glyphView.isUserInteractionEnabled = false
             glyphView.contentMode = .center
             glyphView.adjustsImageSizeForAccessibilityContentSizeCategory = true
-            glyphView.preferredSymbolConfiguration = UIImage.SymbolConfiguration(textStyle: .body)
-                .applying(UIImage.SymbolConfiguration(weight: .semibold))
             addSubview(circleView)
             addSubview(glyphView)
             applyGlyph()
@@ -279,6 +296,9 @@ struct LibraryMenuButton: UIViewRepresentable {
             glyphView.isHidden = glyph == nil
             guard let glyph else { return }
             circleView.backgroundColor = glyph.background
+            glyphView.preferredSymbolConfiguration = glyph.pointSize.map {
+                UIImage.SymbolConfiguration(pointSize: $0, weight: .semibold)
+            } ?? UIImage.SymbolConfiguration(textStyle: .body).applying(UIImage.SymbolConfiguration(weight: .semibold))
             glyphView.image = UIImage(systemName: glyph.symbol)
             glyphView.tintColor = glyph.foreground
             setNeedsLayout()

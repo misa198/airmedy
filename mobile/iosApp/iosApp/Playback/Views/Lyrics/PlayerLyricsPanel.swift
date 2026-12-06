@@ -165,60 +165,63 @@ private struct LyricsLoadingSkeleton: View {
 }
 
 /// Translation and romanization picker (macOS `LyricsAuxiliaryMenu`); choosing the selected
-/// option clears it.
+/// option clears it. A native menu builds its items once on open; a SwiftUI `Menu` here would
+/// rebuild on every lyrics progress update while an option is checked, making the open menu flicker.
 struct LyricsAuxiliaryMenuButton: View {
     @Environment(\.locale) private var locale
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     let timeline: TimedLyrics
     @Binding var selection: LyricsAuxiliarySelection
 
     var body: some View {
         let active = timeline.hasSelection(selection)
-        Menu {
-            if !timeline.romanizationKeys.isEmpty {
-                Section("player_lyrics_auxiliary_romanization") {
-                    ForEach(timeline.romanizationKeys, id: \.self) { key in
-                        option(key, selected: selection.romanization == key) {
-                            selection.romanization = selection.romanization == key ? nil : key
-                        }
-                    }
-                }
-            }
-            if !timeline.translationKeys.isEmpty {
-                Section("player_lyrics_auxiliary_translation") {
-                    ForEach(timeline.translationKeys, id: \.self) { key in
-                        option(key, selected: selection.translation == key) {
-                            selection.translation = selection.translation == key ? nil : key
-                        }
-                    }
-                }
-            }
-        } label: {
-            LyricsCornerButtonLabel(symbol: "translate", active: active)
-        }
-        .menuActionDismissBehavior(.automatic)
-        .accessibilityLabel(Text("player_lyrics_auxiliary_menu"))
-        .accessibilityAddTraits(active ? .isSelected : [])
-        .accessibilityIdentifier("lyrics.auxiliaryMenu")
+        LibraryMenuButton(accessibilityLabel: String(localized: "player_lyrics_auxiliary_menu", locale: locale),
+                          accessibilityIdentifier: "lyrics.auxiliaryMenu",
+                          glyph: .init(symbol: "translate", diameter: PlayerLyricsPanel.cornerButtonSize,
+                                       leadingInset: 0,
+                                       foreground: active ? .black.withAlphaComponent(0.7) : .white,
+                                       // Inactive matches the player's metadata overflow button.
+                                       background: .white.withAlphaComponent(active ? 0.8 : 0.15),
+                                       pointSize: 18),
+                          items: items)
+            .frame(width: PlayerLyricsPanel.cornerButtonSize, height: PlayerLyricsPanel.cornerButtonSize)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: active)
+            .accessibilityAddTraits(active ? .isSelected : [])
     }
 
-    private func option(_ key: LyricsAuxiliaryKey, selected: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            if selected {
-                Label { name(key) } icon: { Image(systemName: "checkmark") }
-            } else {
-                name(key)
-            }
+    private func items() -> [LibraryMenuItem] {
+        var items: [LibraryMenuItem] = []
+        if !timeline.romanizationKeys.isEmpty {
+            items.append(.section(timeline.romanizationKeys.map { key in
+                .option(title: name(key), selected: selection.romanization == key) {
+                    selection.romanization = selection.romanization == key ? nil : key
+                }
+            }, title: localized("player_lyrics_auxiliary_romanization")))
         }
+        if !timeline.translationKeys.isEmpty {
+            items.append(.section(timeline.translationKeys.map { key in
+                .option(title: name(key), selected: selection.translation == key) {
+                    selection.translation = selection.translation == key ? nil : key
+                }
+            }, title: localized("player_lyrics_auxiliary_translation")))
+        }
+        return items
     }
 
-    private func name(_ key: LyricsAuxiliaryKey) -> Text {
+    private func localized(_ resource: LocalizedStringResource) -> String {
+        var resource = resource
+        resource.locale = locale
+        return String(localized: resource)
+    }
+
+    private func name(_ key: LyricsAuxiliaryKey) -> String {
         switch key {
         case .language(let code):
             let display = locale.localizedString(forIdentifier: code)
-            return Text(verbatim: display.map { $0.prefix(1).uppercased() + $0.dropFirst() } ?? code)
+            return display.map { $0.prefix(1).uppercased() + $0.dropFirst() } ?? code
         case .untagged(let number):
-            return Text("player_lyrics_auxiliary_option_number \(number)")
+            return localized("player_lyrics_auxiliary_option_number \(number)")
         }
     }
 }
