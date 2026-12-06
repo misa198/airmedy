@@ -104,7 +104,7 @@
         "CODE_SIGN_ENTITLEMENTS": "Airmedy/Airmedy.entitlements",
         "CODE_SIGN_STYLE": "Automatic",
         "COMBINE_HIDPI_IMAGES": "YES",
-        "CURRENT_PROJECT_VERSION": "26113002",
+        "CURRENT_PROJECT_VERSION": "26120601",
         "DEVELOPMENT_TEAM": "VA47AZW767",
         "ENABLE_APP_SANDBOX": "NO",
         "ENABLE_HARDENED_RUNTIME": "YES",
@@ -120,7 +120,7 @@
           "@executable_path/../Frameworks",
         ],
         "MACOSX_DEPLOYMENT_TARGET": "26.0",
-        "MARKETING_VERSION": "2.1.0",
+        "MARKETING_VERSION": "2.1.1",
         "OTHER_LDFLAGS": [
           "$(inherited)",
           "-L$(PROJECT_DIR)/Packages/NativeAnalysis/vendor/lib",
