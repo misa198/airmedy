@@ -47,10 +47,17 @@ nonisolated final class AudioEngineGraph: @unchecked Sendable {
     private var rampGeneration: UInt64 = 0
     private var pumpTimer: DispatchSourceTimer?
     private var configurationObserver: NSObjectProtocol?
+    private var routeObserver: NSObjectProtocol?
     private var closed = false
+    private let measureOutputLatency: @Sendable () -> TimeInterval
+    /// Seconds audible output trails the render clock on the current route; 0 on
+    /// the built-in speaker and wired outputs. See `OutputLatency`.
+    private var outputLatency: TimeInterval = 0
 
-    init(onEvent: @escaping @Sendable (AudioEngineEvent) -> Void) throws {
+    init(outputLatency: @escaping @Sendable () -> TimeInterval = { OutputLatency.current() },
+         onEvent: @escaping @Sendable (AudioEngineEvent) -> Void) throws {
         self.onEvent = onEvent
+        measureOutputLatency = outputLatency
         guard let format = Self.masterFormat(engine: engine) else { throw AudioEngineError.unavailable }
         masterFormat = format
         for (index, band) in equalizer.bands.enumerated() {
@@ -74,10 +81,18 @@ nonisolated final class AudioEngineGraph: @unchecked Sendable {
             guard let self else { return }
             queue.async { self.configurationChanged() }
         }
+        // AirPlay and Bluetooth can take over without changing the hardware format.
+        routeObserver = NotificationCenter.default.addObserver(
+            forName: AVAudioSession.routeChangeNotification, object: nil, queue: nil
+        ) { [weak self] _ in
+            guard let self else { return }
+            queue.async { self.refreshOutputLatency() }
+        }
     }
 
     deinit {
         if let configurationObserver { NotificationCenter.default.removeObserver(configurationObserver) }
+        if let routeObserver { NotificationCenter.default.removeObserver(routeObserver) }
     }
 
     private static func masterFormat(engine: AVAudioEngine) -> AVAudioFormat? {
@@ -110,8 +125,13 @@ nonisolated final class AudioEngineGraph: @unchecked Sendable {
     func pause() {
         queue.sync {
             pausePosition = currentPosition()
+            let rewind = isPlaying && !fading && outputLatency > 0
             decks.forEach { $0.isRunning = false }
             isPlaying = false
+            // A wireless route still buffers the frames rendered after the audible
+            // one; pausing drops them. Restart from what was heard so resuming
+            // does not skip that audio.
+            if rewind { active.seek(pausePosition) }
             idleIfSilent()
         }
     }
@@ -187,17 +207,38 @@ nonisolated final class AudioEngineGraph: @unchecked Sendable {
         }
     }
 
+    /// Position the listener hears: the render clock minus the route's output
+    /// latency. Identical to `renderedPosition()` on built-in and wired outputs.
     func position() -> Double { queue.sync { currentPosition() } }
+
+    /// Position of the last rendered frame. Crossfade timing and stall detection
+    /// follow the render clock, which output buffering does not delay.
+    func renderedPosition() -> Double { queue.sync { currentPosition(delay: 0) } }
 
     /// Length of the audible track in seconds; 0 when unknown.
     func duration() -> Double { queue.sync { active.duration() ?? 0 } }
 
     var isCrossfading: Bool { queue.sync { fading } }
 
-    private func currentPosition() -> Double {
+    private func currentPosition() -> Double { currentPosition(delay: outputLatency) }
+
+    private func currentPosition(delay: TimeInterval) -> Double {
         guard isPlaying else { return pausePosition }
-        let position = active.position() ?? 0
-        return position > 0 ? position : pausePosition
+        guard delay > 0 else {
+            let position = active.position() ?? 0
+            return position > 0 ? position : pausePosition
+        }
+        // A delayed position holds at a segment's start (0 after a track change),
+        // which is not a reason to fall back to a stale pause position.
+        return active.position(delay: delay) ?? pausePosition
+    }
+
+    private func refreshOutputLatency() {
+        guard !closed else { return }
+        let latency = measureOutputLatency()
+        guard latency != outputLatency else { return }
+        Log.playback.notice("Output latency compensation: \(latency, privacy: .public) s")
+        outputLatency = latency
     }
 
     // MARK: Crossfade
@@ -302,6 +343,7 @@ nonisolated final class AudioEngineGraph: @unchecked Sendable {
                 return false
             }
         }
+        refreshOutputLatency()
         if pumpTimer == nil {
             let timer = DispatchSource.makeTimerSource(queue: queue)
             timer.schedule(deadline: .now() + .milliseconds(20), repeating: .milliseconds(20), leeway: .milliseconds(5))
@@ -367,6 +409,7 @@ nonisolated final class AudioEngineGraph: @unchecked Sendable {
     /// the new rate and resume rendering if a deck was running.
     private func configurationChanged() {
         guard !closed else { return }
+        refreshOutputLatency()
         if let format = Self.masterFormat(engine: engine), format.sampleRate != masterFormat.sampleRate {
             masterFormat = format
             do {
@@ -392,6 +435,8 @@ nonisolated final class AudioEngineGraph: @unchecked Sendable {
             engine.stop()
             if let configurationObserver { NotificationCenter.default.removeObserver(configurationObserver) }
             configurationObserver = nil
+            if let routeObserver { NotificationCenter.default.removeObserver(routeObserver) }
+            routeObserver = nil
         }
     }
 }

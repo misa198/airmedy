@@ -49,10 +49,15 @@ nonisolated struct DeckTimeline {
         segments.last { $0.start <= read }
     }
 
-    /// Playback position in seconds of the track audible at `read`.
-    func position(at read: Int) -> Double? {
+    /// Playback position in seconds of the track rendered at `read`.
+    ///
+    /// `delay` is the number of frames the output buffers after rendering. The
+    /// position trails the render clock by that much but never moves before the
+    /// segment's first frame, so after a seek, restart or track change it holds
+    /// at the segment's start until those frames are heard.
+    func position(at read: Int, delay: Int = 0) -> Double? {
         guard let segment = segment(at: read), segment.sampleRate > 0 else { return nil }
-        let heard = min(read, segment.end ?? read) - segment.start
+        let heard = min(read - max(delay, 0), segment.end ?? read) - segment.start
         return Double(segment.offset + max(heard, 0)) / segment.sampleRate
     }
 
