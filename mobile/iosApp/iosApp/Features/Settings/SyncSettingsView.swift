@@ -66,7 +66,7 @@ struct SyncSettingsView: View {
     @ViewBuilder
     private var unpairedSections: some View {
         SettingsHeroSection(title: Text("sync_empty_title"), description: Text("sync_empty_description")) {
-            SettingsHeroSymbol(systemName: "powerplug")
+            SettingsIcon(systemName: "powerplug", size: 64, tint: AirmedyColors.SettingsIconTint.sync)
         }
 
         Section {
@@ -80,10 +80,7 @@ struct SyncSettingsView: View {
     private func pairedSections(_ desktop: PairedDesktop) -> some View {
         Section {
             HStack(spacing: 12) {
-                Image(systemName: "desktopcomputer")
-                    .font(.title2)
-                    .foregroundStyle(colors.textMain)
-                    .accessibilityHidden(true)
+                SettingsIcon(systemName: "desktopcomputer", tint: AirmedyColors.SettingsIconTint.sync)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(desktop.displayName)
                         .font(.headline)

@@ -96,6 +96,16 @@ internal val OledColors = DarkColors.copy(
 
 val LocalAirmedyColors = staticCompositionLocalOf { LightColors }
 
+internal object SettingsIconTint {
+    // sRGB equivalents of the iOS Settings palette.
+    val Appearance = Color(0xFF6458F9)
+    val Sync = Color(0xFF0089FC)
+    val Playback = Color(0xFFFE3056)
+    val Integration = Color(0xFF38C95C)
+    val About = Color(0xFF939498)
+    val LastFm = Color(0xFFFE3A3D)
+}
+
 @Composable
 fun AirmedyTheme(
     themeMode: ThemeMode,

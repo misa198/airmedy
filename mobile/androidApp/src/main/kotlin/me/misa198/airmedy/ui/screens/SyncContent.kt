@@ -47,6 +47,7 @@ import me.misa198.airmedy.ui.components.Card
 import me.misa198.airmedy.ui.components.HeroCard
 import me.misa198.airmedy.ui.components.MaterialSymbols
 import me.misa198.airmedy.ui.theme.LocalAirmedyColors
+import me.misa198.airmedy.ui.theme.SettingsIconTint
 
 private const val MobileSyncHelpUrl = "https://airmedy.pages.dev/faq/mobile-sync"
 
@@ -70,6 +71,7 @@ internal fun SyncContent(
         if (syncUiState.localNetworkAccess != LocalNetworkAccess.Granted) {
             HeroCard(
                 symbol = MaterialSymbols.Info,
+                iconBackground = SettingsIconTint.Sync,
                 title = stringResource(R.string.sync_local_network_title),
                 description = stringResource(R.string.sync_local_network_description),
                 bottomContent = {
@@ -89,6 +91,7 @@ internal fun SyncContent(
             syncUiState.desktop != null -> {
                 HeroCard(
                     symbol = MaterialSymbols.DesktopWindows,
+                    iconBackground = SettingsIconTint.Sync,
                     title = syncUiState.desktop.displayName,
                     description = stringResource(
                         when {
@@ -117,11 +120,13 @@ internal fun SyncContent(
             }
             syncUiState.isPairing -> HeroCard(
                 symbol = MaterialSymbols.Sync,
+                iconBackground = SettingsIconTint.Sync,
                 title = stringResource(R.string.sync_waiting_title),
                 description = stringResource(R.string.sync_waiting_description),
             )
             else -> HeroCard(
                 symbol = MaterialSymbols.Power,
+                iconBackground = SettingsIconTint.Sync,
                 title = stringResource(R.string.sync_empty_title),
                 description = stringResource(R.string.sync_empty_description),
             )
@@ -138,6 +143,7 @@ internal fun SyncContent(
                 ActionListItem(
                     labelRes = R.string.sync_help,
                     leadingSymbol = MaterialSymbols.Info,
+                    leadingIconBackground = SettingsIconTint.Sync,
                     onClick = { onOpenExternalUrl(MobileSyncHelpUrl) },
                 ),
             ),

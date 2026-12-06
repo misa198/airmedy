@@ -28,16 +28,14 @@ struct LastFmSettingsView: View {
                 title: Text("lastfm_title"),
                 description: Text("lastfm_description")
             ) {
-                if let url = lastFm.avatarURL {
-                    AsyncImage(url: url) { phase in
+                SettingsIcon(size: 64, tint: AirmedyColors.SettingsIconTint.lastFm) {
+                    AsyncImage(url: lastFm.avatarURL) { phase in
                         if let image = phase.image {
-                            image.resizable().scaledToFill().frame(width: 40, height: 40).clipShape(Circle())
+                            image.resizable().scaledToFill()
                         } else {
-                            SettingsHeroSymbol(systemName: "waveform")
+                            Image(systemName: "waveform")
                         }
                     }
-                } else {
-                    SettingsHeroSymbol(systemName: "waveform")
                 }
             }
 

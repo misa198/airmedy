@@ -9,6 +9,7 @@ import me.misa198.airmedy.ui.components.ActionList
 import me.misa198.airmedy.ui.components.ActionListContainerStyle
 import me.misa198.airmedy.ui.components.ActionListItem
 import me.misa198.airmedy.ui.components.MaterialSymbols
+import me.misa198.airmedy.ui.theme.SettingsIconTint
 
 internal val SettingsSectionSpacing = 20.dp
 
@@ -27,26 +28,31 @@ internal fun SettingsContent(
                 ActionListItem(
                     R.string.settings_appearance,
                     leadingSymbol = MaterialSymbols.Palette,
+                    leadingIconBackground = SettingsIconTint.Appearance,
                     onClick = onAppearanceSelected,
                 ),
                 ActionListItem(
                     R.string.settings_sync,
                     leadingSymbol = MaterialSymbols.Refresh,
+                    leadingIconBackground = SettingsIconTint.Sync,
                     onClick = onSyncSelected,
                 ),
                 ActionListItem(
                     R.string.settings_playback,
                     leadingSymbol = MaterialSymbols.Subwoofer,
+                    leadingIconBackground = SettingsIconTint.Playback,
                     onClick = onPlaybackSelected,
                 ),
                 ActionListItem(
                     R.string.settings_integration,
                     leadingSymbol = MaterialSymbols.Extension,
+                    leadingIconBackground = SettingsIconTint.Integration,
                     onClick = onIntegrationSelected,
                 ),
                 ActionListItem(
                     R.string.settings_about,
                     leadingSymbol = MaterialSymbols.Info,
+                    leadingIconBackground = SettingsIconTint.About,
                     onClick = onAboutSelected,
                 ),
             ),

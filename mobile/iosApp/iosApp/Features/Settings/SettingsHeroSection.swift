@@ -36,23 +36,11 @@ extension SettingsHeroSection where Action == EmptyView {
     }
 }
 
-/// The SF Symbol used as a hero illustration.
-struct SettingsHeroSymbol: View {
-    let systemName: String
-
-    var body: some View {
-        Image(systemName: systemName)
-            .font(.system(size: 32, weight: .regular))
-            .foregroundStyle(.secondary)
-            .frame(height: 40, alignment: .leading)
-    }
-}
-
 #Preview {
     NavigationStack {
         List {
             SettingsHeroSection(title: Text("sync_empty_title"), description: Text("sync_empty_description")) {
-                SettingsHeroSymbol(systemName: "powerplug")
+                SettingsIcon(systemName: "powerplug", size: 64, tint: AirmedyColors.SettingsIconTint.sync)
             }
         }
     }
