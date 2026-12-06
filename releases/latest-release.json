@@ -3,6 +3,9 @@
     "tag": "v1.4.0"
   },
   "android": {
-    "tag": "android-v2.0.0"
+    "tag": "android-v2.0.1"
+  },
+  "ios": {
+    "tag": "ios-v1.0.0"
   }
 }

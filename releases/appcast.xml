@@ -5,31 +5,37 @@
     <link>https://github.com/misa198/airmedy/releases</link>
     <description>Stable updates for Airmedy on macOS</description>
     <item>
-      <title>Airmedy 2.1.0</title>
-      <pubDate>Mon, 30 Nov 2026 19:55:58 GMT</pubDate>
-      <sparkle:version>26113002</sparkle:version>
-      <sparkle:shortVersionString>2.1.0</sparkle:shortVersionString>
+      <title>Airmedy 2.1.1</title>
+      <pubDate>Sun, 06 Dec 2026 13:57:11 GMT</pubDate>
+      <sparkle:version>26120601</sparkle:version>
+      <sparkle:shortVersionString>2.1.1</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>26.0.0</sparkle:minimumSystemVersion>
       <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-      <enclosure url="https://github.com/misa198/airmedy/releases/download/macos-v2.1.0/Airmedy-2.1.0-arm64.dmg" sparkle:edSignature="0ASrhEy9LTGOSLEp4T5016rTYm0nQae130fopeDsHGaGzijl/Lk/WBSrTS4Ym84dwxROT8QLGWvNurn9wCeIAw==" length="17243855" type="application/octet-stream"/>
+      <enclosure url="https://github.com/misa198/airmedy/releases/download/macos-v2.1.1/Airmedy-2.1.1-arm64.dmg" sparkle:edSignature="VHCOzWmJ1TMVFnTMViyV8PgcOv2/mzgKmSQ4Pxb/KXOQFmQS3Em0GSVdA33sSVTQrq9VytgHeWjhO+Ts3EKrBw==" length="16358439" type="application/octet-stream"/>
       <description sparkle:format="markdown">### What’s new
 
-- **Vinyl artwork in the fullscreen player.** Choose **Vinyl record** under **Settings → Playback → Player → Fullscreen artwork**. Your album art becomes the label on a spinning record, and the tonearm follows your position in the track. The animation respects macOS Reduce Motion.
+- **Smoother fullscreen transitions.** Reopening the fullscreen player mid-crossfade picks up the artwork blend where it left off in both square cover and vinyl modes. With artwork blending enabled, cover transitions take three seconds.
+- **Steadier Library settings.** The settings stay readable while changes save, and the layout stays in place when a library scan starts or finishes.
+- **More reliable audio output.** Fixed an issue where playback could appear active but stall silently after macOS switched audio output devices.
+- **Support iOS.** The app can now pair with the iOS version of Airmedy to sync your library and playlists over your local network.
 
-[Release notes on GitHub](https://github.com/misa198/airmedy/releases/tag/macos-v2.1.0)</description>
+[Release notes on GitHub](https://github.com/misa198/airmedy/releases/tag/macos-v2.1.1)</description>
     </item>
     <item>
-      <title>Airmedy 2.1.0</title>
-      <pubDate>Mon, 30 Nov 2026 19:55:58 GMT</pubDate>
-      <sparkle:version>26113002</sparkle:version>
-      <sparkle:shortVersionString>2.1.0</sparkle:shortVersionString>
+      <title>Airmedy 2.1.1</title>
+      <pubDate>Sun, 06 Dec 2026 13:57:11 GMT</pubDate>
+      <sparkle:version>26120601</sparkle:version>
+      <sparkle:shortVersionString>2.1.1</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>26.0.0</sparkle:minimumSystemVersion>
-      <enclosure url="https://github.com/misa198/airmedy/releases/download/macos-v2.1.0/Airmedy-2.1.0-x86_64.dmg" sparkle:edSignature="xdBIZF24xrgLdq7sJ65GL6fHQGpxmG1QJewq/Qf6U6lAWEnYe8wQ/c0o6cf0vBAQnURUpLkaTzaujMHNsvR7DQ==" length="18028950" type="application/octet-stream"/>
+      <enclosure url="https://github.com/misa198/airmedy/releases/download/macos-v2.1.1/Airmedy-2.1.1-x86_64.dmg" sparkle:edSignature="kc097XOQ12rKn2CZCN9pF545g2Xl+jY/LPiu6Nv5h9mqkR9C9uIkutZbOaaXk49XK37lr0j1AoOHxBnQEqivCA==" length="18035665" type="application/octet-stream"/>
       <description sparkle:format="markdown">### What’s new
 
-- **Vinyl artwork in the fullscreen player.** Choose **Vinyl record** under **Settings → Playback → Player → Fullscreen artwork**. Your album art becomes the label on a spinning record, and the tonearm follows your position in the track. The animation respects macOS Reduce Motion.
+- **Smoother fullscreen transitions.** Reopening the fullscreen player mid-crossfade picks up the artwork blend where it left off in both square cover and vinyl modes. With artwork blending enabled, cover transitions take three seconds.
+- **Steadier Library settings.** The settings stay readable while changes save, and the layout stays in place when a library scan starts or finishes.
+- **More reliable audio output.** Fixed an issue where playback could appear active but stall silently after macOS switched audio output devices.
+- **Support iOS.** The app can now pair with the iOS version of Airmedy to sync your library and playlists over your local network.
 
-[Release notes on GitHub](https://github.com/misa198/airmedy/releases/tag/macos-v2.1.0)</description>
+[Release notes on GitHub](https://github.com/misa198/airmedy/releases/tag/macos-v2.1.1)</description>
     </item>
   </channel>
 </rss>
