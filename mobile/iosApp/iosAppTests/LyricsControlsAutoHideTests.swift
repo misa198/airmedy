@@ -28,6 +28,22 @@ final class LyricsControlsAutoHideTests: XCTestCase {
         XCTAssertTrue(log.durations.isEmpty)
     }
 
+    func testPausedSceneKeepsCollapsedControlsAndHoldsTheTimer() async {
+        let log = SleepLog()
+        let autoHide = LyricsControlsAutoHide { log.durations.append($0) }
+        await autoHide.run(enabled: true, pressed: false, animation: nil)
+        XCTAssertTrue(autoHide.collapsed)
+
+        // Control Center makes the scene inactive; that is not a touch on the controls.
+        await autoHide.run(enabled: true, paused: true, pressed: false, animation: nil)
+        XCTAssertTrue(autoHide.collapsed)
+
+        autoHide.reveal(animation: nil)
+        await autoHide.run(enabled: true, paused: true, pressed: false, animation: nil)
+        XCTAssertFalse(autoHide.collapsed)
+        XCTAssertEqual(log.durations, [LyricsControlsAutoHide.delay])
+    }
+
     func testCancelledTimerKeepsControlsVisible() async {
         let autoHide = LyricsControlsAutoHide { _ in throw CancellationError() }
 

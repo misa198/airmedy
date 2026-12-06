@@ -162,6 +162,7 @@ struct FullScreenPlayerView: View {
 
     private struct AutoHideKey: Equatable {
         let enabled: Bool
+        let paused: Bool
         let pressed: Bool
         let collapsed: Bool
     }
@@ -353,8 +354,11 @@ struct FullScreenPlayerView: View {
         // Open panels scroll vertically, so only the header and grabber dismiss the player.
         let headerDrag: GestureMask = panel != nil && !isQueueReordering ? .all : .subviews
         // Phone Lyrics tucks the controls away after a quiet period; any other state shows them.
+        // An inactive scene (Control Center, Notification Center) only pauses the timer: it keeps
+        // collapsed controls collapsed instead of revealing them without a touch.
         let autoHideEnabled = !wide && hasEntered && panel == .lyrics && !isQueueReordering
-            && scenePhase == .active && !voiceOverEnabled
+            && !voiceOverEnabled
+        let autoHidePaused = scenePhase != .active
         let controlsCollapsed = autoHideEnabled && controlsAutoHide.collapsed
         let controlsHidden = isQueueReordering || controlsCollapsed
         let collapseAnimation: Animation? = reduceMotion
@@ -394,8 +398,10 @@ struct FullScreenPlayerView: View {
                 .disabled(playback?.hasItem != true)
             }
         }
-        .task(id: AutoHideKey(enabled: autoHideEnabled, pressed: controlsPressed, collapsed: controlsAutoHide.collapsed)) {
-            await controlsAutoHide.run(enabled: autoHideEnabled, pressed: controlsPressed, animation: collapseAnimation)
+        .task(id: AutoHideKey(enabled: autoHideEnabled, paused: autoHidePaused, pressed: controlsPressed,
+                              collapsed: controlsAutoHide.collapsed)) {
+            await controlsAutoHide.run(enabled: autoHideEnabled, paused: autoHidePaused, pressed: controlsPressed,
+                                       animation: collapseAnimation)
         }
         .padding(.horizontal, 16)
         .padding(.bottom, short ? 0 : 12)
