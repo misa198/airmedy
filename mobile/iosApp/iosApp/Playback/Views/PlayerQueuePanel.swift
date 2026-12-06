@@ -99,6 +99,10 @@ struct PlayerQueuePanel: UIViewRepresentable {
         table.separatorStyle = .none
         table.contentInsetAdjustmentBehavior = .never
         table.accessibilityIdentifier = "playerQueue"
+        viewport.onLayout = { [weak coordinator = context.coordinator, weak table] in
+            guard let coordinator, let table else { return }
+            coordinator.positionOnCurrentIfNeeded(in: table)
+        }
         return viewport
     }
 
@@ -139,6 +143,8 @@ struct PlayerQueuePanel: UIViewRepresentable {
         }
         private(set) var restingHeight: CGFloat = 0
         private var returningToRest = false
+        /// Runs after each layout, once the table has its real size.
+        var onLayout: (() -> Void)?
 
         override init(frame: CGRect) {
             super.init(frame: frame)
@@ -164,6 +170,7 @@ struct PlayerQueuePanel: UIViewRepresentable {
                 table.contentInset.bottom = layout.bottomInset
                 table.verticalScrollIndicatorInsets.bottom = layout.bottomInset
             }
+            onLayout?()
         }
 
         required init?(coder: NSCoder) { nil }
@@ -272,14 +279,19 @@ struct PlayerQueuePanel: UIViewRepresentable {
                     if let cell = table.cellForRow(at: index) { configure(cell, at: index, in: table) }
                 }
             }
-            if !hasPositioned, !trackIDs.isEmpty {
-                hasPositioned = true
-                let current = panel.queue.currentIndex
-                if trackIDs.indices.contains(current), current > 0 {
-                    table.layoutIfNeeded()
-                    table.scrollToRow(at: IndexPath(row: current, section: 0), at: .top, animated: false)
-                }
-            }
+            positionOnCurrentIfNeeded(in: table)
+        }
+
+        /// Scrolls the current track to the top once, when the panel opens. The first update arrives
+        /// before the viewport has a size, so this waits for a laid-out table.
+        func positionOnCurrentIfNeeded(in table: UITableView) {
+            guard !hasPositioned, drag == nil, !trackIDs.isEmpty,
+                  table.bounds.width > 0, table.bounds.height > 0 else { return }
+            hasPositioned = true
+            let current = (rendered ?? panel).queue.currentIndex
+            guard trackIDs.indices.contains(current), current > 0 else { return }
+            table.layoutIfNeeded()
+            table.scrollToRow(at: IndexPath(row: current, section: 0), at: .top, animated: false)
         }
 
         func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { trackIDs.count }
