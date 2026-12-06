@@ -59,11 +59,28 @@ private struct SystemVolumeView: UIViewRepresentable {
 
     func makeUIView(context: Context) -> MPVolumeView {
         let view = MPVolumeView()
+        Self.blank(view)
         context.coordinator.attach(to: view)
         return view
     }
 
-    func updateUIView(_ uiView: MPVolumeView, context: Context) {}
+    func updateUIView(_ uiView: MPVolumeView, context: Context) {
+        Self.blank(uiView)
+    }
+
+    /// The hidden system slider only carries volume changes. Its Liquid Glass thumb draws its own
+    /// highlight that ignores the view's near-zero opacity, so it gets transparent artwork instead.
+    static func blank(_ view: MPVolumeView) {
+        guard let slider = view.subviews.first(where: { $0 is UISlider }) as? UISlider,
+              slider.currentThumbImage !== clearImage else { return }
+        for state: UIControl.State in [.normal, .highlighted, .disabled, .selected] {
+            slider.setThumbImage(clearImage, for: state)
+            slider.setMinimumTrackImage(clearImage, for: state)
+            slider.setMaximumTrackImage(clearImage, for: state)
+        }
+    }
+
+    private static let clearImage = UIGraphicsImageRenderer(size: CGSize(width: 1, height: 1)).image { _ in }
 
     static func dismantleUIView(_ uiView: MPVolumeView, coordinator: SystemVolumeControl) {
         coordinator.detach()
@@ -111,7 +128,9 @@ private final class SystemVolumeControl {
 
     func setVolume(_ volume: Double) {
         guard !isAirPlay else { return }
-        guard let slider = volumeView?.subviews.first(where: { $0 is UISlider }) as? UISlider else { return }
+        guard let volumeView,
+              let slider = volumeView.subviews.first(where: { $0 is UISlider }) as? UISlider else { return }
+        SystemVolumeView.blank(volumeView)
         slider.setValue(Float(volume), animated: false)
         slider.sendActions(for: .valueChanged)
     }
