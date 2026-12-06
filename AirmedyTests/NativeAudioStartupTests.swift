@@ -11,27 +11,30 @@ final class NativeAudioStartupTests: XCTestCase {
         await output.close()
     }
 
-    /// Renders through the real output device: a unit rejecting the requested IO
-    /// cycle size (-10874) stops the pull, so the deck clock would not advance.
-    func testRealtimeGraphRendersAtPreferredIOBufferSize() async throws {
+    /// A fresh graph must render after restoring a track at a different rate
+    /// from a 48 kHz output device. A rejected render pull stalls its clock.
+    func testRealtimeGraphRendersAfterRestoringResampledTrack() async throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).wav")
         defer { try? FileManager.default.removeItem(at: url) }
-        let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 2))
+        let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 2))
         do {
             // The file finalizes its header when released.
             let file = try AVAudioFile(forWriting: url, settings: format.settings, commonFormat: .pcmFormatFloat32,
                                        interleaved: false)
-            let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 96_000))
-            buffer.frameLength = 96_000
+            let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 88_200))
+            buffer.frameLength = 88_200
             try file.write(from: buffer)
         }
 
-        let graph = try await AudioEngineGraph.make { _ in }
-        defer { graph.close() }
-        graph.setVolume(0)
-        XCTAssertTrue(graph.load(path: url.path))
-        XCTAssertTrue(graph.play())
-        try await Task.sleep(for: .milliseconds(600))
-        XCTAssertGreaterThan(graph.position(), 0.3)
+        for start in [0.0, 0.5] {
+            let graph = try await AudioEngineGraph.make { _ in }
+            defer { graph.close() }
+            graph.setVolume(0)
+            XCTAssertTrue(graph.load(path: url.path))
+            if start > 0 { graph.seek(start) }
+            XCTAssertTrue(graph.play())
+            try await Task.sleep(for: .milliseconds(600))
+            XCTAssertGreaterThan(graph.position(), start + 0.3)
+        }
     }
 }

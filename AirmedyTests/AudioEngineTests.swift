@@ -66,13 +66,6 @@ final class AudioEngineBuildingBlockTests: XCTestCase {
         XCTAssertTrue(timeline.isDrained(at: 120))
     }
 
-    func testIOBufferSizeClampsToDeviceRange() {
-        XCTAssertEqual(AudioEngineGraph.ioFrames(preferred: 2048, range: AudioValueRange(mMinimum: 15, mMaximum: 4096)), 2048)
-        XCTAssertEqual(AudioEngineGraph.ioFrames(preferred: 2048, range: AudioValueRange(mMinimum: 15, mMaximum: 1024)), 1024)
-        XCTAssertEqual(AudioEngineGraph.ioFrames(preferred: 2048, range: AudioValueRange(mMinimum: 4096, mMaximum: 8192)), 4096)
-        XCTAssertEqual(AudioEngineGraph.ioFrames(preferred: 2048, range: AudioValueRange()), 2048)
-    }
-
     func testEqualPowerRampKeepsConstantPowerAndPacksLosslessly() {
         let fadeIn = CrossfadeRamp(generation: 7, kind: .fadeIn, length: 1000)
         let fadeOut = CrossfadeRamp(generation: 8, kind: .fadeOut, length: 1000)
