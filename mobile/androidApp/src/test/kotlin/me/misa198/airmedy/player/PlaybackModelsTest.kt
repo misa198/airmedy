@@ -109,7 +109,7 @@ class PlaybackModelsTest {
     }
 
     @Test
-    fun `artwork blend runs for four seconds from the automatic transition`() {
+    fun `artwork blend runs for three seconds from the automatic transition`() {
         val transition = ArtworkCrossfadeTransition(
             id = 7,
             fromArtworkPath = "artwork/from.jpg",
@@ -119,9 +119,9 @@ class PlaybackModelsTest {
 
         assertEquals(0f, transition.progressAt(9_999L), 0f)
         assertEquals(0f, transition.progressAt(10_000L), 0f)
-        assertEquals(0.5f, transition.progressAt(12_000L), 0f)
-        assertTrue(transition.progressAt(13_999L) < 1f)
-        assertEquals(1f, transition.progressAt(14_000L), 0f)
+        assertEquals(0.5f, transition.progressAt(11_500L), 0f)
+        assertTrue(transition.progressAt(12_999L) < 1f)
+        assertEquals(1f, transition.progressAt(13_000L), 0f)
         assertEquals(1f, transition.progressAt(18_000L), 0f)
     }
 

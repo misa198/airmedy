@@ -330,7 +330,7 @@ internal fun FullScreenPlayer(
             }
             // Like the macOS app, the chosen translation and romanization languages carry across tracks.
             var lyricsAuxiliaryChoices by remember { mutableStateOf(me.misa198.airmedy.lyrics.LyricsAuxiliaryChoices()) }
-            val panelContent: @Composable (FullScreenPlayerPanel?, androidx.compose.ui.unit.Dp) -> Unit = { panel, queuePanelWidth ->
+            val panelContent: @Composable (FullScreenPlayerPanel?, androidx.compose.ui.unit.Dp, androidx.compose.ui.unit.Dp) -> Unit = { panel, queuePanelWidth, queueReservedBottom ->
                 if (panel == FullScreenPlayerPanel.Queue) {
                     FullScreenQueuePanel(
                         queue = queue,
@@ -351,6 +351,7 @@ internal fun FullScreenPlayer(
                         onTrackContextBottomSheet = onTrackContextBottomSheet,
                         onCloseFullscreenThen = onCloseFullscreenThen,
                         hazeState = glassHazeState,
+                        reservedBottom = queueReservedBottom,
                         // Queue owns its row insets so its list and header can
                         // reach both screen edges instead of inheriting the player
                         // column's horizontal padding.
@@ -427,7 +428,7 @@ internal fun FullScreenPlayer(
                                 onOpenMediaOutputSwitcher = onOpenMediaOutputSwitcher,
                             )
                         },
-                        panelContent = { width -> panelContent(displayedPanel, width) },
+                        panelContent = { width -> panelContent(displayedPanel, width, 0.dp) },
                     )
                 }
             }, square = {
@@ -460,7 +461,7 @@ internal fun FullScreenPlayer(
                                 )
                                 FullScreenPlaybackButtons(isPreparing, isPlaying, canNavigatePrevious, canNavigateNext, onPrevious, onPlayPause, onNext)
                             },
-                            panelContent = { width -> panelContent(selectedPanel, width) },
+                            panelContent = { width -> panelContent(selectedPanel, width, 0.dp) },
                             footer = {
                                 FullScreenPanelButtons(
                                     selectedPanel, queue, { selectedPanel = it },
@@ -492,7 +493,7 @@ internal fun FullScreenPlayer(
                             )
                         },
                         metadata = metadataContent,
-                        panelContent = { queuePanelWidth ->
+                        panelContent = { queuePanelWidth, queueReservedBottom ->
                             androidx.compose.animation.AnimatedContent(
                                 targetState = selectedPanel,
                                 transitionSpec = {
@@ -503,7 +504,7 @@ internal fun FullScreenPlayer(
                                 },
                                 label = "full-screen-player-panel-content",
                             ) { panel ->
-                                panelContent(panel, queuePanelWidth)
+                                panelContent(panel, queuePanelWidth, queueReservedBottom)
                             }
                         },
                         controls = { controlsModifier ->

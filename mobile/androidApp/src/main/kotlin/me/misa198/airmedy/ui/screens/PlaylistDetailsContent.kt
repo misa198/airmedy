@@ -239,7 +239,9 @@ internal fun PlaylistDetailsContent(
                                 } else 0f
                             },
                     ) {
-                        PlaylistTrackDivider()
+                        // The held row draws its own full-width border, so its inset dividers stay hidden
+                        // (keeping their height so the row does not shift).
+                        PlaylistTrackDivider(visible = !isDragging)
                         TrackRow(
                             title = track.title,
                             artist = track.artists,
@@ -273,7 +275,7 @@ internal fun PlaylistDetailsContent(
                                 )
                             },
                         )
-                        if (isLast) PlaylistTrackDivider()
+                        if (isLast) PlaylistTrackDivider(visible = !isDragging)
                     }
                 }
             } else {
@@ -330,10 +332,11 @@ internal fun PlaylistDetailsContent(
 }
 
 @Composable
-private fun PlaylistTrackDivider() {
+private fun PlaylistTrackDivider(visible: Boolean = true) {
     Box(
         Modifier.fillMaxWidth().padding(horizontal = 22.dp).height(1.dp)
-            .background(LocalAirmedyColors.current.borderGlass).testTag(PlaylistTrackDividerTag),
+            .background(if (visible) LocalAirmedyColors.current.borderGlass else Color.Transparent)
+            .testTag(PlaylistTrackDividerTag),
     )
 }
 

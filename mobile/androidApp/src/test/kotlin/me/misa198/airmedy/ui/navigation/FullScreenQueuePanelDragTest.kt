@@ -81,4 +81,17 @@ class FullScreenQueuePanelDragTest {
         assertFalse(shouldOpenQueueTrackContextMenu(longPressX = 128f, rowWidthPx = 200, dragHandleWidthPx = 72f))
         assertFalse(shouldOpenQueueTrackContextMenu(longPressX = 199f, rowWidthPx = 200, dragHandleWidthPx = 72f))
     }
+
+    @Test
+    fun revealsADroppedRowOnlyWhenTheReturningControlsWouldHideItCompletely() {
+        // Inside the resting viewport.
+        assertEquals(0f, queueDropRevealDelta(rowStart = 100, rowEnd = 160, viewportStart = 0, restingViewportEnd = 400f))
+        // Partly behind the returning controls: the list stays still.
+        assertEquals(0f, queueDropRevealDelta(rowStart = 380, rowEnd = 440, viewportStart = 0, restingViewportEnd = 400f))
+        // Completely behind them: scroll until its end meets the resting end.
+        assertEquals(60f, queueDropRevealDelta(rowStart = 400, rowEnd = 460, viewportStart = 0, restingViewportEnd = 400f))
+        // Partly above the viewport stays; completely above is revealed.
+        assertEquals(0f, queueDropRevealDelta(rowStart = -30, rowEnd = 30, viewportStart = 0, restingViewportEnd = 400f))
+        assertEquals(-60f, queueDropRevealDelta(rowStart = -60, rowEnd = 0, viewportStart = 0, restingViewportEnd = 400f))
+    }
 }

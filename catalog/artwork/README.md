@@ -160,10 +160,10 @@ record still and shows the tonearm in its current position without animation.
 The fullscreen player and the mini player's normal controls share the
 **Blend artwork during crossfade** preference. For example, if track B's
 cover arrives while audio is still fading from A to B, the view blends in
-B's cover over four seconds. PlaybackModel retains A's cover and the blend's
-start time for fullscreen. Opening either the square cover or vinyl record two
+B's cover over three seconds. PlaybackModel retains A's cover and the blend's
+start time for fullscreen. Opening either the square cover or vinyl record 1.5
 seconds into the blend shows both covers halfway through the transition and
-finishes in the remaining two seconds. With the preference off or Reduce Motion on,
+finishes in the remaining 1.5 seconds. With the preference off or Reduce Motion on,
 the cover swaps immediately. The compact controls and lyrics backgrounds
 display the current cover as it becomes available.
 [PlaybackArtworkImage](../../Airmedy/Presentation/Playback/PlaybackArtworkImage.swift) ·

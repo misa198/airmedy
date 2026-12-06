@@ -43,6 +43,7 @@ data class ActionListItem(
     val leadingIconTint: Color? = null,
     val trailingContent: (@Composable RowScope.() -> Unit)? = null,
     val onClick: (() -> Unit)? = null,
+    val leadingIconBackground: Color? = null,
 )
 
 /** A vertical list of optional actions with adaptable leading and trailing content. */
@@ -75,7 +76,11 @@ private fun ColumnScope.ActionListItems(
     items.forEachIndexed { index, item ->
         ActionListRow(item = item, horizontalContentPadding = horizontalContentPadding)
         if (index < items.lastIndex || showTrailingDivider) {
-            ActionListDivider(dividerStyle, horizontalContentPadding)
+            ActionListDivider(
+                dividerStyle,
+                horizontalContentPadding,
+                leadingIconWidth = if (item.leadingIconBackground != null) DefaultIconTileSize else 20.dp,
+            )
         }
     }
 }
@@ -105,12 +110,11 @@ private fun ActionListRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         item.leadingSymbol?.let { symbol ->
-            MaterialSymbol(
-                symbol = symbol,
-                contentDescription = null,
-                size = 20.dp,
-                tint = item.leadingIconTint ?: colors.textMain,
-            )
+            if (item.leadingIconBackground != null) {
+                IconTile(symbol = symbol, tint = item.leadingIconBackground)
+            } else {
+                MaterialSymbol(symbol = symbol, size = 20.dp, tint = item.leadingIconTint ?: colors.textMain)
+            }
         }
         Text(
             text = label,
@@ -137,13 +141,14 @@ fun ActionListDivider(
     style: ActionListDividerStyle = ActionListDividerStyle.InsetForLeadingIcon,
     horizontalContentPadding: Dp = 16.dp,
     modifier: Modifier = Modifier,
+    leadingIconWidth: Dp = 20.dp,
 ) {
     val colors = LocalAirmedyColors.current
     androidx.compose.foundation.layout.Box(
         modifier = modifier
             .fillMaxWidth()
             .padding(
-                start = if (style == ActionListDividerStyle.InsetForLeadingIcon) 36.dp + horizontalContentPadding else 0.dp,
+                start = if (style == ActionListDividerStyle.InsetForLeadingIcon) leadingIconWidth + 16.dp + horizontalContentPadding else 0.dp,
                 end = if (style == ActionListDividerStyle.InsetForLeadingIcon) horizontalContentPadding else 0.dp,
             )
             .height(1.dp)

@@ -38,7 +38,7 @@ struct HomeView: View {
                 }
             } else if tracks != nil || syncModel == nil {
                 SettingsHeroSection(title: Text("library_empty_title"), description: Text("library_empty_description")) {
-                    SettingsHeroSymbol(systemName: "music.note")
+                    SettingsIcon(systemName: "music.note", size: 64, tint: colors.primary)
                 }
                 .padding(16)
                 .background(colors.card, in: .rect(cornerRadius: 20))

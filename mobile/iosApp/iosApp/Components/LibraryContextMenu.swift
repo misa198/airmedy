@@ -180,20 +180,31 @@ extension LibraryMenuItem {
     }
 }
 
-/// A transparent native menu button. Its items are built when the menu opens, so frequent
-/// SwiftUI updates of the host (for example playback progress) never rebuild an open menu.
+/// A native menu button. Its items are built when the menu opens, so frequent SwiftUI updates
+/// of the host (for example playback progress) never rebuild an open menu. When it has a glyph,
+/// the button draws it itself so the native menu transition hides it and morphs from it.
 struct LibraryMenuButton: UIViewRepresentable {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.isEnabled) private var isEnabled
 
+    struct Glyph: Equatable {
+        var symbol: String
+        var diameter: CGFloat
+        /// The circle's leading offset in the button; it is centred vertically.
+        var leadingInset: CGFloat
+        var foreground: UIColor = .white
+        var background: UIColor = .white.withAlphaComponent(0.15)
+    }
+
     let accessibilityLabel: String
     var accessibilityIdentifier: String?
+    var glyph: Glyph?
     let items: () -> [LibraryMenuItem]
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
-    func makeUIView(context: Context) -> UIButton {
-        let button = UIButton(type: .custom)
+    func makeUIView(context: Context) -> GlyphButton {
+        let button = GlyphButton(type: .custom)
         button.backgroundColor = .clear
         button.showsMenuAsPrimaryAction = true
         // Keep the declared order when the menu opens upward, matching the long-press context menus.
@@ -207,17 +218,70 @@ struct LibraryMenuButton: UIViewRepresentable {
         return button
     }
 
-    func updateUIView(_ button: UIButton, context: Context) {
+    func updateUIView(_ button: GlyphButton, context: Context) {
         context.coordinator.items = items
         context.coordinator.colorScheme = colorScheme
         button.overrideUserInterfaceStyle = colorScheme == .dark ? .dark : .light
         button.isEnabled = isEnabled
         button.accessibilityLabel = accessibilityLabel
         button.accessibilityIdentifier = accessibilityIdentifier
+        guard button.glyph != glyph else { return }
+        // Follow SwiftUI's transaction, so the circle moves with the surrounding layout.
+        context.animate {
+            button.glyph = glyph
+            button.layoutIfNeeded()
+        }
     }
 
     final class Coordinator {
         var items: () -> [LibraryMenuItem] = { [] }
         var colorScheme: ColorScheme = .light
+    }
+
+    final class GlyphButton: UIButton {
+        private let circleView = UIView()
+        private let glyphView = UIImageView()
+
+        var glyph: Glyph? {
+            didSet {
+                guard glyph != oldValue else { return }
+                applyGlyph()
+            }
+        }
+
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            circleView.isUserInteractionEnabled = false
+            glyphView.isUserInteractionEnabled = false
+            glyphView.contentMode = .center
+            glyphView.adjustsImageSizeForAccessibilityContentSizeCategory = true
+            glyphView.preferredSymbolConfiguration = UIImage.SymbolConfiguration(textStyle: .body)
+                .applying(UIImage.SymbolConfiguration(weight: .semibold))
+            addSubview(circleView)
+            addSubview(glyphView)
+            applyGlyph()
+        }
+
+        @available(*, unavailable)
+        required init?(coder: NSCoder) { fatalError("init(coder:) is unavailable") }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            guard let glyph else { return }
+            circleView.frame = CGRect(x: glyph.leadingInset, y: (bounds.height - glyph.diameter) / 2,
+                                      width: glyph.diameter, height: glyph.diameter)
+            circleView.layer.cornerRadius = glyph.diameter / 2
+            glyphView.frame = circleView.frame
+        }
+
+        private func applyGlyph() {
+            circleView.isHidden = glyph == nil
+            glyphView.isHidden = glyph == nil
+            guard let glyph else { return }
+            circleView.backgroundColor = glyph.background
+            glyphView.image = UIImage(systemName: glyph.symbol)
+            glyphView.tintColor = glyph.foreground
+            setNeedsLayout()
+        }
     }
 }

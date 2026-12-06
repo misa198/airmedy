@@ -766,21 +766,23 @@ struct FullScreenPlayerView: View {
                               alignment: Alignment) -> some View {
         // A native menu builds its items once on open; a SwiftUI Menu here would rebuild on every
         // playback progress update, making its text flicker and its actions drop taps.
-        circleButtonLabel("ellipsis", alignment: alignment)
-            .accessibilityHidden(true)
-            .overlay {
-                LibraryMenuButton(accessibilityLabel: String(localized: "player_more", locale: locale),
-                                  accessibilityIdentifier: "fullScreenPlayer.more") {
-                    guard let context else { return [] }
-                    return LibraryTrackMenuItems.make(
-                        track: context.track, playback: playback, syncModel: syncModel, hasLyrics: lyrics != nil,
-                        isFavorite: context.isFavorite, locale: locale, menu: $trackMenu, showsQueueActions: false,
-                        lyricsDuration: (playback?.snapshot.duration).flatMap { $0 > 0 ? $0 : nil },
-                        onNavigate: router == nil ? nil : openLibraryDestination
-                    )
-                }
-            }
-            .disabled(context == nil)
+        // The native button draws the circle itself so the menu transition hides it, as on system buttons.
+        let contentInset = (Self.metadataButtonHitSize - Self.metadataButtonContentWidth) / 2
+        let alignmentInset = alignment == .leading ? 0 : (Self.metadataButtonContentWidth - Self.metadataButtonDiameter) / 2
+        return LibraryMenuButton(accessibilityLabel: String(localized: "player_more", locale: locale),
+                                 accessibilityIdentifier: "fullScreenPlayer.more",
+                                 glyph: .init(symbol: "ellipsis", diameter: Self.metadataButtonDiameter,
+                                              leadingInset: contentInset + alignmentInset)) {
+            guard let context else { return [] }
+            return LibraryTrackMenuItems.make(
+                track: context.track, playback: playback, syncModel: syncModel, hasLyrics: lyrics != nil,
+                isFavorite: context.isFavorite, locale: locale, menu: $trackMenu, showsQueueActions: false,
+                lyricsDuration: (playback?.snapshot.duration).flatMap { $0 > 0 ? $0 : nil },
+                onNavigate: router == nil ? nil : openLibraryDestination
+            )
+        }
+        .frame(width: Self.metadataButtonHitSize, height: Self.metadataButtonHitSize)
+        .disabled(context == nil)
     }
 
     private func openLibraryDestination(_ destination: LibraryTrackDestination) {

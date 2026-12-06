@@ -28,6 +28,16 @@ struct AirmedyColors: Equatable, Sendable {
     /// Primary is fixed across every theme.
     static let primaryColor = Color(hex: 0xE11D48)
 
+    enum SettingsIconTint {
+        // These samples come from Display P3 screenshots of iOS Settings.
+        static let appearance = Color(hex: 0x6258F0, in: .displayP3)
+        static let sync = Color(hex: 0x3B87F4, in: .displayP3)
+        static let playback = Color(hex: 0xEA465B, in: .displayP3)
+        static let integration = Color(hex: 0x67C669, in: .displayP3)
+        static let about = Color(hex: 0x939498, in: .displayP3)
+        static let lastFm = Color(hex: 0xEA4D47, in: .displayP3)
+    }
+
     static let light = AirmedyColors(
         background: Color(hex: 0xF4F4F5),
         playerBackdrop: Color(hex: 0x18181B),
@@ -85,10 +95,10 @@ struct AirmedyColors: Equatable, Sendable {
 }
 
 extension Color {
-    /// An opaque sRGB colour from a `0xRRGGBB` literal.
-    init(hex: UInt32) {
+    /// An opaque colour from a `0xRRGGBB` literal, in sRGB by default.
+    init(hex: UInt32, in colorSpace: RGBColorSpace = .sRGB) {
         self.init(
-            .sRGB,
+            colorSpace,
             red: Double((hex >> 16) & 0xFF) / 255,
             green: Double((hex >> 8) & 0xFF) / 255,
             blue: Double(hex & 0xFF) / 255

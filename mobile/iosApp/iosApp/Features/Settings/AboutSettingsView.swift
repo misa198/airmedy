@@ -17,9 +17,11 @@ struct AboutSettingsView: View {
                 title: Text(verbatim: "Airmedy"),
                 description: Text("about_description")
             ) {
-                Image(.aboutAppIcon)
-                    .resizable()
-                    .frame(width: 64, height: 64)
+                SettingsIcon(size: 64, tint: colors.primary) {
+                    Image(.aboutAppIcon)
+                        .resizable()
+                        .scaledToFit()
+                }
             }
 
             Section {

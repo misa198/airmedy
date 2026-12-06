@@ -3,13 +3,11 @@ package me.misa198.airmedy.ui.components
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import me.misa198.airmedy.ui.theme.LocalAirmedyColors
@@ -23,6 +21,7 @@ fun HeroCard(
     modifier: Modifier = Modifier,
     belowTitle: (@Composable () -> Unit)? = null,
     bottomContent: (@Composable () -> Unit)? = null,
+    iconBackground: Color? = null,
 ) {
     HeroCard(
         title = title,
@@ -31,12 +30,11 @@ fun HeroCard(
         belowTitle = belowTitle,
         bottomContent = bottomContent,
     ) {
-        MaterialSymbol(
-            symbol = symbol,
-            contentDescription = null,
-            size = 40.dp,
-            tint = LocalAirmedyColors.current.textMuted,
-        )
+        if (iconBackground != null) {
+            IconTile(symbol = symbol, tint = iconBackground, size = 64.dp)
+        } else {
+            MaterialSymbol(symbol = symbol, size = 40.dp, tint = LocalAirmedyColors.current.textMuted)
+        }
     }
 }
 

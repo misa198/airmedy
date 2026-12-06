@@ -58,7 +58,8 @@ internal fun PhonePlayerLayout(
     onClosePanel: () -> Unit,
     artwork: @Composable (Modifier) -> Unit,
     metadata: @Composable (Boolean) -> Unit,
-    panelContent: @Composable (androidx.compose.ui.unit.Dp) -> Unit,
+    /** Receives the queue width and the bottom space the Queue list reserves while the panel grows. */
+    panelContent: @Composable (androidx.compose.ui.unit.Dp, androidx.compose.ui.unit.Dp) -> Unit,
     controls: @Composable (Modifier) -> Unit,
 ) {
     BoxWithConstraints(
@@ -70,7 +71,9 @@ internal fun PhonePlayerLayout(
         val density = LocalDensity.current
         var controlsHeightPx by remember { mutableIntStateOf(0) }
         val controlsHeight = if (controlsHeightPx > 0) with(density) { controlsHeightPx.toDp() } else 300.dp
-        val restingTopBlockHeight = (maxHeight - controlsHeight - 32.dp).coerceAtLeast(0.dp)
+        // The grip and its spacing above the top block.
+        val topChromeHeight = 32.dp
+        val restingTopBlockHeight = (maxHeight - controlsHeight - topChromeHeight).coerceAtLeast(0.dp)
         var metadataHeightPx by remember { mutableIntStateOf(0) }
         val metadataHeight = if (metadataHeightPx > 0) with(density) { metadataHeightPx.toDp() } else 64.dp
         val artworkAreaHeight = (restingTopBlockHeight - metadataHeight - 24.dp).coerceAtLeast(0.dp)
@@ -102,15 +105,20 @@ internal fun PhonePlayerLayout(
         // collapses the controls the same way.
         val controlsHidden = !areFullScreenPlayerControlsVisible(isQueueReordering, controlsCollapsed)
         val topBlockHeight by animateDpAsState(
-            targetValue = if (controlsHidden) maxHeight else restingTopBlockHeight,
+            // The column clamps the block below its grip, so grow it only to the height it can show.
+            targetValue = if (controlsHidden) (maxHeight - topChromeHeight).coerceAtLeast(0.dp) else restingTopBlockHeight,
             animationSpec = tween(QueueReorderTransitionDurationMs, easing = FastOutSlowInEasing),
             label = "full-screen-queue-reorder-height",
         )
+        // The panel's extra height over its resting height. The Queue list reserves it at its end,
+        // where the controls were, so its scroll range is unchanged and the rows stay in place.
+        val queueReservedBottom = (topBlockHeight - restingTopBlockHeight).coerceAtLeast(0.dp)
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(horizontal = horizontalPadding),
         ) {
+            // topChromeHeight: 8dp + the 4dp grip + 20dp.
             Spacer(Modifier.height(8.dp))
             FullScreenPlayerDragHandle()
             Spacer(Modifier.height(20.dp))
@@ -175,7 +183,7 @@ internal fun PhonePlayerLayout(
                         enter = fadeIn(tween(200, delayMillis = 120)) + slideInVertically(tween(200, delayMillis = 120)) { 12 },
                         exit = fadeOut(tween(120)) + slideOutVertically(tween(120)) { -10 },
                     ) {
-                        panelContent(queuePanelWidth)
+                        panelContent(queuePanelWidth, queueReservedBottom)
                     }
                 }
             }

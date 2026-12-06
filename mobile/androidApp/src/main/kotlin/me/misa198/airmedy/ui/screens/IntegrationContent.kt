@@ -4,13 +4,11 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -30,10 +28,11 @@ import me.misa198.airmedy.ui.components.SelectionOption
 import me.misa198.airmedy.ui.components.AirmedyPillButton
 import me.misa198.airmedy.ui.components.AirmedyPillButtonVariant
 import me.misa198.airmedy.ui.components.HeroCard
-import me.misa198.airmedy.ui.components.MaterialSymbol
+import me.misa198.airmedy.ui.components.IconTile
 import me.misa198.airmedy.ui.components.MaterialSymbols
 import me.misa198.airmedy.ui.components.rememberArtworkThumbnail
 import me.misa198.airmedy.ui.theme.LocalAirmedyColors
+import me.misa198.airmedy.ui.theme.SettingsIconTint
 
 @Composable
 internal fun IntegrationContent(
@@ -87,18 +86,19 @@ internal fun LastFmContent(
             },
         ) {
             if (status.connected && avatar != null) {
-                Image(
-                    bitmap = avatar,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.size(64.dp).clip(RoundedCornerShape(16.dp)).testTag("lastfm-avatar"),
-                )
+                IconTile(tint = SettingsIconTint.LastFm, size = 64.dp, modifier = Modifier.testTag("lastfm-avatar")) {
+                    Image(
+                        bitmap = avatar,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
             } else {
-                MaterialSymbol(
+                IconTile(
                     symbol = MaterialSymbols.GraphicEq,
-                    contentDescription = null,
-                    size = 40.dp,
-                    tint = colors.textMuted,
+                    tint = SettingsIconTint.LastFm,
+                    size = 64.dp,
                     modifier = Modifier.testTag("lastfm-icon"),
                 )
             }

@@ -3,7 +3,7 @@ package me.misa198.airmedy.ui.screens
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -18,6 +18,7 @@ import me.misa198.airmedy.ui.components.ActionListContainerStyle
 import me.misa198.airmedy.ui.components.ActionListDividerStyle
 import me.misa198.airmedy.ui.components.ActionListItem
 import me.misa198.airmedy.ui.components.HeroCard
+import me.misa198.airmedy.ui.components.IconTile
 import me.misa198.airmedy.ui.theme.LocalAirmedyColors
 
 private const val AirmedyGithubUrl = "https://github.com/misa198/airmedy"
@@ -39,11 +40,13 @@ internal fun AboutContent(
             title = stringResource(R.string.app_name),
             description = stringResource(R.string.about_description),
         ) {
-            Image(
-                painter = painterResource(R.drawable.airmedy_about_app_icon),
-                contentDescription = null,
-                modifier = Modifier.size(64.dp),
-            )
+            IconTile(tint = colors.primary, size = 64.dp) {
+                Image(
+                    painter = painterResource(R.drawable.airmedy_about_app_icon),
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
         }
         ActionList(
             items = listOf(

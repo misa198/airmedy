@@ -11,6 +11,8 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertHeightIsEqualTo
+import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -20,6 +22,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
 import me.misa198.airmedy.R
@@ -59,6 +62,7 @@ class IntegrationContentTest {
 
         composeTestRule.onNodeWithText("Connected as listener").assertIsDisplayed()
         composeTestRule.onNodeWithTag("lastfm-icon").assertIsDisplayed()
+            .assertWidthIsEqualTo(64.dp).assertHeightIsEqualTo(64.dp)
         composeTestRule.onNodeWithText("Disconnect").performClick()
         assertTrue(disconnected)
     }
@@ -85,6 +89,7 @@ class IntegrationContentTest {
             composeTestRule.onAllNodesWithTag("lastfm-avatar").fetchSemanticsNodes().isNotEmpty()
         }
         composeTestRule.onNodeWithTag("lastfm-avatar").assertIsDisplayed()
+            .assertWidthIsEqualTo(64.dp).assertHeightIsEqualTo(64.dp)
         composeTestRule.onAllNodesWithTag("lastfm-icon").assertCountEquals(0)
         avatar.delete()
     }

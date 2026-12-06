@@ -7,11 +7,13 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -33,6 +35,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -54,7 +57,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import dev.chrisbanes.haze.HazeState
 import me.misa198.airmedy.R
 import me.misa198.airmedy.player.PlaybackQueueSnapshot
@@ -95,10 +100,27 @@ internal fun FullScreenQueuePanel(
     onTrackContextBottomSheet: (TrackContextBottomSheetRequest) -> Unit = {},
     onCloseFullscreenThen: ((() -> Unit) -> Unit) = { action -> action() },
     hazeState: HazeState? = null,
+    /** Space kept after the last row while the panel grows over the hidden controls during a reorder. */
+    reservedBottom: Dp = 0.dp,
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalAirmedyColors.current
     val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    // A drop near the end can land where the returning controls will hide it.
+    val revealDroppedTrack: (String) -> Unit = { trackId ->
+        scope.launch {
+            val info = listState.layoutInfo
+            val row = info.visibleItemsInfo.firstOrNull { it.key == trackId } ?: return@launch
+            val delta = queueDropRevealDelta(
+                rowStart = row.offset, rowEnd = row.offset + row.size,
+                viewportStart = info.viewportStartOffset,
+                // The reserved space is the list's end padding in the same layout pass.
+                restingViewportEnd = (info.viewportEndOffset - info.afterContentPadding).toFloat(),
+            )
+            if (delta != 0f) listState.animateScrollBy(delta)
+        }
+    }
     val tracksById = remember(tracks) { tracks.associateBy(LibraryTrack::id) }
     var orderedIds by remember(queue.activeTrackIds) { mutableStateOf(queue.activeTrackIds) }
     // Reorderable's long-press modifier keeps its gesture callbacks for the
@@ -173,7 +195,11 @@ internal fun FullScreenQueuePanel(
             }
         }
         Spacer(Modifier.height(8.dp))
-        LazyColumn(state = listState, modifier = Modifier.fillMaxSize().semantics { testTag = "full_screen_queue_list" }) {
+        LazyColumn(
+            state = listState,
+            contentPadding = PaddingValues(bottom = reservedBottom),
+            modifier = Modifier.fillMaxSize().semantics { testTag = "full_screen_queue_list" },
+        ) {
             items(orderedIds, key = { it }, contentType = { "queue-track" }) { trackId ->
                 ReorderableItem(reorderableState, key = trackId) { isDragging ->
                     val track = tracksById[trackId]
@@ -193,6 +219,7 @@ internal fun FullScreenQueuePanel(
                                         latestOrderedIds,
                                         latestOnReorder
                                     )
+                                    revealDroppedTrack(trackId)
                                 },
                             ),
                             onClick = {
@@ -237,6 +264,7 @@ internal fun FullScreenQueuePanel(
                                             latestOrderedIds,
                                             latestOnReorder
                                         )
+                                        revealDroppedTrack(trackId)
                                     },
                                 ),
                                 onClick = {
@@ -506,4 +534,15 @@ private fun RepeatMode.next(): RepeatMode = when (this) {
     RepeatMode.Off -> RepeatMode.All
     RepeatMode.All -> RepeatMode.One
     RepeatMode.One -> RepeatMode.Off
+}
+
+/**
+ * The scroll that brings a dropped row back into the list's resting viewport, or 0 when any of it
+ * stays visible. The viewport ends at [restingViewportEnd] once the controls return. A partly
+ * visible row keeps the list still; a row the controls would hide completely is revealed.
+ */
+internal fun queueDropRevealDelta(rowStart: Int, rowEnd: Int, viewportStart: Int, restingViewportEnd: Float): Float {
+    if (rowStart >= restingViewportEnd) return rowEnd - restingViewportEnd
+    if (rowEnd <= viewportStart) return (rowStart - viewportStart).toFloat()
+    return 0f
 }

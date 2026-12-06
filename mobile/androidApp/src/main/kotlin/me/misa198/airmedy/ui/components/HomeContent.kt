@@ -67,6 +67,7 @@ internal fun HomeContent(
                 Box(modifier = Modifier.padding(horizontal = 24.dp)) {
                     HeroCard(
                         symbol = MaterialSymbols.MusicNote,
+                        iconBackground = LocalAirmedyColors.current.primary,
                         title = stringResource(R.string.library_empty_title),
                         description = stringResource(R.string.library_empty_description),
                     )
