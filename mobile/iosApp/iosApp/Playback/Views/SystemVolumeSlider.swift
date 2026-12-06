@@ -32,7 +32,7 @@ struct SystemVolumeSlider: View {
             onCommit: control.setVolume
         )
         // iOS applies no volume set through the hidden view on an AirPlay route, so the
-        // slider is disabled there and keeps showing the device volume.
+        // slider is disabled there and stays frozen, even while hardware buttons change it.
         .disabled(control.isAirPlay)
         .allowsHitTesting(!control.isAirPlay)
         .opacity(control.isAirPlay ? 0.4 : 1)
@@ -137,8 +137,11 @@ private final class SystemVolumeControl {
 
     private func refreshVolume() {
         let session = AVAudioSession.sharedInstance()
-        value = Double(session.outputVolume)
         let airPlay = session.currentRoute.outputs.contains { $0.portType == .airPlay }
         if airPlay != isAirPlay { isAirPlay = airPlay }
+        // The disabled slider stays at the volume it had before AirPlay; hardware buttons that
+        // change the AirPlay volume must not move it.
+        guard !airPlay else { return }
+        value = Double(session.outputVolume)
     }
 }
