@@ -7,7 +7,7 @@ enum PlaybackArtworkBlend {
                          at now: ContinuousClock.Instant) -> Double? {
         guard let crossfade, crossfade.incomingID == currentID else { return nil }
         let remaining = crossfade.duration - crossfade.startedAt.duration(to: now) / .seconds(1)
-        return remaining > 0.05 ? 4 : nil
+        return remaining > 0.05 ? 3 : nil
     }
 }
 

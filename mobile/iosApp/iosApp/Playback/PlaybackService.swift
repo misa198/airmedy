@@ -66,12 +66,12 @@ struct PlaybackSnapshot: Equatable, Sendable {
         }
     }
 
-    /// An automatic crossfade, so the full screen player can blend artwork with the audio.
+    /// A fullscreen artwork blend triggered by an automatic audio crossfade.
     struct ArtworkTransition: Equatable, Sendable {
         let id: Int
         let from: URL?
         let to: URL?
-        let duration: Double
+        let duration = 3.0
         let startedElapsedMs: Int64
 
         var elapsed: Double {
@@ -432,8 +432,12 @@ actor PlaybackService {
 
     @discardableResult
     func previous() async -> String? {
-        if currentPosition() > Self.previousRestartThreshold, loaded {
-            seek(to: 0)
+        if currentPosition() > Self.previousRestartThreshold, loaded || state.status == .paused {
+            if loaded {
+                seek(to: 0)
+            } else {
+                await playCurrent(startPaused: true)
+            }
         } else {
             await handle(queue.previous(), ending: .skipped, preserveState: true)
             publishQueue()
@@ -691,6 +695,7 @@ actor PlaybackService {
             publishQueue()
             return
         }
+        clearArtworkTransition()
         record(tracker?.finish(reason: .completed, wallMs: Self.wallMs(), elapsedMs: Self.elapsedMs()))
         record(tracker?.start(trackId: id, positionMs: 0, wallMs: Self.wallMs(), elapsedMs: Self.elapsedMs()))
         lastFmPlayback = LastFmPlayback(positionMs: 0)
@@ -730,7 +735,7 @@ actor PlaybackService {
         if settings.blendArtworkDuringCrossfade {
             nextTransitionID += 1
             state.artworkTransition = .init(id: nextTransitionID, from: current.artworkURL, to: next.artworkURL,
-                                            duration: duration, startedElapsedMs: startedElapsedMs)
+                                            startedElapsedMs: startedElapsedMs)
         }
         lastFmPlayback = LastFmPlayback(positionMs: 0)
         state.item = next
@@ -813,7 +818,9 @@ actor PlaybackService {
             finishFadeTracking()
             preloadNext()
         }
-        if state.artworkTransition != nil, fade == nil { state.artworkTransition = nil }
+        if let transition = state.artworkTransition, transition.elapsed >= transition.duration {
+            clearArtworkTransition()
+        }
         if let lastFm, let lastFmPlayback, let item = state.item {
             await lastFm.reportPlayback(item.lastFmTrack, attempt: lastFmPlayback,
                                         positionMs: positionMs, durationMs: durationMs)

@@ -59,6 +59,52 @@ final class LibraryPlaybackTests: XCTestCase {
     }
 
     @MainActor
+    func testPreviousRewindsCompletedTrackBeforeMovingBackInQueue() async throws {
+        let relativePath = "\(IOSLibrarySyncStore.assetsDirectory)/previous.wav"
+        try writeSilentTrack(seconds: 4, relativePath: relativePath)
+        try store.database.execute("UPDATE sync_assets SET relativePath = ?", .text(relativePath))
+
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let session = PlaybackSessionStore(defaults: defaults)
+        let ids = ["t1", "t2"]
+        session.save(.init(snapshot: PlaybackQueueSnapshot(originalTrackIds: ids, activeTrackIds: ids,
+                    currentIndex: 1, shuffle: false, repeatMode: .off), positionMs: 3_250))
+        let controls = NowPlayingControls(favoriteMembership: { _ in nil }, updateFavoriteMembership: { _, _ in })
+        defer { controls.teardown() }
+        let service = PlaybackService(library: store, sessionStore: session, controls: controls, deviceID: { nil })
+        await service.start(settings: PlaybackSettings(), onNormalizationUnavailable: {})
+
+        let rewoundWhileLoaded = await service.previous()
+        XCTAssertEqual(rewoundWhileLoaded, "t2")
+        await service.seek(to: 3.25)
+        let updates = await service.updates()
+        let completed = expectation(description: "The last track finished naturally")
+        let observer = Task {
+            for await snapshot in updates where snapshot.status == .paused && snapshot.position == 4 {
+                completed.fulfill()
+                return
+            }
+        }
+        defer { observer.cancel() }
+        await service.resume()
+        await fulfillment(of: [completed], timeout: 5)
+
+        let rewound = await service.previous()
+        XCTAssertEqual(rewound, "t2")
+        var snapshots = await service.updates().makeAsyncIterator()
+        let snapshot = await snapshots.next()
+        XCTAssertEqual(snapshot?.position, 0)
+        XCTAssertEqual(snapshot?.status, .paused)
+        XCTAssertEqual(snapshot?.queue.currentIndex, 1)
+
+        let previous = await service.previous()
+        XCTAssertEqual(previous, "t1")
+        await service.clearQueue()
+    }
+
+    @MainActor
     func testMoodRadioPreservesCurrentTrackRefillsAndEndsWhenAnalysisIsDisabled() async throws {
         let features = #"{"energy":0.5,"danceability":0.6,"brightness":0.7,"tempo":110}"#
         try store.database.execute("UPDATE sync_plans SET manifestJson = '{\"library_analysis_enabled\":true}'")
@@ -66,13 +112,7 @@ final class LibraryPlaybackTests: XCTestCase {
             try insertTrack("radio-\(index)", album: "al1", audio: true, analysis: features)
         }
         let relativePath = "\(IOSLibrarySyncStore.assetsDirectory)/radio.wav"
-        let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 2))
-        let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 44_100))
-        buffer.frameLength = 44_100
-        do {
-            let file = try AVAudioFile(forWriting: directory.appendingPathComponent(relativePath), settings: format.settings)
-            try file.write(from: buffer)
-        }
+        try writeSilentTrack(seconds: 1, relativePath: relativePath)
         try store.database.execute("UPDATE sync_assets SET relativePath = ? WHERE assetId LIKE 'audio:radio-%'", .text(relativePath))
 
         let suite = UUID().uuidString
@@ -1158,6 +1198,15 @@ final class LibraryPlaybackTests: XCTestCase {
     }
 
     // MARK: Fixtures
+
+    private func writeSilentTrack(seconds: Int, relativePath: String) throws {
+        let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 2))
+        let frames = AVAudioFrameCount(seconds * 44_100)
+        let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames))
+        buffer.frameLength = frames
+        let file = try AVAudioFile(forWriting: directory.appendingPathComponent(relativePath), settings: format.settings)
+        try file.write(from: buffer)
+    }
 
     private func insertTrack(_ id: String, album: String, audio: Bool, analysis: String?) throws {
         let raw = """

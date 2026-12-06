@@ -31,11 +31,11 @@ final class AppearanceTests: XCTestCase {
         }
     }
 
-    func testArtworkBlendLastsFourSecondsForTheIncomingTrack() {
+    func testArtworkBlendLastsThreeSecondsForTheIncomingTrack() {
         let start = ContinuousClock.now
         for seconds in [2.0, 8.0] {
             let fade = PlaybackCrossfade(incomingID: "b", duration: seconds, startedAt: start)
-            XCTAssertEqual(PlaybackArtworkBlend.duration(for: fade, currentID: "b", at: start + .seconds(1)), 4)
+            XCTAssertEqual(PlaybackArtworkBlend.duration(for: fade, currentID: "b", at: start + .seconds(1)), 3)
             XCTAssertNil(PlaybackArtworkBlend.duration(for: fade, currentID: "c", at: start))
             XCTAssertNil(PlaybackArtworkBlend.duration(for: fade, currentID: "b", at: start + .seconds(seconds) - .milliseconds(10)))
             XCTAssertNil(PlaybackArtworkBlend.duration(for: fade, currentID: "b", at: start + .seconds(seconds)))
