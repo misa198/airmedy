@@ -305,6 +305,13 @@ final class FullScreenPlayerTests: XCTestCase {
         XCTAssertGreaterThan(PlayerQueueDragGeometry.scrollSpeed(touchY: 375, height: 400), 0)
     }
 
+    func testQueueDragAutoscrollsOnlyAfterLeavingTheLiftPoint() {
+        XCTAssertFalse(PlayerQueueDragGeometry.armsAutoscroll(touchY: 380, liftY: 380))
+        XCTAssertFalse(PlayerQueueDragGeometry.armsAutoscroll(touchY: 388, liftY: 380))
+        XCTAssertTrue(PlayerQueueDragGeometry.armsAutoscroll(touchY: 392, liftY: 380))
+        XCTAssertTrue(PlayerQueueDragGeometry.armsAutoscroll(touchY: 368, liftY: 380))
+    }
+
     func testQueueReorderCannotBounceBackAgainstAutoscroll() {
         XCTAssertTrue(PlayerQueueDragGeometry.canMove(from: 9, to: 8, centerY: 410, targetMidY: 442, scrollSpeed: -240))
         XCTAssertFalse(PlayerQueueDragGeometry.canMove(from: 8, to: 9, centerY: 496, targetMidY: 494, scrollSpeed: -240))
