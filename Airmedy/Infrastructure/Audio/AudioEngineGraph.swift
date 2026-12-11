@@ -42,6 +42,8 @@ nonisolated final class AudioEngineGraph: @unchecked Sendable {
     private let master = AVAudioMixerNode()
     private let decks: [AudioDeck]
     private var masterFormat: AVAudioFormat
+    /// A reconnect failed; the chain may be half connected until rebuilt.
+    private var masterChainStale = false
     private var activeIndex = 0
     private var isPlaying = false
     private var pausePosition = 0.0
@@ -100,7 +102,7 @@ nonisolated final class AudioEngineGraph: @unchecked Sendable {
         let engine = self.engine
         let bus = self.bus
         decks = try (0..<2).map { try AudioDeck(engine: engine, mixer: bus, bus: AVAudioNodeBus($0), format: format) }
-        try connectMasterChain()
+        try connectMasterChain(format: format)
         // Let start() prepare after restored volume is set; an allocated mixer
         // otherwise ramps from unity on its first render, causing a loud burst.
 
@@ -129,15 +131,36 @@ nonisolated final class AudioEngineGraph: @unchecked Sendable {
         }
     }
 
-    private func connectMasterChain() throws {
-        try engine.connectChecked(bus, to: equalizer, format: masterFormat)
+    private func connectMasterChain(format: AVAudioFormat) throws {
+        try engine.connectChecked(bus, to: equalizer, format: format)
         if let widener {
-            try engine.connectChecked(equalizer, to: widener, format: masterFormat)
-            try engine.connectChecked(widener, to: master, format: masterFormat)
+            try engine.connectChecked(equalizer, to: widener, format: format)
+            try engine.connectChecked(widener, to: master, format: format)
         } else {
-            try engine.connectChecked(equalizer, to: master, format: masterFormat)
+            try engine.connectChecked(equalizer, to: master, format: format)
         }
-        try engine.connectChecked(master, to: engine.mainMixerNode, format: masterFormat)
+        try engine.connectChecked(master, to: engine.mainMixerNode, format: format)
+    }
+
+    /// Rebuilds the master chain when the output rate moved away from it, or when an
+    /// earlier rebuild failed. A paused engine keeps its units' render resources
+    /// allocated, and reconnecting them then fails and leaves the chain half
+    /// connected, so the engine is stopped first. The format is committed only after
+    /// every connection succeeds, so a failure is retried on the next start.
+    private func reconcileMasterChain() -> Bool {
+        guard case .realtime = mode, let format = Self.masterFormat(engine: engine, mode: mode) else { return true }
+        guard masterChainStale || format.sampleRate != masterFormat.sampleRate else { return true }
+        engine.stop()
+        do {
+            try connectMasterChain(format: format)
+            masterFormat = format
+            masterChainStale = false
+            return true
+        } catch {
+            masterChainStale = true
+            log.error("Master chain reconnect failed", detail: error.localizedDescription)
+            return false
+        }
     }
 
     private var active: AudioDeck { decks[activeIndex] }
@@ -383,6 +406,8 @@ nonisolated final class AudioEngineGraph: @unchecked Sendable {
 
     private func startEngine() -> Bool {
         if !engine.isRunning {
+            // The output may have changed rate while the engine was paused.
+            guard reconcileMasterChain() else { return false }
             // Let AVAudioEngine negotiate the device's IO cycle. Increasing it here
             // can exceed frame limits already allocated for sample-rate conversion.
             do {
@@ -454,14 +479,7 @@ nonisolated final class AudioEngineGraph: @unchecked Sendable {
 
     private func configurationChanged() {
         guard !closed, case .realtime = mode else { return }
-        if let format = Self.masterFormat(engine: engine, mode: mode), format.sampleRate != masterFormat.sampleRate {
-            masterFormat = format
-            do {
-                try connectMasterChain()
-            } catch {
-                log.error("Master chain reconnect failed", detail: error.localizedDescription)
-            }
-        }
+        _ = reconcileMasterChain()
         // The engine stops itself on a configuration change (device switch, sleep).
         if decks.contains(where: \.isRunning) { _ = startEngine() }
     }
