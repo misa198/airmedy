@@ -99,6 +99,8 @@ class PlaybackService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        // Android can recreate this service (media button, restart) before MainActivity runs.
+        AndroidSyncRuntime.initialize(applicationContext)
         AndroidPlaybackRuntime.initialize(applicationContext, AndroidSyncRuntime.syncStore())
         lastFm = AndroidLastFmRuntime.initialize(applicationContext, AndroidSyncRuntime.syncStore())
         listeningInitialization = scope.launch {
