@@ -1,5 +1,13 @@
 # Mobile changelog
 
+## android-v2.0.2
+
+Changes since android-v2.0.1.
+
+- chore(mobile): bump version to 2.0.2 (87f8c22)
+- fix(android): handle playback service restarts and legacy SQLite (53016fe)
+- chore(ios): bump version to 1.0.0 (13c2c09)
+
 ## android-v2.0.1
 
 Changes since android-v2.0.0.
