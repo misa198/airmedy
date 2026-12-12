@@ -35,7 +35,7 @@ class ProviderLyricsStoreTest {
     fun opensV12AndPreservesLegacyLyrics() {
         val name = "lyrics-migration-${UUID.randomUUID()}.db"
         fun open() = Room.databaseBuilder(context, SyncDatabase::class.java, name)
-            .addMigrations(SyncDatabase.Migration12To13)
+            .addMigrations(SyncDatabase.Migration12To13, SyncDatabase.Migration13To14)
             .build()
         try {
             open().useDatabase { room ->
@@ -43,6 +43,8 @@ class ProviderLyricsStoreTest {
                 database.execSQL("DROP TABLE provider_lyrics")
                 database.execSQL("CREATE TABLE provider_lyrics (trackId TEXT NOT NULL PRIMARY KEY, content TEXT NOT NULL, source TEXT NOT NULL)")
                 database.execSQL("INSERT INTO provider_lyrics VALUES ('track', 'Old lyrics', 'lrclib-plain')")
+                database.execSQL("DROP TABLE sync_plans")
+                database.execSQL("CREATE TABLE sync_plans (planId TEXT NOT NULL, desktopId TEXT NOT NULL, manifestJson TEXT NOT NULL, state TEXT NOT NULL, active INTEGER NOT NULL, PRIMARY KEY(planId))")
                 database.version = 12
             }
             open().useDatabase { room ->

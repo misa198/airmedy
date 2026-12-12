@@ -1,6 +1,8 @@
 package me.misa198.airmedy.sync
 
 import android.content.Context
+import android.database.sqlite.SQLiteException
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
@@ -69,6 +71,9 @@ internal data class SyncPlanEntity(
     val manifestJson: String,
     val state: String,
     val active: Boolean,
+    // Denormalised from the manifest: some OEM SQLite builds lack JSON1, so
+    // queries must not use json_extract on manifestJson.
+    @ColumnInfo(defaultValue = "0") val libraryAnalysisEnabled: Boolean = false,
 )
 
 @Entity(tableName = "sync_assets", primaryKeys = ["planId", "assetId"])
@@ -402,15 +407,15 @@ internal interface SyncDao {
     fun observeActiveAnalysisDocuments(): Flow<List<AnalysisDocumentRow>>
     @Query("SELECT COUNT(*) > 0 FROM sync_documents d INNER JOIN sync_plans p ON p.planId = d.planId WHERE p.active = 1 AND d.kind = 'analysis'")
     fun observeAnalysisAvailable(): Flow<Boolean>
-    // The manifest can exceed CursorWindow. Extract the one scalar needed for
-    // Mood Radio in SQLite instead of materialising its full JSON in Room.
-    @Query("SELECT COALESCE(json_extract(manifestJson, '$.library_analysis_enabled'), 0) FROM sync_plans WHERE active = 1 LIMIT 1")
+    // The manifest can exceed CursorWindow, so read the denormalised column
+    // instead of materialising its full JSON in Room.
+    @Query("SELECT libraryAnalysisEnabled FROM sync_plans WHERE active = 1 LIMIT 1")
     fun observeLibraryAnalysisEnabled(): Flow<Boolean?>
 }
 
 @Database(
     entities = [SyncPlanEntity::class, SyncAssetEntity::class, SyncTrackEntity::class, SyncPlaylistEntity::class, LibrarySearchDocumentEntity::class, PlaylistMutationEntity::class, LocalPlaylistEntity::class, PlaylistArtworkStagingEntity::class, SyncDocumentEntity::class, ProviderLyricEntity::class, ListeningSessionEntity::class, PlaybackAttemptEntity::class, DailyTrackListeningStatEntity::class, DailyPlaybackAttemptStatEntity::class],
-    version = 13,
+    version = 14,
     exportSchema = false,
 )
 internal abstract class SyncDatabase : RoomDatabase() {
@@ -418,7 +423,7 @@ internal abstract class SyncDatabase : RoomDatabase() {
 
     companion object {
         fun create(context: Context): SyncDatabase = Room.databaseBuilder(context, SyncDatabase::class.java, "library-sync.db")
-            .addMigrations(Migration2To3, Migration3To4, Migration4To5, Migration5To6, Migration6To7, Migration7To8, Migration8To9, Migration9To10, Migration10To11, Migration11To12, Migration12To13)
+            .addMigrations(Migration2To3, Migration3To4, Migration4To5, Migration5To6, Migration6To7, Migration7To8, Migration8To9, Migration9To10, Migration10To11, Migration11To12, Migration12To13, Migration13To14)
             .fallbackToDestructiveMigration()
             .build()
 
@@ -478,6 +483,20 @@ internal abstract class SyncDatabase : RoomDatabase() {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE provider_lyrics ADD COLUMN format TEXT")
                 db.execSQL("ALTER TABLE provider_lyrics ADD COLUMN credit TEXT")
+            }
+        }
+
+        internal val Migration13To14 = object : Migration(13, 14) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE sync_plans ADD COLUMN libraryAnalysisEnabled INTEGER NOT NULL DEFAULT 0")
+                try {
+                    db.execSQL("UPDATE sync_plans SET libraryAnalysisEnabled = COALESCE(json_extract(manifestJson, '$.library_analysis_enabled'), 0)")
+                } catch (_: SQLiteException) {
+                    // No JSON1 on this device. The manifest was written by
+                    // LibrarySyncProtocol.json (compact, defaults encoded), so the
+                    // flag is present verbatim.
+                    db.execSQL("UPDATE sync_plans SET libraryAnalysisEnabled = instr(manifestJson, '\"library_analysis_enabled\":true') > 0")
+                }
             }
         }
     }
@@ -872,7 +891,7 @@ internal class AndroidLibrarySyncStore(
                     cachedAssetPath(filesDir, asset)?.let { put(asset.sha256 to asset.size, it) }
                 }
             }
-            dao.insertPlan(SyncPlanEntity(request.planId, request.desktopId, LibrarySyncProtocol.json.encodeToString(LibrarySyncManifest.serializer(), manifest), "staging", false))
+            dao.insertPlan(SyncPlanEntity(request.planId, request.desktopId, LibrarySyncProtocol.json.encodeToString(LibrarySyncManifest.serializer(), manifest), "staging", false, manifest.libraryAnalysisEnabled))
             dao.insertAssets(manifest.assets.orEmpty().map { asset ->
                 val cachedPath = cachedPaths[asset.sha256 to asset.size]
                 SyncAssetEntity(request.planId, asset.id, asset.kind, asset.sha256, asset.size, cachedPath)
