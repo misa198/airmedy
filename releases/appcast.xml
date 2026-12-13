@@ -5,37 +5,27 @@
     <link>https://github.com/misa198/airmedy/releases</link>
     <description>Stable updates for Airmedy on macOS</description>
     <item>
-      <title>Airmedy 2.1.1</title>
-      <pubDate>Sun, 06 Dec 2026 13:57:11 GMT</pubDate>
-      <sparkle:version>26120601</sparkle:version>
-      <sparkle:shortVersionString>2.1.1</sparkle:shortVersionString>
+      <title>Airmedy 2.1.2</title>
+      <pubDate>Sun, 13 Dec 2026 14:03:23 GMT</pubDate>
+      <sparkle:version>26121301</sparkle:version>
+      <sparkle:shortVersionString>2.1.2</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>26.0.0</sparkle:minimumSystemVersion>
       <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-      <enclosure url="https://github.com/misa198/airmedy/releases/download/macos-v2.1.1/Airmedy-2.1.1-arm64.dmg" sparkle:edSignature="VHCOzWmJ1TMVFnTMViyV8PgcOv2/mzgKmSQ4Pxb/KXOQFmQS3Em0GSVdA33sSVTQrq9VytgHeWjhO+Ts3EKrBw==" length="16358439" type="application/octet-stream"/>
-      <description sparkle:format="markdown">### What’s new
+      <enclosure url="https://github.com/misa198/airmedy/releases/download/macos-v2.1.2/Airmedy-2.1.2-arm64.dmg" sparkle:edSignature="R3yvCM5tQvW6O85V4S9C/LyNRVEVOA5ZBPIu7VB8EPJYhiiDejkXE+KTTmTWzBL6jx2lrzasdWtT8HEFmlwFAQ==" length="17306994" type="application/octet-stream"/>
+      <description sparkle:format="markdown">* Fixed a playback issue that could prevent audio from resuming after the output device's sample rate changed.
 
-- **Smoother fullscreen transitions.** Reopening the fullscreen player mid-crossfade picks up the artwork blend where it left off in both square cover and vinyl modes. With artwork blending enabled, cover transitions take three seconds.
-- **Steadier Library settings.** The settings stay readable while changes save, and the layout stays in place when a library scan starts or finishes.
-- **More reliable audio output.** Fixed an issue where playback could appear active but stall silently after macOS switched audio output devices.
-- **Support iOS.** The app can now pair with the iOS version of Airmedy to sync your library and playlists over your local network.
-
-[Release notes on GitHub](https://github.com/misa198/airmedy/releases/tag/macos-v2.1.1)</description>
+[Release notes on GitHub](https://github.com/misa198/airmedy/releases/tag/macos-v2.1.2)</description>
     </item>
     <item>
-      <title>Airmedy 2.1.1</title>
-      <pubDate>Sun, 06 Dec 2026 13:57:11 GMT</pubDate>
-      <sparkle:version>26120601</sparkle:version>
-      <sparkle:shortVersionString>2.1.1</sparkle:shortVersionString>
+      <title>Airmedy 2.1.2</title>
+      <pubDate>Sun, 13 Dec 2026 14:03:23 GMT</pubDate>
+      <sparkle:version>26121301</sparkle:version>
+      <sparkle:shortVersionString>2.1.2</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>26.0.0</sparkle:minimumSystemVersion>
-      <enclosure url="https://github.com/misa198/airmedy/releases/download/macos-v2.1.1/Airmedy-2.1.1-x86_64.dmg" sparkle:edSignature="kc097XOQ12rKn2CZCN9pF545g2Xl+jY/LPiu6Nv5h9mqkR9C9uIkutZbOaaXk49XK37lr0j1AoOHxBnQEqivCA==" length="18035665" type="application/octet-stream"/>
-      <description sparkle:format="markdown">### What’s new
+      <enclosure url="https://github.com/misa198/airmedy/releases/download/macos-v2.1.2/Airmedy-2.1.2-x86_64.dmg" sparkle:edSignature="m5yknHcXI24NpcE/LKPWGS2rLETbvvpLOFg4jH5dvKTRqS6vwdTDX4mBEFfvs6gu7SRX1cy+cLXpgNe0swMGDw==" length="18036095" type="application/octet-stream"/>
+      <description sparkle:format="markdown">* Fixed a playback issue that could prevent audio from resuming after the output device's sample rate changed.
 
-- **Smoother fullscreen transitions.** Reopening the fullscreen player mid-crossfade picks up the artwork blend where it left off in both square cover and vinyl modes. With artwork blending enabled, cover transitions take three seconds.
-- **Steadier Library settings.** The settings stay readable while changes save, and the layout stays in place when a library scan starts or finishes.
-- **More reliable audio output.** Fixed an issue where playback could appear active but stall silently after macOS switched audio output devices.
-- **Support iOS.** The app can now pair with the iOS version of Airmedy to sync your library and playlists over your local network.
-
-[Release notes on GitHub](https://github.com/misa198/airmedy/releases/tag/macos-v2.1.1)</description>
+[Release notes on GitHub](https://github.com/misa198/airmedy/releases/tag/macos-v2.1.2)</description>
     </item>
   </channel>
 </rss>
